@@ -1,0 +1,7 @@
+{
+  "status": "flow_running",
+  "flow_pid": 58132,
+  "updated": "2026-11-29T10:47:33.5743855+08:00",
+  "target": 185680,
+  "checkpoint_sha256": "2249b3dd29f7dc8267b385411cd9bc048de90be104dc1b1efae42b6e00976abf"
+}

@@ -15,3 +15,8 @@
 
 All source images, image caches and pilot/formal weights are physically under D:\2222. The C: workspace paths datasets, data and runs are junctions to D:\2222 so repository commands keep working. Flow was paused at a saved step-2,000 checkpoint, its optimizer state was confirmed, then resumed from that checkpoint using the same cache index and locked settings. It has since resumed and reached step 11,500 with a fresh checkpoint; no test images were included in the cache.
 
+
+## Resume update, 2026-11-29
+
+Inspection found that Flow had stopped at step 46,000/185,680. The format 11 checkpoint includes both optimizer states; Flow has been resumed from that checkpoint. PPO has not started and the official test has not been run. Do not treat the partial Flow checkpoint as a completed formal model.
+
