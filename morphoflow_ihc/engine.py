@@ -271,6 +271,106 @@ def train_flow(args, cfg):
     print(json.dumps({"stage": "flow", "step": step, "target": target, "file": str(args.output)}))
 
 
+def train_joint(args, cfg):
+    """Optimize flow, critic and PPO policy within every epoch."""
+    device = choose_device(args.device)
+    torch.manual_seed(args.seed)
+    scaler = make_grad_scaler(device, args.amp)
+    groups = 0
+    state = None
+    if args.resume:
+        model, policy, state = open_checkpoint(args.resume, device)
+        if state["stage"] != "rl" or policy is None or model.cfg != cfg:
+            raise ValueError("Joint resume requires a joint checkpoint with the same configuration")
+        groups = state["step"]
+    else:
+        model = StainFlow(cfg).to(device)
+        policy = VelocityPolicy(cfg).to(device)
+    dataset = IHCCrops(args.cache, cfg)
+    decay_epochs = min(10, args.epochs)
+    run = {
+        **training_run(args, dataset, device),
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": args.epochs,
+        "decay_epochs": decay_epochs,
+        "objective": "ppo",
+    }
+    flow_optimizer, critic_optimizer = flow_optimizers(model)
+    policy_optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr)
+    if args.resume:
+        check_resume(state, run)
+        if (state.get("run") or {}).get("schedule") != "joint_flow_ppo_each_batch_v1":
+            raise ValueError("Joint training can resume only from a train-joint checkpoint")
+        flow_optimizer.load_state_dict(state["flow_optimizer"])
+        critic_optimizer.load_state_dict(state["critic_optimizer"])
+        policy_optimizer.load_state_dict(state["optimizer"])
+        if scaler is not None and "grad_scaler" in state:
+            scaler.load_state_dict(state["grad_scaler"])
+    if args.resume and (state.get("run") or {}).get("cache_index_sha256") != dataset.fingerprint:
+        raise ValueError("Joint training requires the same training cache when resuming")
+    target_groups = args.groups if args.groups is not None else args.epochs * len(dataset)
+    if groups > target_groups or target_groups > args.epochs * len(dataset):
+        raise ValueError("Group target must cover the resume position and fit within the joint epoch schedule")
+    loader = make_loader(dataset, args, device, groups)
+    print(json.dumps({"stage": "joint", "event": "start", "groups": groups,
+                      "target": target_groups, "run": run}), flush=True)
+    next_save = groups + args.save_every
+    deadline = None if args.no_time_limit else time.monotonic() + 3600 * args.hours
+    while groups < target_groups:
+        for pack in loader:
+            if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
+                break
+            limit = target_groups - groups
+            marker, image, he = (value[:limit].to(device, non_blocking=True) for value in pack)
+            epoch_index = groups // len(dataset)
+            lr_factor = maps_40_10_lr_factor(
+                epoch_index, constant_epochs=args.epochs - decay_epochs,
+                decay_epochs=decay_epochs,
+            )
+            for current_optimizer, base_lr in (
+                (flow_optimizer, cfg.flow_lr),
+                (critic_optimizer, cfg.critic_lr),
+                (policy_optimizer, cfg.rl_lr),
+            ):
+                for param_group in current_optimizer.param_groups:
+                    param_group["lr"] = base_lr * lr_factor
+
+            torch.manual_seed(args.seed + groups)
+            model.eval().requires_grad_(False)
+            try:
+                with precision(device, args.amp), torch.no_grad():
+                    experience = collect(model, policy, he, image, marker, direct=False)
+                policy_stats = policy_update(policy, policy_optimizer, experience, cfg)
+            finally:
+                model.train().requires_grad_(True)
+
+            # The updated policy guides this minibatch's differentiable
+            # CFM/PatchNCE/GAN rollout.
+            torch.manual_seed(args.seed + groups)
+            flow_stats = flow_update(model, flow_optimizer, critic_optimizer, image, he, marker,
+                                     policy=policy, scaler=scaler, amp=args.amp)
+            stats = {**policy_stats, **flow_stats,
+                     "epoch": epoch_index + 1, "lr_factor": lr_factor,
+                     "flow_lr": flow_optimizer.param_groups[0]["lr"],
+                     "critic_lr": critic_optimizer.param_groups[0]["lr"],
+                     "policy_lr": policy_optimizer.param_groups[0]["lr"]}
+            groups += he.shape[0]
+            if groups >= next_save or groups == target_groups:
+                save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
+                                critic_optimizer=critic_optimizer, policy_objective="ppo",
+                                flow_optimizer=flow_optimizer, scaler=scaler, run=run)
+                next_save = groups + args.save_every
+                print(json.dumps({"stage": "joint", "groups": groups, **stats}), flush=True)
+            if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
+                break
+    save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
+                    critic_optimizer=critic_optimizer, policy_objective="ppo",
+                    flow_optimizer=flow_optimizer, scaler=scaler, run=run)
+    print(json.dumps({"stage": "joint", "groups": groups, "target": target_groups,
+                      "file": str(args.output)}), flush=True)
+
+
+
 def train_policy(args):
     device = choose_device(args.device)
     torch.manual_seed(args.seed)

@@ -62,6 +62,13 @@ def main(argv=None):
     flow.add_argument("--resume", type=Path)
     flow.add_argument("--flow-objective", choices=FLOW_OBJECTIVES)
 
+    joint = sub.add_parser("train-joint", help="Train the flow generator and PPO policy together from initialization")
+    training_options(joint, 30.0, 1)
+    joint.add_argument("--config", type=Path, required=True)
+    joint.add_argument("--epochs", type=positive_int, default=50)
+    joint.add_argument("--groups", type=positive_int)
+    joint.add_argument("--resume", type=Path)
+
     policy = sub.add_parser("train-rl", help="Optimize the bounded velocity policy at one time step")
     training_options(policy, 6.0, 1)
     policy.add_argument("--checkpoint", type=Path, required=True)
@@ -112,6 +119,8 @@ def main(argv=None):
                 if args.flow_objective is not None:
                     cfg.flow_objective = args.flow_objective
                 engine.train_flow(args, cfg)
+            elif args.command == "train-joint":
+                engine.train_joint(args, read_config(args.config))
             elif args.command == "train-rl":
                 engine.train_policy(args)
             elif args.command == "infer":

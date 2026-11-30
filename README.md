@@ -67,13 +67,12 @@ python -m venv .venv
 python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128
 python -m pip install numpy Pillow scipy POT pytest
 python -m pip install --no-deps -e third_party/torchcfm -e third_party/torchdiffeq -e .
-python -m morphoflow_ihc prepare --manifest datasets/MIST_HER2/manifest.csv --config configs/mist_her2.json --output data/cache_rgb
-python -m morphoflow_ihc train --cache data/cache_rgb --config configs/mist_her2.json --output runs/rgb_flow.pt --device cuda --epochs 40 --no-time-limit
-python -m morphoflow_ihc train-rl --cache data/cache_rgb --checkpoint runs/rgb_flow.pt --output runs/rgb_rl.pt --device cuda --epochs 10 --no-time-limit
+python -m morphoflow_ihc prepare --manifest datasets/MIST_HER2/manifest.csv --config configs/mist_her2_formal_ppo1.json --output data/cache_mist_her2_joint_ppo1
+python -m morphoflow_ihc train-joint --cache data/cache_mist_her2_joint_ppo1 --config configs/mist_her2_formal_ppo1.json --output runs/formal_mist_her2_joint_ppo1_seed1234/joint.pt --device cuda --epochs 50 --seed 1234 --batch 1 --amp auto --no-time-limit
 python -m morphoflow_ihc infer --checkpoint runs/rgb_flow.pt --image data/he.png --marker HER2 --output prediction.png --maps prediction.npz
 python -m pytest -q
 ```
 
-The cache stores full canonical RGB images. For the official MIST run, rebuild earlier caches with `prepare` to verify the training image bytes against the manifest. Start Flow from scratch with a fresh output path. Format 10 records the corrected training objective and binds resumes to the cache index, batch size, seed, and effective precision. The joint checkpoint also records its LR decay horizon. Format 9 remains available for historical inference.
+The cache stores full canonical RGB images. For the official MIST run, build a fresh cache with `prepare` to verify training image bytes against the manifest; only the 4,642 train pairs are used. `train-joint` initializes Flow and PPO together and saves a resumable joint checkpoint. Its run signature binds the cache index, batch size, seed, effective precision, schedule, and epoch horizon. It cannot resume a two-stage checkpoint.
 
-The [design audit](docs/experiments/FLOW_DESIGN_AUDIT_20261128.md) records the verified changes and evaluation commands for the base Flow, joint checkpoint, and same-generator policy ablation.
+The [design audit](docs/experiments/FLOW_DESIGN_AUDIT_20261128.md) records historical two-stage evaluation commands. The current coupled protocol starts the Flow generator and PPO policy together with `train-joint`; on every minibatch it updates the policy from the current generator's regional reward, then updates Flow/critic using that policy. This continues for all 50 epochs (40 constant-LR + 10 linear-decay). A low-signal PPO group skips only its policy update; the CFM generator update still runs.
