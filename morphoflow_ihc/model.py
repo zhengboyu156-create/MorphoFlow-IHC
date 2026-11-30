@@ -1,5 +1,7 @@
 """Label-free RGB flow and IHC distribution critic."""
 
+import math
+
 import torch
 from torch import nn
 import torch.nn.functional as F
@@ -32,6 +34,25 @@ def regional_velocity_mse(prediction, target, window):
         squared = (pred_mean - target_mean).square()
         losses.append((squared * counts).sum() / (counts.sum() * batch * channels).clamp_min(1))
     return torch.stack(losses).mean()
+
+
+def phase_regional_velocity_mse(prediction, target, window, stride):
+    """Compare regional velocities separately for each phase of the U-Net grid."""
+    if prediction.shape != target.shape or prediction.ndim != 4:
+        raise ValueError("CFM velocity tensors must have identical BCHW shapes")
+    # Keep the original four windows and their valid-area weights. The
+    # phase lattice must fit the image and both the window size and shift.
+    period = math.gcd(stride, window, max(1, window // 2), *prediction.shape[-2:])
+    if period == 1:
+        return regional_velocity_mse(prediction, target, window)
+    # Space-to-depth puts each (row % period, col % period) in its own
+    # channel. Pooling still averages over a whole region, without letting
+    # alternating phases cancel before the squared error.
+    return regional_velocity_mse(
+        F.pixel_unshuffle(prediction, period),
+        F.pixel_unshuffle(target, period),
+        window // period,
+    )
 
 
 def pixel_velocity_mse(prediction, target):
@@ -97,6 +118,9 @@ class StainFlow(nn.Module):
         # coarse spatial expression but does not imply cell-level matching.
         if self.cfg.flow_objective == "pixel":
             flow_loss = pixel_velocity_mse(prediction, target_velocity)
+        elif self.cfg.flow_objective == "phase_regional":
+            stride = 2 ** (len(self.cfg.channel_mult) - 1)
+            flow_loss = phase_regional_velocity_mse(prediction, target_velocity, self.cfg.flow_region, stride)
         else:
             flow_loss = regional_velocity_mse(prediction, target_velocity, self.cfg.flow_region)
 

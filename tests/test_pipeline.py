@@ -27,6 +27,40 @@ def test_default_flow_region_fits_crop_and_preserves_64px_training_scale():
         Config(flow_objective="unknown")
 
 
+@pytest.mark.parametrize("period", (2, 4, 8))
+def test_phase_regional_flow_penalizes_zero_mean_stripes(period):
+    from morphoflow_ihc.model import phase_regional_velocity_mse, regional_velocity_mse
+
+    # 96px height exercises the partial windows of the unshifted grid.
+    target = torch.zeros(1, 3, 96, 128)
+    phase = torch.arange(period, dtype=target.dtype) - (period - 1) / 2
+    rows = phase[torch.arange(96) % period].view(1, 1, 96, 1)
+    columns = phase[torch.arange(128) % period].view(1, 1, 1, 128)
+    for stripe in (rows, columns, rows * columns):
+        prediction = stripe.expand_as(target).clone().requires_grad_()
+        assert regional_velocity_mse(prediction, target, 64).item() == 0
+        loss = phase_regional_velocity_mse(prediction, target, 64, 8)
+        torch.testing.assert_close(loss, stripe.square().mean())
+        loss.backward()
+        assert prediction.grad is not None and torch.count_nonzero(prediction.grad) > 0
+
+
+def test_phase_regional_flow_preserves_constant_and_small_window_behavior():
+    from morphoflow_ihc.model import phase_regional_velocity_mse, regional_velocity_mse
+
+    target = torch.zeros(2, 3, 96, 128)
+    prediction = torch.full_like(target, 0.5)
+    torch.testing.assert_close(
+        phase_regional_velocity_mse(prediction, target, 64, 8),
+        regional_velocity_mse(prediction, target, 64),
+    )
+    varied = torch.arange(35, dtype=torch.float32).view(1, 1, 5, 7)
+    torch.testing.assert_close(
+        phase_regional_velocity_mse(varied, torch.zeros_like(varied), 5, 8),
+        regional_velocity_mse(varied, torch.zeros_like(varied), 5),
+    )
+
+
 def test_reward_rejects_uniform_typing_and_respects_absent_classes():
     target = torch.zeros(1, 1, 8, 8)
     target[:, :, :4, :4] = 0.8

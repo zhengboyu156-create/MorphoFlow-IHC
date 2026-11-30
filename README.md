@@ -38,6 +38,12 @@ Before the formal run, follow the updated [preformal experiment guide](docs/expe
 
 For the frozen MIST HER2 formal run following the 2026-11-29 PPO pilot, use the dedicated [formal lock sheet](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md) and [explicit config](configs/mist_her2_formal_ppo1.json). It fixes the exploratory-selected `velocity_limit=1.0`; do not continue scale tuning on the same pilot-dev.
 
+### MIST HER2 configuration for periodic artifacts
+
+Use [mist_her2_phase_cfm.json](configs/mist_her2_phase_cfm.json) for the revised objective. The original 64 px regional CFM compares a single mean per RGB channel, allowing periodic stripes with zero regional mean to cancel. The revised objective separates pixels by their position modulo the U-Net downsampling factor (8 px for this configuration), compares regional means for each position, and averages their squared discrepancies. It still uses the same four shifted windows and three generator loss terms. The configuration keeps the original PatchNCE, PatchGAN, PPO, and full-image inference settings.
+
+Follow the [formal run commands](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md#启动命令) with the revised config and a fresh output directory. The verified 4,642-pair training cache can be reused because cache contents do not depend on the Flow objective. Start Flow from initialization and use its new final checkpoint for PPO. For early checks, use held-out crops from the pilot split, then evaluate the frozen run on native 1024 px images. The original `regional` objective remains selectable for comparisons and its checkpoints retain their original objective.
+
 The paired IHC image supplies a DAB proxy map during training; no manual cell masks or expression labels are required. CFM compares regional velocity averages at 64 px, while PPO compares DAB support fraction and amount at the coarse `reward_region` scale (128 px by default). Both use four shifted grid phases. This reduces sensitivity to small local shifts and grid-origin effects; it cannot correct large/nonrigid mismatch or identify the exact positive cell. H&E-conditioned PatchNCE separately encourages structure preservation.
 
 ## Setup and run

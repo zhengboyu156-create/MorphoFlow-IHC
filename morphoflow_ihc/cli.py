@@ -4,7 +4,7 @@ import argparse
 import math
 from pathlib import Path
 
-from .config import read_config
+from .config import FLOW_OBJECTIVES, read_config
 
 
 def positive_int(value):
@@ -60,7 +60,7 @@ def main(argv=None):
     flow.add_argument("--epochs", type=positive_int, default=40)
     flow.add_argument("--steps", type=positive_int)
     flow.add_argument("--resume", type=Path)
-    flow.add_argument("--flow-objective", choices=("regional", "pixel"))
+    flow.add_argument("--flow-objective", choices=FLOW_OBJECTIVES)
 
     policy = sub.add_parser("train-rl", help="Optimize the bounded velocity policy at one time step")
     training_options(policy, 6.0, 1)

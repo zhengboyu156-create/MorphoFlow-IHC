@@ -6,6 +6,9 @@ import math
 from pathlib import Path
 
 
+FLOW_OBJECTIVES = ("regional", "phase_regional", "pixel")
+
+
 @dataclass
 class Config:
     markers: dict[str, float] = field(default_factory=lambda: {"HER2": 0.35, "KI67": 0.35})
@@ -68,8 +71,8 @@ class Config:
             flow_regions = [size for size in range(self.region, min(64, self.crop) + 1, self.region)
                             if self.crop % size == 0]
             self.flow_region = max(flow_regions)
-        if self.flow_objective not in {"regional", "pixel"}:
-            raise ValueError("flow_objective must be regional or pixel")
+        if self.flow_objective not in FLOW_OBJECTIVES:
+            raise ValueError(f"flow_objective must be one of: {', '.join(FLOW_OBJECTIVES)}")
         if (self.flow_region < self.region or self.flow_region > self.crop
                 or self.crop % self.flow_region or self.flow_region % self.region):
             raise ValueError("flow_region must be a region-aligned divisor of crop, at least region")
