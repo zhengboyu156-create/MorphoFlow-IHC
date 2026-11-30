@@ -279,6 +279,87 @@ def test_maps_40_10_learning_rate_schedule():
     assert maps_40_10_lr_factor(50) == pytest.approx(0.0)
 
 
+def test_bounded_inference_attention_matches_dense_attention():
+    from torchcfm.models.unet.unet import QKVAttentionLegacy
+
+    from morphoflow_ihc.quality import BoundedInferenceAttention
+
+    # Exercise the large-query path and its last, partial query block.
+    qkv = torch.randn(1, 24, 4101, generator=torch.Generator().manual_seed(1234))
+    with torch.no_grad():
+        expected = QKVAttentionLegacy(2)(qkv)
+        actual = BoundedInferenceAttention(2)(qkv)
+    torch.testing.assert_close(actual, expected, atol=2e-6, rtol=2e-5)
+
+
+def test_joint_mean_action_diagnostic_detects_dab_correction():
+    from morphoflow_ihc.model import StainFlow
+    from morphoflow_ihc.trajectory import policy_mean_diagnostics
+
+    cfg = Config(markers={"HER2": 0.35}, crop=32, region=8, context=16,
+                 overlap=8, channel_mult=(1, 1), flow_space="stain", velocity_limit=1.0)
+    model, policy = StainFlow(cfg).eval(), VelocityPolicy(cfg).eval()
+    marker = torch.zeros(1, dtype=torch.long)
+    noise = torch.zeros(1, 3, 32, 32)
+    noise[:, 0], noise[:, 1] = 0.05, 0.33
+    target = noise.clone()
+    target[:, 1] = 0.38
+    reference = model.render_state(target)
+    he = torch.zeros_like(noise)
+    baseline = policy_mean_diagnostics(model, policy, he, reference, marker, noise)
+    assert baseline["mean_minus_zero_reward"] == 0
+    assert baseline["mean_vs_zero_rgb01_mae"] == 0
+    with torch.no_grad():
+        policy.net[-1].bias[1] = 1.0
+    corrected = policy_mean_diagnostics(model, policy, he, reference, marker, noise)
+    assert corrected["mean_minus_zero_reward"] > 0.01
+    assert corrected["mean_minus_zero_fine_support_score"] > 0.01
+    assert corrected["mean_vs_zero_rgb01_mae"] > 0
+    assert corrected["zero_action_reward"] == baseline["zero_action_reward"]
+
+
+def test_joint_deadline_saves_resumable_checkpoint(tmp_path, capsys, monkeypatch):
+    from types import SimpleNamespace
+
+    from morphoflow_ihc import engine
+
+    config = tmp_path / "tiny.json"
+    config.write_text(json.dumps({
+        "markers": {"HER2": 0.35}, "crop": 32, "region": 8, "context": 16,
+        "overlap": 8, "channel_mult": [1, 1], "flow_space": "stain",
+        "flow_objective": "phase_regional", "edge_aware_patchnce": True,
+        "antialias_resampling": True,
+    }))
+    source = np.random.default_rng(1234).integers(0, 256, (32, 32, 3), dtype=np.uint8)
+    Image.fromarray(source).save(tmp_path / "he.png")
+    Image.fromarray(source[:, ::-1]).save(tmp_path / "ihc.png")
+    manifest = tmp_path / "pairs.csv"
+    manifest.write_text("path,marker,group,domain,split,pair_id\n"
+                        "he.png,,p1,HE,train,p1\nihc.png,HER2,p1,IHC,train,p1\n")
+    cache = tmp_path / "cache"
+    checkpoint = tmp_path / "joint.pt"
+    main(["prepare", "--manifest", str(manifest), "--config", str(config), "--output", str(cache)])
+    command = ["train-joint", "--cache", str(cache), "--config", str(config),
+               "--output", str(checkpoint), "--device", "cpu", "--epochs", "2"]
+    # Allow the first update, then expire before the next minibatch.
+    clock = iter([0.0, 0.0, 2.0])
+    monkeypatch.setattr(engine, "time", SimpleNamespace(monotonic=lambda: next(clock, 2.0)))
+    main(command + ["--hours", str(1 / 3600)])
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()
+            if line.startswith("{")]
+    assert rows[-1]["stop_reason"] == "time_limit"
+    assert rows[-1]["groups"] == 1
+    batch = rows[-2]
+    assert 0 <= batch["mean_action_reward"] <= 1
+    assert 0 <= batch["zero_action_reward"] <= 1
+    assert batch["mean_minus_zero_reward"] == pytest.approx(
+        batch["mean_action_reward"] - batch["zero_action_reward"]
+    )
+    main(command + ["--resume", str(checkpoint), "--no-time-limit"])
+    assert torch.load(checkpoint, weights_only=True)["step"] == 2
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])["stop_reason"] == "target_reached"
+
+
 def test_amp_modes_keep_cpu_in_fp32_and_reject_cpu_half_precision():
     cpu = torch.device("cpu")
     assert amp_dtype(cpu, "auto") is None

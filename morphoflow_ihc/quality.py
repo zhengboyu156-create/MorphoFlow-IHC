@@ -5,9 +5,29 @@ import math
 import torch
 from torch import nn
 import torch.nn.functional as F
-from torchcfm.models.unet.unet import Downsample, Upsample
+from torchcfm.models.unet.unet import Downsample, QKVAttentionLegacy, Upsample
 
 from .morphology import hematoxylin_map
+
+
+class BoundedInferenceAttention(QKVAttentionLegacy):
+    """Keep global attention while computing large inference queries in blocks."""
+
+    def forward(self, qkv):
+        batch, width, tokens = qkv.shape
+        if torch.is_grad_enabled() or tokens <= 4096:
+            return super().forward(qkv)
+        channels = width // (3 * self.n_heads)
+        q, k, v = qkv.reshape(batch * self.n_heads, 3 * channels, tokens).split(channels, dim=1)
+        scale = channels ** -0.25
+        k = k * scale
+        result = torch.empty_like(q)
+        for start in range(0, tokens, 256):
+            stop = min(start + 256, tokens)
+            scores = torch.einsum("bct,bcs->bts", q[:, :, start:stop] * scale, k)
+            weights = scores.float().softmax(dim=-1).to(scores.dtype)
+            result[:, :, start:stop] = torch.einsum("bts,bcs->bct", weights, v)
+        return result.reshape(batch, -1, tokens)
 
 
 class AntialiasedDownsample(nn.Module):

@@ -17,7 +17,15 @@ from .config import Config
 from .data import IHCCrops, atomic_write
 from .model import StainFlow, VelocityPolicy
 from .stains import canonical_size, decompose
-from .trajectory import collect, direct_policy_update, policy_update, regional_average, sample_rgb, terminal_reward
+from .trajectory import (
+    collect,
+    direct_policy_update,
+    policy_mean_diagnostics,
+    policy_update,
+    regional_average,
+    sample_rgb,
+    terminal_reward,
+)
 
 
 def choose_device(name):
@@ -316,59 +324,66 @@ def train_joint(args, cfg):
                       "target": target_groups, "run": run}), flush=True)
     next_save = groups + args.save_every
     deadline = None if args.no_time_limit else time.monotonic() + 3600 * args.hours
-    while groups < target_groups:
-        for pack in loader:
-            if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
-                break
-            limit = target_groups - groups
-            marker, image, he = (value[:limit].to(device, non_blocking=True) for value in pack)
-            epoch_index = groups // len(dataset)
-            lr_factor = maps_40_10_lr_factor(
-                epoch_index, constant_epochs=args.epochs - decay_epochs,
-                decay_epochs=decay_epochs,
-            )
-            for current_optimizer, base_lr in (
-                (flow_optimizer, cfg.flow_lr),
-                (critic_optimizer, cfg.critic_lr),
-                (policy_optimizer, cfg.rl_lr),
-            ):
-                for param_group in current_optimizer.param_groups:
-                    param_group["lr"] = base_lr * lr_factor
+    for pack in batches(loader):
+        if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
+            break
+        limit = target_groups - groups
+        marker, image, he = (value[:limit].to(device, non_blocking=True) for value in pack)
+        epoch_index = groups // len(dataset)
+        lr_factor = maps_40_10_lr_factor(
+            epoch_index, constant_epochs=args.epochs - decay_epochs,
+            decay_epochs=decay_epochs,
+        )
+        for current_optimizer, base_lr in (
+            (flow_optimizer, cfg.flow_lr),
+            (critic_optimizer, cfg.critic_lr),
+            (policy_optimizer, cfg.rl_lr),
+        ):
+            for param_group in current_optimizer.param_groups:
+                param_group["lr"] = base_lr * lr_factor
 
-            torch.manual_seed(args.seed + groups)
-            model.eval().requires_grad_(False)
-            try:
-                with precision(device, args.amp), torch.no_grad():
-                    experience = collect(model, policy, he, image, marker, direct=False)
-                policy_stats = policy_update(policy, policy_optimizer, experience, cfg)
-            finally:
-                model.train().requires_grad_(True)
+        torch.manual_seed(args.seed + groups)
+        # Log the first batch, checkpoint intervals, and the last planned batch.
+        report = groups == 0 or groups + he.shape[0] >= min(next_save, target_groups)
+        model.eval().requires_grad_(False)
+        try:
+            with precision(device, args.amp), torch.no_grad():
+                experience = collect(model, policy, he, image, marker, direct=False)
+            policy_stats = policy_update(policy, policy_optimizer, experience, cfg)
+            if report:
+                # Match deployment precision and reuse this comparison's noise for both actions.
+                diagnostic_rng = torch.Generator(device=device).manual_seed(args.seed + groups)
+                noise = torch.randn(he.shape, generator=diagnostic_rng, device=device)
+                policy_stats.update(policy_mean_diagnostics(model, policy, he, image, marker, noise))
+        finally:
+            model.train().requires_grad_(True)
 
-            # The updated policy guides this minibatch's differentiable
-            # CFM/PatchNCE/GAN rollout.
-            torch.manual_seed(args.seed + groups)
-            flow_stats = flow_update(model, flow_optimizer, critic_optimizer, image, he, marker,
-                                     policy=policy, scaler=scaler, amp=args.amp)
-            stats = {**policy_stats, **flow_stats,
-                     "epoch": epoch_index + 1, "lr_factor": lr_factor,
-                     "flow_lr": flow_optimizer.param_groups[0]["lr"],
-                     "critic_lr": critic_optimizer.param_groups[0]["lr"],
-                     "policy_lr": policy_optimizer.param_groups[0]["lr"]}
-            groups += he.shape[0]
-            if groups >= next_save or groups == target_groups:
-                save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
-                                critic_optimizer=critic_optimizer, policy_objective="ppo",
-                                flow_optimizer=flow_optimizer, scaler=scaler, run=run)
-                next_save = groups + args.save_every
-                print(json.dumps({"stage": "joint", "groups": groups, **stats}), flush=True)
-            if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
-                break
+        # The updated policy guides this minibatch's differentiable
+        # rollout for PatchNCE and GAN; CFM still trains the base velocity.
+        torch.manual_seed(args.seed + groups)
+        flow_stats = flow_update(model, flow_optimizer, critic_optimizer, image, he, marker,
+                                 policy=policy, scaler=scaler, amp=args.amp)
+        stats = {**policy_stats, **flow_stats,
+                 "epoch": epoch_index + 1, "lr_factor": lr_factor,
+                 "flow_lr": flow_optimizer.param_groups[0]["lr"],
+                 "critic_lr": critic_optimizer.param_groups[0]["lr"],
+                 "policy_lr": policy_optimizer.param_groups[0]["lr"]}
+        groups += he.shape[0]
+        if groups >= next_save or groups == target_groups:
+            save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
+                            critic_optimizer=critic_optimizer, policy_objective="ppo",
+                            flow_optimizer=flow_optimizer, scaler=scaler, run=run)
+            next_save = groups + args.save_every
+        if report:
+            print(json.dumps({"stage": "joint", "groups": groups, **stats}), flush=True)
+        if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
+            break
     save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
                     critic_optimizer=critic_optimizer, policy_objective="ppo",
                     flow_optimizer=flow_optimizer, scaler=scaler, run=run)
     print(json.dumps({"stage": "joint", "groups": groups, "target": target_groups,
-                      "file": str(args.output)}), flush=True)
-
+                      "file": str(args.output),
+                      "stop_reason": "target_reached" if groups >= target_groups else "time_limit"}), flush=True)
 
 
 def train_policy(args):
@@ -481,6 +496,10 @@ def train_policy(args):
 def infer(args):
     device = choose_device(args.device)
     model, policy, _ = open_checkpoint(args.checkpoint, device, allow_legacy=True)
+    if getattr(args, "disable_policy", False):
+        if policy is None:
+            raise ValueError("--disable-policy requires a checkpoint with a policy")
+        policy = None
     model.eval()
     if policy is not None:
         policy.eval()

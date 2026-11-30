@@ -12,7 +12,14 @@ from torchcfm.models.unet.unet import UNetModel
 from .config import Config
 from .morphology import LocalMorphologyFPN, morphology_channels
 from .patchnce import PatchSampleF, paired_patchnce
-from .quality import antialias_unet, decode_stain_state, encode_stain_state, hematoxylin_edges, stain_basis
+from .quality import (
+    BoundedInferenceAttention,
+    antialias_unet,
+    decode_stain_state,
+    encode_stain_state,
+    hematoxylin_edges,
+    stain_basis,
+)
 
 
 def regional_velocity_mse(prediction, target, window):
@@ -85,6 +92,8 @@ class StainFlow(nn.Module):
             # via PyTorch's non-reentrant checkpoint instead.
             use_checkpoint=False,
         )
+        middle_attention = self.net.middle_block[1]
+        middle_attention.attention = BoundedInferenceAttention(middle_attention.num_heads)
         if cfg.antialias_resampling:
             antialias_unet(self.net)
         self.patch_encoder = LocalMorphologyFPN(cfg.morphology_width, cfg.morphology_channels)

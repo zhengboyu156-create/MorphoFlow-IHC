@@ -113,9 +113,9 @@ def action_distribution(mean, std):
     return Independent(Normal(mean.float(), std), reinterpreted_batch_ndims=3)
 
 
-def reward_reference(reference, cfg, marker):
+def reward_reference(reference, cfg, marker, *, window=None):
     target = rgb_to_dab(reference, cfg).detach()
-    window = cfg.reward_region
+    window = cfg.reward_region if window is None else window
     thresholds = target.new_tensor(list(cfg.markers.values()))[marker].view(-1, 1, 1, 1)
     valid = regional_average(torch.ones_like(target[:1]), window)
     def pool(values):
@@ -178,6 +178,29 @@ def paired_expression_reward(model, generated, reference, marker, *, prepared=No
 def paired_expression_reward_components(model, generated, reference, marker, *, prepared=None):
     """Return the training reward and its support/amount components for diagnostics."""
     return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, components=True)
+
+
+@torch.no_grad()
+def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
+    """Compare deployment and zero actions at the same state on the same batch."""
+    times = grid(model, noise)
+    state, base, observation = policy_state(model, policy, he, marker, noise, times)
+    action = policy(observation)
+    guided = finish_action(model, he, marker, times, state, base, action)
+    baseline = finish_action(model, he, marker, times, state, base, torch.zeros_like(action))
+    prepared = reward_reference(reference, model.cfg, marker)
+    guided_reward = paired_expression_reward(model, guided, reference, marker, prepared=prepared)
+    baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
+    fine = reward_reference(reference, model.cfg, marker, window=model.cfg.region)
+    guided_support = paired_expression_reward_components(model, guided, reference, marker, prepared=fine)["support_score"]
+    baseline_support = paired_expression_reward_components(model, baseline, reference, marker, prepared=fine)["support_score"]
+    return {
+        "mean_action_reward": guided_reward.mean().item(),
+        "zero_action_reward": baseline_reward.mean().item(),
+        "mean_minus_zero_reward": (guided_reward - baseline_reward).mean().item(),
+        "mean_minus_zero_fine_support_score": (guided_support - baseline_support).mean().item(),
+        "mean_vs_zero_rgb01_mae": ((guided.float() - baseline.float()).abs().mean() / 2).item(),
+    }
 
 
 def collect(model, policy, he, reference, marker, *, direct=False):

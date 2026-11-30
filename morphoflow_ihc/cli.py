@@ -90,6 +90,8 @@ def main(argv=None):
     prediction.add_argument("--mpp", type=float)
     prediction.add_argument("--device", default="auto")
     prediction.add_argument("--seed", type=int, default=1234)
+    prediction.add_argument("--disable-policy", action="store_true",
+                            help="Run the same joint checkpoint with a zero velocity correction")
 
     assessment = sub.add_parser("evaluate", help="Evaluate a saved prediction against held-out IHC")
     assessment.add_argument("--prediction", type=Path, required=True)
