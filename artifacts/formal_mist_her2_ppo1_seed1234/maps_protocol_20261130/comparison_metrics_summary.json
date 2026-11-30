@@ -1,0 +1,52 @@
+{
+  "status": "COMPLETE",
+  "dataset": "MIST HER2",
+  "split": "Official TrainValAB/valA+valB evaluation cohort",
+  "image_count": 1000,
+  "checkpoint_stage": "rl",
+  "checkpoint_step": 46420,
+  "checkpoint_format": 11,
+  "training_objective_verified": true,
+  "policy_enabled": true,
+  "policy_objective": "ppo",
+  "weights_sha256": "62fcca2ffeff559a84613c56e79c3a6d87c737b7f4b47626b7421ea3d11b2e6f",
+  "config_sha256": "0777613a2697e6398cabb3f69f95651beac45739edf05b4b5dc7183d05af560e",
+  "manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+  "prediction_ids_match": true,
+  "native_geometry": "1024x1024 RGB; no resize/crop/flip at inference",
+  "inference": "native 1024 RGB, FP32, 4-step Euler, deterministic policy mean",
+  "prediction_provenance_sha256": "08b10fbc9094c7093916b9e5893921f8d30a8ab295b675639332c1a16edde1a3",
+  "noise_seed_policy": "sha256(base_seed, source_prefix/filename), first 63 bits; recorded per image",
+  "metrics": {
+    "PSNR": 11.305034594525194,
+    "SSIM": 0.03834267114862693,
+    "FID": 330.80263459664695,
+    "R_c": 0.6323756309445766,
+    "R_p": 0.20634996577710352,
+    "R_ave": 0.41936279836084006
+  },
+  "fiji": {
+    "method": "Direct Fiji macro: Colour Deconvolution H-DAB Colour_2, 8-bit, whole-image IntDen, no threshold/ROI",
+    "per_image_intden_columns": [
+      "real_IHC_Fiji_IntDen",
+      "generated_IHC_Fiji_IntDen"
+    ],
+    "real_rows": 1000,
+    "generated_rows": 1000,
+    "real_exit_code": 1,
+    "generated_exit_code": 1,
+    "macro_sha256": "cdc40f7e873c71763df06b043b0c36ed84f73417d476d4ee4751dba6e8e18317",
+    "launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+    "completion_marker_verified": true,
+    "exit_code_note": "Each Fiji run must write its expected DONE count file and pass exact-ID, 1024x1024, 8-bit CSV validation; nonzero launcher exit is recorded as a warning."
+  },
+  "aggregation": {
+    "PSNR_SSIM": "mean of per-image RGB metrics, uint8 data_range=255",
+    "R_c": "mean of per-image grayscale Pearson correlations between generated IHC and source H&E; proxy only",
+    "R_p": "Pearson correlation of per-image Fiji IntDen values, real IHC versus generated IHC; proxy only",
+    "R_ave": "(R_c + R_p) / 2; nonstandard proxy, not a calibrated clinical score",
+    "FID": "pytorch-fid InceptionV3 2048-d features; batch_size=4"
+  },
+  "per_image_metrics_csv": "per_image_comparison_metrics.csv",
+  "elapsed_seconds": 752.0
+}

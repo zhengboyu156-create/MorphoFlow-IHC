@@ -25,3 +25,8 @@ Inspection found that Flow had stopped at step 46,000/185,680. The format 11 che
 
 Flow reached 185,680 updates and PPO reached 46,420 groups. The final joint checkpoint was evaluated on all 1,000 official MIST HER2 pairs using native 1024x1024 images. The evaluation summary, per-pair metrics, evaluator and log are archived in official_test_20261130/. Mean 128 px regional support MAE was 0.2377 and mean DAB total relative error was 0.4822. See REPORT.md for interpretation limits. Weights and image outputs remain on D: and are not in Git.
 
+
+## MAPS comparison metrics added, 2026-11-30
+
+The final PPO checkpoint was also evaluated with the same repository MAPS-GAN comparison protocol: PSNR 11.3050, SSIM 0.0383, FID 330.8026, Rc 0.6324, Rp 0.2063, Rave 0.4194. Direct Fiji produced validated 1,000-row CSVs; its nonzero exit code is recorded. See MAPS_PROTOCOL_REPORT_20261130.md. This does not establish PPO improvement without a same-cohort Flow-only ablation.
+
