@@ -1,0 +1,64 @@
+{
+  "checkpoint_stage": "rl",
+  "checkpoint_step": 46420,
+  "checkpoint_format": 11,
+  "training_objective_verified": true,
+  "policy_enabled": true,
+  "policy_objective": "ppo",
+  "weights_sha256": "62fcca2ffeff559a84613c56e79c3a6d87c737b7f4b47626b7421ea3d11b2e6f",
+  "config_sha256": "0777613a2697e6398cabb3f69f95651beac45739edf05b4b5dc7183d05af560e",
+  "manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+  "test_split": "official MIST HER2 valA/valB (1,000 pairs)",
+  "test_pair_count": 1000,
+  "base_seed": 1234,
+  "noise_seed_policy": "sha256(base_seed, source_prefix/filename), first 63 bits; seed recorded per image",
+  "inference": "native 1024 RGB, FP32, 4-step Euler",
+  "policy_action": "deterministic mean",
+  "region_px": 32,
+  "reward_region_px": 128,
+  "metrics": {
+    "region_support_fraction_mae": {
+      "count": 1000,
+      "mean": 0.2686517882272601,
+      "median": 0.22174372524023056,
+      "std": 0.1272708146380129
+    },
+    "reward_region_support_fraction_mae": {
+      "count": 1000,
+      "mean": 0.23768530839681626,
+      "median": 0.1918308138847351,
+      "std": 0.12634738452270555
+    },
+    "predicted_dab_total_tissue_mean": {
+      "count": 1000,
+      "mean": 0.14567703653126954,
+      "median": 0.14161353558301926,
+      "std": 0.01714860457726375
+    },
+    "reference_dab_total_tissue_mean": {
+      "count": 1000,
+      "mean": 0.3894585259184241,
+      "median": 0.2652226835489273,
+      "std": 0.31457468155232765
+    },
+    "dab_total_relative_error": {
+      "count": 1000,
+      "mean": 0.4822222347613424,
+      "median": 0.47590041160583496,
+      "std": 0.25962947955461607
+    },
+    "predicted_rgb_clipped_fraction": {
+      "count": 1000,
+      "mean": 0.04163505045572916,
+      "median": 0.040446599324544266,
+      "std": 0.022479916275627516
+    },
+    "reference_tissue_fraction": {
+      "count": 1000,
+      "mean": 0.8929948949813843,
+      "median": 0.9823684692382812,
+      "std": 0.1613337055654549
+    }
+  },
+  "elapsed_seconds": 517.0
+}

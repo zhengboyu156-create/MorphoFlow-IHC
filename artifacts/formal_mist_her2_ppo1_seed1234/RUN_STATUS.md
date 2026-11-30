@@ -20,3 +20,8 @@ All source images, image caches and pilot/formal weights are physically under D:
 
 Inspection found that Flow had stopped at step 46,000/185,680. The format 11 checkpoint includes both optimizer states; Flow has been resumed from that checkpoint. PPO has not started and the official test has not been run. Do not treat the partial Flow checkpoint as a completed formal model.
 
+
+## Formal training and official evaluation complete, 2026-11-30
+
+Flow reached 185,680 updates and PPO reached 46,420 groups. The final joint checkpoint was evaluated on all 1,000 official MIST HER2 pairs using native 1024x1024 images. The evaluation summary, per-pair metrics, evaluator and log are archived in official_test_20261130/. Mean 128 px regional support MAE was 0.2377 and mean DAB total relative error was 0.4822. See REPORT.md for interpretation limits. Weights and image outputs remain on D: and are not in Git.
+

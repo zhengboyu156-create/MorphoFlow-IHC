@@ -1,0 +1,9 @@
+{
+  "completed": "2026-11-30T16:44:10.0216021+08:00",
+  "test_pairs": 1000,
+  "status": "evaluation_complete",
+  "checkpoint_sha256": "62fcca2ffeff559a84613c56e79c3a6d87c737b7f4b47626b7421ea3d11b2e6f",
+  "flow_step": 185680,
+  "evaluation_summary": "D:\\2222\\formal_mist_her2_ppo1_seed1234\\evaluation_official_test_ppo1_metrics_20261130\\summary.json",
+  "ppo_groups": 46420
+}
