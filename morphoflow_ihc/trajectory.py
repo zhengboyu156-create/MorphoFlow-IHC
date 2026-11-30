@@ -98,13 +98,13 @@ def policy_state(model, policy, h, marker, noise, times):
 def finish_action(model, h, marker, times, state, base, action):
     k = model.cfg.action_step
     initial = state + (times[k + 1] - times[k]) * corrected_velocity(model, base, action)
-    return integrate(model, h, marker, initial, times[k + 1:]).clamp(-1, 1)
+    return model.render_state(integrate(model, h, marker, initial, times[k + 1:]))
 
 
 def sample_rgb(model, h, marker, noise, policy=None):
     times = grid(model, noise)
     if policy is None:
-        return integrate(model, h, marker, noise, times).clamp(-1, 1)
+        return model.render_state(integrate(model, h, marker, noise, times))
     state, base, observation = policy_state(model, policy, h, marker, noise, times)
     return finish_action(model, h, marker, times, state, base, policy(observation))
 

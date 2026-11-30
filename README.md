@@ -44,6 +44,16 @@ Use [mist_her2_phase_cfm.json](configs/mist_her2_phase_cfm.json) for the revised
 
 Follow the [formal run commands](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md#启动命令) with the revised config and a fresh output directory. The verified 4,642-pair training cache can be reused because cache contents do not depend on the Flow objective. Start Flow from initialization and use its new final checkpoint for PPO. For early checks, use held-out crops from the pilot split, then evaluate the frozen run on native 1024 px images. The original `regional` objective remains selectable for comparisons and its checkpoints retain their original objective.
 
+### MIST HER2 image quality configuration
+
+[mist_her2_quality.json](configs/mist_her2_quality.json) uses exactly three generator losses: regional CFM, 0.1 × PatchNCE, and 0.1 × PatchGAN. It retains filtered downsampling, bilinear upsampling, and phase-aware regional matching.
+
+- CFM learns in a three-channel optical-density basis consisting of hematoxylin, DAB, and a residual color direction. The complete basis preserves RGB information. CFM compares regional velocities in these coordinates, with no separate stain endpoint loss. Flow and PPO operate in this space, and the solved state is converted to RGB before PatchNCE, PatchGAN, PPO reward scoring, and image export.
+- PatchNCE compares one descriptor per location. Each descriptor includes the projected morphology features and a unit-normalized, fixed hematoxylin edge descriptor. This makes signed edge and contrast information visible to the existing contrastive objective. The reference IHC supplies only a global scale for the edge descriptors; input H&E supplies their positions.
+- PPO retains the original regional support and amount reward, including its existing 0.2 amount weight. The novel flow coordinates do not require additional reward terms.
+
+Reuse the verified training cache and start Flow from initialization in a fresh run directory. Train PPO from that new Flow checkpoint. The original RGB and phase-only configurations remain available. See the [formal run commands](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md#启动命令) for the 40+10 schedule and output directory substitutions. The three losses constrain regional stain coordinates and input morphology, and their effects on real-image stripe strength, DAB accuracy, and sharpness should be measured after training.
+
 The paired IHC image supplies a DAB proxy map during training; no manual cell masks or expression labels are required. CFM compares regional velocity averages at 64 px, while PPO compares DAB support fraction and amount at the coarse `reward_region` scale (128 px by default). Both use four shifted grid phases. This reduces sensitivity to small local shifts and grid-origin effects; it cannot correct large/nonrigid mismatch or identify the exact positive cell. H&E-conditioned PatchNCE separately encourages structure preservation.
 
 ## Setup and run

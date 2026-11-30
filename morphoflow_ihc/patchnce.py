@@ -55,7 +55,7 @@ class PatchNCELoss(nn.Module):
 
 
 def paired_patchnce(source: torch.Tensor, generated: torch.Tensor, sampler: PatchSampleF,
-                    patches: int = 64, temperature: float = 0.07) -> torch.Tensor:
+                    patches: int = 64, temperature: float = 0.07, edges=None) -> torch.Tensor:
     if source.shape != generated.shape or source.ndim != 4:
         raise ValueError("Paired morphology feature maps must have identical BCHW shapes")
     spatial = source.shape[-2] * source.shape[-1]
@@ -66,4 +66,15 @@ def paired_patchnce(source: torch.Tensor, generated: torch.Tensor, sampler: Patc
     with torch.no_grad():
         key = sampler(source, patch_ids)
     query = sampler(generated, patch_ids)
+    if edges is not None:
+        source_edges, generated_edges = edges
+        key = _with_edge_tokens(key, source_edges, patch_ids)
+        query = _with_edge_tokens(query, generated_edges, patch_ids)
     return PatchNCELoss(temperature)(query, key)
+
+
+def _with_edge_tokens(projected, edges, patch_ids):
+    sampled = edges.flatten(2).transpose(1, 2).index_select(1, patch_ids)
+    # The projected and fixed descriptors both have unit norm before joining.
+    fixed = F.normalize(sampled.float(), dim=-1)
+    return F.normalize(torch.cat((projected, fixed), dim=-1), dim=-1)

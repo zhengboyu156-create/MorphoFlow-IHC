@@ -20,6 +20,9 @@ class Config:
     reward_region: int | None = None
     flow_region: int | None = None
     flow_objective: str = "regional"
+    antialias_resampling: bool = False
+    flow_space: str = "rgb"
+    edge_aware_patchnce: bool = False
     context: int = 128
     overlap: int = 64
     channels: int = 32
@@ -82,6 +85,8 @@ class Config:
             raise ValueError("context must span multiple region cells")
         if not 0 <= self.overlap < self.crop:
             raise ValueError("overlap must be smaller than crop")
+        if self.flow_space not in {"rgb", "stain"}:
+            raise ValueError("flow_space must be rgb or stain")
         if not math.isfinite(self.nce_weight) or self.nce_weight < 0:
             raise ValueError("PatchNCE weight must be finite and nonnegative")
         if self.morphology_width < 8 or self.morphology_channels < 8:

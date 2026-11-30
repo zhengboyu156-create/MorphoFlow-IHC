@@ -12,6 +12,7 @@ from torchcfm.models.unet.unet import UNetModel
 from .config import Config
 from .morphology import LocalMorphologyFPN, morphology_channels
 from .patchnce import PatchSampleF, paired_patchnce
+from .quality import antialias_unet, decode_stain_state, encode_stain_state, hematoxylin_edges, stain_basis
 
 
 def regional_velocity_mse(prediction, target, window):
@@ -84,10 +85,26 @@ class StainFlow(nn.Module):
             # via PyTorch's non-reentrant checkpoint instead.
             use_checkpoint=False,
         )
+        if cfg.antialias_resampling:
+            antialias_unet(self.net)
         self.patch_encoder = LocalMorphologyFPN(cfg.morphology_width, cfg.morphology_channels)
         self.patch_sampler = PatchSampleF(cfg.morphology_channels, cfg.patch_projection_dim)
         self.critic = IHCCritic(len(cfg.markers))
         self.matcher = ConditionalFlowMatcher(sigma=0.0)
+        if cfg.flow_space == "stain":
+            basis = stain_basis(cfg)
+            self.register_buffer("stain_basis", basis, persistent=False)
+            self.register_buffer("inverse_stain_basis", torch.linalg.inv(basis), persistent=False)
+
+    def flow_target(self, rgb):
+        if self.cfg.flow_space == "stain":
+            return encode_stain_state(rgb, self.inverse_stain_basis)
+        return rgb
+
+    def render_state(self, state):
+        if self.cfg.flow_space == "stain":
+            return decode_stain_state(state, self.stain_basis)
+        return state.clamp(-1, 1)
 
     def velocity(self, t, z, image, marker):
         def predict(time, state, he, labels):
@@ -100,17 +117,22 @@ class StainFlow(nn.Module):
     def morphology(self, image, domain):
         return self.patch_encoder(morphology_channels(image, self.cfg, domain))
 
-    def morphology_loss(self, he, generated):
+    def morphology_loss(self, he, generated, reference=None):
         with torch.no_grad():
             source, _ = self.morphology(he, "HE")
         output, _ = self.morphology(generated, "IHC")
+        edges = None
+        if self.cfg.edge_aware_patchnce:
+            edges = hematoxylin_edges(he, generated, reference, self.cfg, source.shape[-2:])
         return paired_patchnce(source, output, self.patch_sampler,
                                patches=self.cfg.nce_patches,
-                               temperature=self.cfg.nce_temperature)
+                               temperature=self.cfg.nce_temperature,
+                               edges=edges)
 
     def losses(self, image, he, marker, policy=None):
+        target = self.flow_target(image)
         t, z, target_velocity = self.matcher.sample_location_and_conditional_flow(
-            torch.randn_like(image), image
+            torch.randn_like(target), target
         )
         prediction = self.velocity(t, z, he, marker)
         # Pair crops can be locally misregistered. Supervise conditional
@@ -130,7 +152,7 @@ class StainFlow(nn.Module):
         # PatchNCE/PatchGAN see a different distribution from deployment.
         from .trajectory import sample_rgb
         generated = sample_rgb(self, he, marker, torch.randn_like(he), policy)
-        nce_loss = (self.morphology_loss(he, generated) if self.cfg.nce_weight
+        nce_loss = (self.morphology_loss(he, generated, reference=image) if self.cfg.nce_weight
                     else flow_loss.new_zeros(()))
         return flow_loss, nce_loss, generated
 
@@ -168,7 +190,7 @@ class IHCCritic(nn.Module):
 
 
 class VelocityPolicy(nn.Module):
-    """Diagonal RGB Gaussian actions on the region grid with bounded velocity effect."""
+    """Diagonal Gaussian actions in flow coordinates on the region grid with bounded velocity effect."""
 
     def __init__(self, cfg: Config):
         super().__init__()
