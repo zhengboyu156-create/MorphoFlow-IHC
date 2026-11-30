@@ -68,6 +68,8 @@ def main(argv=None):
     joint.add_argument("--epochs", type=positive_int, default=50)
     joint.add_argument("--groups", type=positive_int)
     joint.add_argument("--resume", type=Path)
+    joint.add_argument("--zero-action", action="store_true",
+                       help="Matched control with Flow/critic updates and no PPO or policy guidance")
 
     policy = sub.add_parser("train-rl", help="Optimize the bounded velocity policy at one time step")
     training_options(policy, 6.0, 1)

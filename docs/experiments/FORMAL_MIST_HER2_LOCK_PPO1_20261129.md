@@ -1,10 +1,10 @@
-# MIST HER2 正式训练锁定单：联合 Flow + PPO
+# MIST HER2 联合 Flow + PPO 候选实验方案
 
-本文件更新为联合训练方案。此前的 40 轮 Flow + 10 轮 PPO 两阶段命令仅保留为历史记录；正式运行使用下方 `train-joint` 命令，从随机初始化启动，不能从旧 Flow/PPO checkpoint 续训。
+**当前状态为预实验，正式训练暂缓。** 联合训练从随机初始化开始。放行需要预先锁定的真实留出集消融结果，以及目标 GPU 在 512 裁块训练和 1024 整图推理上的峰值显存记录。 [真实 MIST 短程对照](../../artifacts/preflight_joint_quality_20261130/RESULTS.md)记录当前证据。
 
-## 锁定设置
+## 候选设置
 
-| 项目 | 正式值 |
+| 项目 | 候选值 |
 |---|---|
 | 官方数据 | MIST HER2 官方 train 4,642 对；官方 test 1,000 对 |
 | 训练缓存 | 仅使用官方 train 4,642 对；准备时核对原图字节数和 SHA-256 |
@@ -21,35 +21,36 @@
 
 每个 minibatch 先用当前生成器采集策略轨迹并尝试更新 PPO，再用更新后的策略生成 PatchNCE 和判别器使用的图像。CFM 直接监督基础速度。奖励差不足时，生成器仍继续更新。
 
-## 启动命令
+## 匹配预实验
 
-从仓库根目录执行。输出路径必须是全新的，避免覆盖旧两阶段实验：
+用官方训练集内预先冻结的训练子集和按来源前缀隔离的留出子集。Git LFS 下载的原图应与官方 manifest 的字节数和 SHA-256 一致。保持缓存、随机种子、精度、学习率计划和更新步数一致。以下以同一个画质配置的联合 PPO 和零修正训练臂为例。
 
 ```bash
 python -m morphoflow_ihc prepare \
-  --manifest datasets/MIST_HER2/manifest.csv \
-  --config configs/mist_her2_quality.json \
-  --output data/cache_mist_her2_joint_ppo1
+  --manifest pilot_manifest.csv --config configs/mist_her2_quality.json --output data/cache_joint_pilot
 
 python -m morphoflow_ihc train-joint \
-  --cache data/cache_mist_her2_joint_ppo1 \
-  --config configs/mist_her2_quality.json \
-  --output runs/formal_mist_her2_joint_ppo1_seed1234/joint.pt \
-  --device cuda --seed 1234 --batch 1 --amp auto \
-  --epochs 50 --no-time-limit
+  --cache data/cache_joint_pilot --config configs/mist_her2_quality.json \
+  --output runs/joint_pilot/ppo.pt --device auto --seed 1234 --batch 1 --amp auto \
+  --epochs 50 --groups 8 --no-time-limit
+
+python -m morphoflow_ihc train-joint \
+  --cache data/cache_joint_pilot --config configs/mist_her2_quality.json \
+  --output runs/joint_pilot/zero.pt --device auto --seed 1234 --batch 1 --amp auto \
+  --epochs 50 --groups 8 --no-time-limit --zero-action
 ```
 
-准备缓存时确认有 4,642 个训练 pair、官方 test 图像不在 cache entries 中。训练从初始化开始；不要把 Flow-only 或旧的分阶段 PPO checkpoint 作为 `--resume`。恢复联合训练时，必须保持相同缓存、seed、batch、精度、配置和 epoch 计划。短程运行可用 `--groups N` 做诊断，但该输出不是正式 checkpoint，正式训练应使用新的输出目录完整运行。
+八组更新用于链路检查和小样本筛查。按现有[效能预实验协议](PREFORMAL_EFFICACY_GUIDE_20261128.md)锁定训练预算、留出集合和指标后，逐项比较相位 CFM、抗混叠、染色空间和边缘 PatchNCE。联合 PPO 的评估需同时包含同 checkpoint 策略开关和零修正训练臂，分别测量推理修正和整个训练过程的影响。区域 DAB 指标可反映覆盖与含量，HER2 膜定位需有独立的位置标注或定位指标。
 
-已核验的格式 4 RGB 缓存可以复用。使用 `--hours` 时，进程在当前更新结束后保存并打印 `stop_reason=time_limit`，可通过 `--resume` 继续。
+使用 `--hours` 时，进程在当前更新结束后保存并打印 `stop_reason=time_limit`。通过 `--resume` 恢复时，保持缓存、seed、batch、精度、配置、epoch 计划和零修正开关一致。
 
 ## 短程推理检查
 
-对同一个留出 H&E，用同一 checkpoint 和 seed 生成两份结果。第二次加 `--disable-policy` 并使用不同输出路径。结合配对 IHC，用 `evaluate` 查看 32 px 和 128 px 的 DAB 覆盖误差，同时查看输出是否有规则条纹。
+对同一个留出 H&E，用同一 checkpoint 和 seed 生成两份结果。第二次加 `--disable-policy` 并使用不同输出路径。结合配对 IHC，用 `evaluate` 查看 32 px 和 128 px 的 DAB 覆盖比例和区域平均含量误差，同时查看输出是否有规则条纹。
 
 ```bash
-python -m morphoflow_ihc infer --checkpoint runs/formal_mist_her2_joint_ppo1_seed1234/joint.pt --image heldout_HE.png --marker HER2 --seed 1234 --device cuda --output policy.png --maps policy.npz
-python -m morphoflow_ihc infer --checkpoint runs/formal_mist_her2_joint_ppo1_seed1234/joint.pt --image heldout_HE.png --marker HER2 --seed 1234 --device cuda --disable-policy --output zero.png --maps zero.npz
+python -m morphoflow_ihc infer --checkpoint runs/joint_pilot/ppo.pt --image heldout_HE.png --marker HER2 --seed 1234 --device auto --output policy.png --maps policy.npz
+python -m morphoflow_ihc infer --checkpoint runs/joint_pilot/ppo.pt --image heldout_HE.png --marker HER2 --seed 1234 --device auto --disable-policy --output zero.png --maps zero.npz
 python -m morphoflow_ihc evaluate --prediction policy.npz --reference heldout_IHC.png --marker HER2 --config configs/mist_her2_quality.json
 python -m morphoflow_ihc evaluate --prediction zero.npz --reference heldout_IHC.png --marker HER2 --config configs/mist_her2_quality.json
 ```
@@ -58,11 +59,11 @@ python -m morphoflow_ihc evaluate --prediction zero.npz --reference heldout_IHC.
 
 保存代码 commit、工作区状态、锁定配置 SHA-256、官方 manifest/cache index SHA-256、GPU/驱动/PyTorch/CUDA、实际 AMP 精度、总优化组数、Flow/PPO 日志、峰值显存与训练用时。除候选奖励差、有效组比例及 PPO 接受数外，日志还记录同一批次上策略均值动作相对零修正的 128 px 奖励和 32 px 覆盖得分变化。训练批次的得分用于诊断，留出图的策略开关结果用于评估。保留 checkpoint SHA-256。
 
-训练完成并冻结 checkpoint 后，按预先锁定协议在官方 1,000 对 test 上运行一次 1024×1024 全图评测。以连续区域 support MAE 和 DAB 量误差为主要区域指标；同时报告输出裁剪/饱和与预定示例。官方 test 不参与阈值、参数或 checkpoint 选择。患者级独立性不能由文件名前缀证明。
+联合方案通过预实验并完成正式训练后，冻结 checkpoint，再按预先锁定协议在官方 1,000 对 test 上运行一次 1024×1024 全图评测。以连续区域 support MAE 和 DAB 量误差为主要区域指标；同时报告输出裁剪/饱和与预定示例。官方 test 不参与阈值、参数或 checkpoint 选择。患者级独立性不能由文件名前缀证明。
 
-## 联合入口短程验证
+## 联合入口合成图验证
 
-在 PyTorch 2.8 CPU/FP32 上使用两对合成训练图和一对合成留出图。正式画质配置、512 裁块、batch 1，按 50 轮计划运行 3 个 minibatch。35 项自动化测试通过，其中包含限时保存续训、均值动作诊断和全局注意力分块的数值检查。
+早期验证在 PyTorch 2.8 CPU/FP32 上使用两对合成训练图和一对合成留出图。正式画质配置、512 裁块、batch 1，按 50 轮计划运行 3 个 minibatch。35 项自动化测试通过，其中包含限时保存续训、均值动作诊断和全局注意力分块的数值检查。
 
 | 检查 | 实测 |
 |---|---|

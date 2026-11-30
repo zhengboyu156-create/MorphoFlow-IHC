@@ -303,19 +303,23 @@ def train_joint(args, cfg):
         "decay_epochs": decay_epochs,
         "objective": "ppo",
     }
+    # Ordinary joint checkpoints retain the original run signature.
+    if args.zero_action:
+        run["zero_action"] = True
     flow_optimizer, critic_optimizer = flow_optimizers(model)
     policy_optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr)
     if args.resume:
-        check_resume(state, run)
-        if (state.get("run") or {}).get("schedule") != "joint_flow_ppo_each_batch_v1":
+        previous_run = state.get("run") or {}
+        if previous_run.get("schedule") != run["schedule"]:
             raise ValueError("Joint training can resume only from a train-joint checkpoint")
+        if bool(previous_run.get("zero_action")) != args.zero_action:
+            raise ValueError("Joint training resume requires the same --zero-action setting")
+        check_resume(state, run)
         flow_optimizer.load_state_dict(state["flow_optimizer"])
         critic_optimizer.load_state_dict(state["critic_optimizer"])
         policy_optimizer.load_state_dict(state["optimizer"])
         if scaler is not None and "grad_scaler" in state:
             scaler.load_state_dict(state["grad_scaler"])
-    if args.resume and (state.get("run") or {}).get("cache_index_sha256") != dataset.fingerprint:
-        raise ValueError("Joint training requires the same training cache when resuming")
     target_groups = args.groups if args.groups is not None else args.epochs * len(dataset)
     if groups > target_groups or target_groups > args.epochs * len(dataset):
         raise ValueError("Group target must cover the resume position and fit within the joint epoch schedule")
@@ -342,41 +346,43 @@ def train_joint(args, cfg):
             for param_group in current_optimizer.param_groups:
                 param_group["lr"] = base_lr * lr_factor
 
-        torch.manual_seed(args.seed + groups)
         # Log the first batch, checkpoint intervals, and the last planned batch.
         report = groups == 0 or groups + he.shape[0] >= min(next_save, target_groups)
-        model.eval().requires_grad_(False)
-        try:
-            with precision(device, args.amp), torch.no_grad():
-                experience = collect(model, policy, he, image, marker, direct=False)
-            policy_stats = policy_update(policy, policy_optimizer, experience, cfg)
-            if report:
-                # Match deployment precision and reuse this comparison's noise for both actions.
-                diagnostic_rng = torch.Generator(device=device).manual_seed(args.seed + groups)
-                noise = torch.randn(he.shape, generator=diagnostic_rng, device=device)
-                policy_stats.update(policy_mean_diagnostics(model, policy, he, image, marker, noise))
-        finally:
-            model.train().requires_grad_(True)
+        policy_stats = {}
+        if not args.zero_action:
+            torch.manual_seed(args.seed + groups)
+            model.eval().requires_grad_(False)
+            try:
+                with precision(device, args.amp), torch.no_grad():
+                    experience = collect(model, policy, he, image, marker, direct=False)
+                policy_stats = policy_update(policy, policy_optimizer, experience, cfg)
+                if report:
+                    # Match deployment precision and reuse this comparison's noise for both actions.
+                    diagnostic_rng = torch.Generator(device=device).manual_seed(args.seed + groups)
+                    noise = torch.randn(he.shape, generator=diagnostic_rng, device=device)
+                    policy_stats.update(policy_mean_diagnostics(model, policy, he, image, marker, noise))
+            finally:
+                model.train().requires_grad_(True)
 
-        # The updated policy guides this minibatch's differentiable
-        # rollout for PatchNCE and GAN; CFM still trains the base velocity.
+        # The updated policy guides the auxiliary rollout. CFM still trains the base velocity.
         torch.manual_seed(args.seed + groups)
         flow_stats = flow_update(model, flow_optimizer, critic_optimizer, image, he, marker,
-                                 policy=policy, scaler=scaler, amp=args.amp)
+                                 policy=None if args.zero_action else policy, scaler=scaler, amp=args.amp)
         stats = {**policy_stats, **flow_stats,
                  "epoch": epoch_index + 1, "lr_factor": lr_factor,
                  "flow_lr": flow_optimizer.param_groups[0]["lr"],
                  "critic_lr": critic_optimizer.param_groups[0]["lr"],
                  "policy_lr": policy_optimizer.param_groups[0]["lr"]}
         groups += he.shape[0]
-        if groups >= next_save or groups == target_groups:
+        finished = groups >= target_groups or (deadline is not None and time.monotonic() >= deadline)
+        if groups >= next_save and not finished:
             save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
                             critic_optimizer=critic_optimizer, policy_objective="ppo",
                             flow_optimizer=flow_optimizer, scaler=scaler, run=run)
             next_save = groups + args.save_every
         if report:
             print(json.dumps({"stage": "joint", "groups": groups, **stats}), flush=True)
-        if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
+        if finished:
             break
     save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
                     critic_optimizer=critic_optimizer, policy_objective="ppo",
@@ -495,10 +501,13 @@ def train_policy(args):
 @torch.no_grad()
 def infer(args):
     device = choose_device(args.device)
-    model, policy, _ = open_checkpoint(args.checkpoint, device, allow_legacy=True)
-    if getattr(args, "disable_policy", False):
-        if policy is None:
-            raise ValueError("--disable-policy requires a checkpoint with a policy")
+    model, policy, state = open_checkpoint(args.checkpoint, device, allow_legacy=True)
+    zero_action = (state.get("run") or {}).get("zero_action", False)
+    del state
+    disable_policy = getattr(args, "disable_policy", False)
+    if disable_policy and policy is None:
+        raise ValueError("--disable-policy requires a checkpoint with a policy")
+    if disable_policy or zero_action:
         policy = None
     model.eval()
     if policy is not None:
@@ -550,27 +559,30 @@ def evaluate(args, cfg):
     seen = F.pad(torch.from_numpy(tissue)[None, None], pad)
     if not seen.any():
         raise ValueError("Reference contains no evaluable tissue")
-    def phase_support_error(window):
-        count_phases = regional_average(seen.float(), window)
-        support_phases = [regional_average(((a > tau) & seen).float(), window)
-                          for a in (estimate, actual)]
-        errors = []
-        for count, estimated_support, actual_support in zip(
-            count_phases, support_phases[0], support_phases[1]
-        ):
-            estimated_fraction = estimated_support / count.clamp_min(1e-8)
-            actual_fraction = actual_support / count.clamp_min(1e-8)
-            valid = count > 0
-            errors.append((estimated_fraction - actual_fraction).abs()[valid].mean())
-        return torch.stack(errors).mean().item()
+    # Signed errors are averaged within each tissue region before taking
+    # magnitudes, so these scores do not assume exact pixel registration.
+    differences = torch.cat(((estimate > tau).float() - (actual > tau).float(),
+                             estimate - actual), dim=1) * seen
 
+    def phase_errors(window):
+        counts = regional_average(seen.float(), window)
+        errors = []
+        for count, difference in zip(counts, regional_average(differences, window)):
+            regional_error = (difference / count.clamp_min(1e-8)).abs()
+            errors.append(regional_error.sum(dim=(0, 2, 3)) / (count > 0).sum())
+        return torch.stack(errors).mean(0).tolist()
+
+    support_error, amount_error = phase_errors(region)
+    reward_support_error, reward_amount_error = phase_errors(cfg.reward_region)
     metrics = {
         "marker": args.marker.upper(), "threshold": tau, "region_px": region,
-        "region_support_fraction_mae": phase_support_error(region),
+        "region_support_fraction_mae": support_error,
+        "region_dab_mean_mae": amount_error,
         "reference_tissue_fraction": seen.float().sum().item() / (height * width),
+        "reward_region_px": cfg.reward_region,
+        "reward_region_support_fraction_mae": reward_support_error,
+        "reward_region_dab_mean_mae": reward_amount_error,
     }
-    metrics["reward_region_px"] = cfg.reward_region
-    metrics["reward_region_support_fraction_mae"] = phase_support_error(cfg.reward_region)
     if args.same_section:
         metrics["pixel_dab_mae"] = (estimate - actual).abs()[seen].mean().item()
         metrics["pixel_support_reward"] = terminal_reward(

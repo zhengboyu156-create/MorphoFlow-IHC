@@ -1,4 +1,4 @@
-# MorphoFlow-IHC — paired RGB flow prototype
+# MorphoFlow-IHC — paired virtual IHC prototype
 
 Experimental paired H&E → RGB IHC generation. The method uses paired images for regional expression supervision, without treating serial-section pixels as perfectly registered. Conditional flow matching compares 64 px region averages over four grid phases, the PatchGAN sees IHC and marker only, and PPO evaluates 128 px regional DAB support/amount over four phases. **This is regional supervision, not cell-level ground truth.**
 
@@ -36,13 +36,13 @@ See the [logic audit](docs/LOGIC_AUDIT_20261126.md) for the verified train/updat
 
 The [preformal experiment guide](docs/experiments/PREFORMAL_EXPERIMENT_GUIDE_20261128.md) records checks for the earlier two-stage experiment.
 
-For the joint MIST HER2 experiment, use the [formal lock sheet](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md) and [image quality config](configs/mist_her2_quality.json). The configuration uses the `velocity_limit=1.0` selected in the exploratory PPO pilot.
+**Joint MIST HER2 training is at the pilot stage.** The [joint experiment protocol](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md) records the proposed settings and the evidence needed before a full run. The [real-image pilot](artifacts/preflight_joint_quality_20261130/RESULTS.md) records the matched ablations and native inference check. The [candidate quality config](configs/mist_her2_quality.json) uses the `velocity_limit=1.0` selected in the exploratory PPO pilot.
 
 ### MIST HER2 configuration for periodic artifacts
 
 Use [mist_her2_phase_cfm.json](configs/mist_her2_phase_cfm.json) for the revised objective. The original 64 px regional CFM compares a single mean per RGB channel, allowing periodic stripes with zero regional mean to cancel. The revised objective separates pixels by their position modulo the U-Net downsampling factor (8 px for this configuration), compares regional means for each position, and averages their squared discrepancies. It still uses the same four shifted windows and three generator loss terms. The configuration keeps the original PatchNCE, PatchGAN, PPO, and full-image inference settings.
 
-The phase-only config is available for comparisons. The formal image quality config below also uses phase-aware CFM. Both can reuse the verified 4,642-pair RGB cache because its contents do not depend on the Flow objective.
+The phase-only and candidate quality configs both use phase-aware CFM. Both can reuse the verified 4,642-pair RGB cache because its contents do not depend on the Flow objective.
 
 ### MIST HER2 image quality configuration
 
@@ -52,14 +52,14 @@ The phase-only config is available for comparisons. The formal image quality con
 - PatchNCE compares one descriptor per location. Each descriptor includes the projected morphology features and a unit-normalized, fixed hematoxylin edge descriptor. This makes signed edge and contrast information visible to the existing contrastive objective. The reference IHC supplies only a global scale for the edge descriptors; input H&E supplies their positions.
 - PPO retains the original regional support and amount reward, including its existing 0.2 amount weight. The novel flow coordinates do not require additional reward terms.
 
-Start Flow and PPO together with `train-joint` and a fresh checkpoint path. The [formal run commands](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md#启动命令) schedule the first 40 epochs at constant learning rates and the final 10 at linearly decaying rates. Both stages of the update are attempted from the first epoch. The original RGB and phase-only configurations remain available for comparisons.
+Use a short, matched `train-joint` pilot to compare the original RGB, phase-only, and candidate quality configs. Within each setting, compare PPO training with `train-joint --zero-action` using the same initialization, seed, cache, and group count.
 
 The paired IHC image supplies a DAB proxy map during training; no manual cell masks or expression labels are required. CFM compares regional velocity averages at 64 px, while PPO compares DAB support fraction and amount at the coarse `reward_region` scale (128 px by default). Both use four shifted grid phases. This reduces sensitivity to small local shifts and grid-origin effects; it cannot correct large/nonrigid mismatch or identify the exact positive cell. H&E-conditioned PatchNCE separately encourages structure preservation.
 
 ## Setup and run
 
 ```bash
-git clone --recurse-submodules --branch experiment/joint-flow-ppo-each-epoch-20261130 https://github.com/zhengboyu156-create/MorphoFlow-IHC.git
+GIT_LFS_SKIP_SMUDGE=1 git clone --recurse-submodules --branch fix/joint-pilot-evidence-20261130 https://github.com/zhengboyu156-create/MorphoFlow-IHC.git
 cd MorphoFlow-IHC
 python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
@@ -67,14 +67,11 @@ python -m venv .venv
 python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128
 python -m pip install numpy Pillow scipy POT pytest
 python -m pip install --no-deps -e third_party/torchcfm -e third_party/torchdiffeq -e .
-python -m morphoflow_ihc prepare --manifest datasets/MIST_HER2/manifest.csv --config configs/mist_her2_quality.json --output data/cache_mist_her2_joint_ppo1
-python -m morphoflow_ihc train-joint --cache data/cache_mist_her2_joint_ppo1 --config configs/mist_her2_quality.json --output runs/formal_mist_her2_joint_ppo1_seed1234/joint.pt --device cuda --epochs 50 --seed 1234 --batch 1 --amp auto --no-time-limit
-python -m morphoflow_ihc infer --checkpoint runs/formal_mist_her2_joint_ppo1_seed1234/joint.pt --image data/he.png --marker HER2 --seed 1234 --output prediction.png --maps prediction.npz
 python -m pytest -q
 ```
 
-The cache stores full canonical RGB images. For the official MIST run, build a fresh cache with `prepare` to verify training image bytes against the manifest; only the 4,642 train pairs are used. `train-joint` initializes Flow and PPO together and saves a resumable joint checkpoint. Its run signature binds the cache index, batch size, seed, effective precision, schedule, and epoch horizon. It cannot resume a two-stage checkpoint.
+Fetch the pilot images with Git LFS before preparing the cache. The cache stores full canonical RGB images. For pilot work, build the cache from a subset of the official training cohort and preserve the fixed, grouped pilot holdout. With the bundled manifest, `prepare` verifies training-image bytes and caches all 4,642 official training pairs. `train-joint` initializes Flow and PPO together and saves a resumable joint checkpoint. Its run signature binds the cache index, batch size, seed, effective precision, schedule, and epoch horizon. It cannot resume a two-stage checkpoint.
 
-The [design audit](docs/experiments/FLOW_DESIGN_AUDIT_20261128.md) records historical two-stage evaluation commands. The current coupled protocol starts the Flow generator and PPO policy together with `train-joint`; on every minibatch it updates the policy from the current generator's regional reward, then updates Flow/critic using that policy. This continues for all 50 epochs (40 constant-LR + 10 linear-decay). A low-signal PPO group skips only its policy update; the CFM generator update still runs.
+The [design audit](docs/experiments/FLOW_DESIGN_AUDIT_20261128.md) records historical two-stage evaluation commands. In coupled training, each minibatch first attempts a PPO update from the current generator's regional reward, then updates Flow and the critic. A low-signal PPO group skips its PPO update and still updates the generator.
 
-The first training batch and checkpoint intervals log the deployment mean action versus zero correction using the same noise and generator. Positive `mean_minus_zero_reward` or `mean_minus_zero_fine_support_score` favors the mean action on that batch. For a held-out image, repeat `infer` with the same checkpoint, input and seed, adding `--disable-policy` and choosing different PNG and map paths. The same-checkpoint comparison isolates the inference-time correction.
+On the first batch and at checkpoint intervals, PPO training logs the deployment mean action versus zero correction on the training batch using the same noise and generator before the Flow update. Positive `mean_minus_zero_reward` or `mean_minus_zero_fine_support_score` favors the mean action on that batch. For a held-out image, repeat `infer` with the same checkpoint, input and seed, adding `--disable-policy` and choosing different PNG and map paths. The same-checkpoint comparison isolates the inference-time correction.

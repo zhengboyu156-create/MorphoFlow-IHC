@@ -270,6 +270,33 @@ def test_cli_pipeline(tmp_path):
     assert "pixel_support_reward" not in report
 
 
+def test_evaluate_distinguishes_regional_dab_amount_from_support(tmp_path):
+    from morphoflow_ihc.stains import decompose
+
+    cfg = Config(markers={"HER2": 0.35})
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"markers": cfg.markers}))
+    rgb = np.full((40, 36, 3), 255, dtype=np.uint8)
+    rgb[4:28, 4:32] = (91, 62, 45)
+    reference = tmp_path / "reference.png"
+    Image.fromarray(rgb).save(reference)
+    _, dab, tissue = decompose(rgb, cfg, "IHC")
+    assert tissue.any() and not tissue.all()
+    assert (dab[tissue] > cfg.markers["HER2"]).all()
+    prediction = tmp_path / "maps.npz"
+    np.savez(prediction, dab=np.where(tissue, dab + 0.05, 2.0))
+    evaluation = tmp_path / "evaluation.json"
+
+    main(["evaluate", "--prediction", str(prediction), "--reference", str(reference),
+          "--config", str(config), "--marker", "HER2", "--output", str(evaluation)])
+
+    scores = json.loads(evaluation.read_text())
+    assert scores["region_support_fraction_mae"] == scores["reward_region_support_fraction_mae"] == 0
+    assert scores["region_dab_mean_mae"] == pytest.approx(0.05, abs=1e-6)
+    assert scores["reward_region_dab_mean_mae"] == pytest.approx(0.05, abs=1e-6)
+    assert "pixel_dab_mae" not in scores
+
+
 def test_maps_40_10_learning_rate_schedule():
     from morphoflow_ihc.engine import maps_40_10_lr_factor
     assert maps_40_10_lr_factor(0) == pytest.approx(1.0)
@@ -318,7 +345,8 @@ def test_joint_mean_action_diagnostic_detects_dab_correction():
     assert corrected["zero_action_reward"] == baseline["zero_action_reward"]
 
 
-def test_joint_deadline_saves_resumable_checkpoint(tmp_path, capsys, monkeypatch):
+@pytest.mark.parametrize("zero_action", [False, True])
+def test_joint_deadline_saves_resumable_checkpoint(tmp_path, capsys, monkeypatch, zero_action):
     from types import SimpleNamespace
 
     from morphoflow_ihc import engine
@@ -341,6 +369,14 @@ def test_joint_deadline_saves_resumable_checkpoint(tmp_path, capsys, monkeypatch
     main(["prepare", "--manifest", str(manifest), "--config", str(config), "--output", str(cache)])
     command = ["train-joint", "--cache", str(cache), "--config", str(config),
                "--output", str(checkpoint), "--device", "cpu", "--epochs", "2"]
+    if zero_action:
+        command.append("--zero-action")
+
+        def unexpected_rollout(*args, **kwargs):
+            pytest.fail("The zero-action control must never collect PPO trajectories")
+
+        monkeypatch.setattr(engine, "collect", unexpected_rollout)
+
     # Allow the first update, then expire before the next minibatch.
     clock = iter([0.0, 0.0, 2.0])
     monkeypatch.setattr(engine, "time", SimpleNamespace(monotonic=lambda: next(clock, 2.0)))
@@ -350,14 +386,30 @@ def test_joint_deadline_saves_resumable_checkpoint(tmp_path, capsys, monkeypatch
     assert rows[-1]["stop_reason"] == "time_limit"
     assert rows[-1]["groups"] == 1
     batch = rows[-2]
-    assert 0 <= batch["mean_action_reward"] <= 1
-    assert 0 <= batch["zero_action_reward"] <= 1
-    assert batch["mean_minus_zero_reward"] == pytest.approx(
-        batch["mean_action_reward"] - batch["zero_action_reward"]
-    )
+    state = torch.load(checkpoint, weights_only=True)
+    assert bool(state["run"].get("zero_action")) == zero_action
+    if zero_action:
+        assert "mean_action_reward" not in batch
+        assert not state["optimizer"]["state"]
+        assert torch.count_nonzero(state["policy"]["net.4.weight"]) == 0
+        assert torch.count_nonzero(state["policy"]["net.4.bias"]) == 0
+        with pytest.raises(SystemExit, match="2"):
+            main(command[:-1] + ["--resume", str(checkpoint), "--no-time-limit"])
+        assert "same --zero-action setting" in capsys.readouterr().err
+    else:
+        assert 0 <= batch["mean_action_reward"] <= 1
+        assert 0 <= batch["zero_action_reward"] <= 1
+        assert batch["mean_minus_zero_reward"] == pytest.approx(
+            batch["mean_action_reward"] - batch["zero_action_reward"]
+        )
     main(command + ["--resume", str(checkpoint), "--no-time-limit"])
     assert torch.load(checkpoint, weights_only=True)["step"] == 2
     assert json.loads(capsys.readouterr().out.splitlines()[-1])["stop_reason"] == "target_reached"
+
+    if zero_action:
+        main(["infer", "--checkpoint", str(checkpoint), "--device", "cpu", "--marker", "HER2",
+              "--image", str(tmp_path / "he.png"), "--output", str(tmp_path / "control.png")])
+        assert not json.loads(capsys.readouterr().out)["rl"]
 
 
 def test_amp_modes_keep_cpu_in_fp32_and_reject_cpu_half_precision():
