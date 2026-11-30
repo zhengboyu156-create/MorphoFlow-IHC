@@ -44,6 +44,16 @@ Use [mist_her2_phase_cfm.json](configs/mist_her2_phase_cfm.json) for the revised
 
 Follow the [formal run commands](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md#启动命令) with the revised config and a fresh output directory. The verified 4,642-pair training cache can be reused because cache contents do not depend on the Flow objective. Start Flow from initialization and use its new final checkpoint for PPO. For early checks, use held-out crops from the pilot split, then evaluate the frozen run on native 1024 px images. The original `regional` objective remains selectable for comparisons and its checkpoints retain their original objective.
 
+### MIST HER2 image quality configuration
+
+[mist_her2_quality.json](configs/mist_her2_quality.json) combines three changes to address the periodic bands, stain amount errors, and soft boundaries observed in the original MIST run:
+
+- Use average filtering before 2× downsampling, bilinear upsampling, and the existing 8 px phase-aware regional velocity comparison.
+- At the rendered endpoint, match the paired IHC's pooled H and DAB amounts in the same four shifted 64 px grids used by CFM. This compares relative optical-density quantities at regional scale and requires no cell segmentation or exact serial-section pixel alignment.
+- Combine PatchNCE with a direct comparison of signed hematoxylin edge gradients from the input H&E and generated IHC grid. The real IHC supplies only a global hematoxylin scale for this edge comparison, so it can accommodate different counterstain levels without imposing its pixel coordinates.
+
+The generator still optimizes three grouped terms: phase-aware CFM plus 0.25 × endpoint stain error, 0.1 × (PatchNCE plus 0.5 × edge error), and 0.1 × PatchGAN. PPO uses regional DAB support with its separate amount reward disabled to reduce duplicated amount supervision. The shared H&E/IHC training split, 40+10 schedule, four-step solver, and native 1024 px evaluation geometry are unchanged. Start from fresh Flow weights with the quality config in a new output directory, then pass that checkpoint to PPO. The previous verified training cache is compatible. These starting weights are design choices; measure bands, stain error and morphology on pilot development pairs before evaluating the revised model on the official cohort.
+
 The paired IHC image supplies a DAB proxy map during training; no manual cell masks or expression labels are required. CFM compares regional velocity averages at 64 px, while PPO compares DAB support fraction and amount at the coarse `reward_region` scale (128 px by default). Both use four shifted grid phases. This reduces sensitivity to small local shifts and grid-origin effects; it cannot correct large/nonrigid mismatch or identify the exact positive cell. H&E-conditioned PatchNCE separately encourages structure preservation.
 
 ## Setup and run

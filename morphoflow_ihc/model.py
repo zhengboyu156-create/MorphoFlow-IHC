@@ -12,6 +12,7 @@ from torchcfm.models.unet.unet import UNetModel
 from .config import Config
 from .morphology import LocalMorphologyFPN, morphology_channels
 from .patchnce import PatchSampleF, paired_patchnce
+from .quality import antialias_unet, regional_stain_loss, structure_edge_loss
 
 
 def regional_velocity_mse(prediction, target, window):
@@ -84,6 +85,8 @@ class StainFlow(nn.Module):
             # via PyTorch's non-reentrant checkpoint instead.
             use_checkpoint=False,
         )
+        if cfg.antialias_resampling:
+            antialias_unet(self.net)
         self.patch_encoder = LocalMorphologyFPN(cfg.morphology_width, cfg.morphology_channels)
         self.patch_sampler = PatchSampleF(cfg.morphology_channels, cfg.patch_projection_dim)
         self.critic = IHCCritic(len(cfg.markers))
@@ -130,8 +133,16 @@ class StainFlow(nn.Module):
         # PatchNCE/PatchGAN see a different distribution from deployment.
         from .trajectory import sample_rgb
         generated = sample_rgb(self, he, marker, torch.randn_like(he), policy)
+        if self.cfg.stain_endpoint_weight:
+            flow_loss = flow_loss + self.cfg.stain_endpoint_weight * regional_stain_loss(
+                generated, image, marker, self.cfg
+            )
         nce_loss = (self.morphology_loss(he, generated) if self.cfg.nce_weight
                     else flow_loss.new_zeros(()))
+        if self.cfg.structure_edge_weight:
+            nce_loss = nce_loss + self.cfg.structure_edge_weight * structure_edge_loss(
+                he, generated, image, self.cfg
+            )
         return flow_loss, nce_loss, generated
 
 

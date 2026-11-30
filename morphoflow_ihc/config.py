@@ -20,6 +20,9 @@ class Config:
     reward_region: int | None = None
     flow_region: int | None = None
     flow_objective: str = "regional"
+    antialias_resampling: bool = False
+    stain_endpoint_weight: float = 0.0
+    structure_edge_weight: float = 0.0
     context: int = 128
     overlap: int = 64
     channels: int = 32
@@ -82,8 +85,12 @@ class Config:
             raise ValueError("context must span multiple region cells")
         if not 0 <= self.overlap < self.crop:
             raise ValueError("overlap must be smaller than crop")
-        if not math.isfinite(self.nce_weight) or self.nce_weight < 0:
-            raise ValueError("PatchNCE weight must be finite and nonnegative")
+        for name in ("nce_weight", "stain_endpoint_weight", "structure_edge_weight"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative")
+        if self.structure_edge_weight and not self.nce_weight:
+            raise ValueError("structure_edge_weight requires a positive nce_weight")
         if self.morphology_width < 8 or self.morphology_channels < 8:
             raise ValueError("Morphology FPN widths must be at least 8")
         if self.patch_projection_dim < 8 or self.nce_patches < 2:
