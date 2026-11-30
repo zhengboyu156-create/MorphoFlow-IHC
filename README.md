@@ -36,7 +36,7 @@ See the [logic audit](docs/LOGIC_AUDIT_20261126.md) for the verified train/updat
 
 The [preformal experiment guide](docs/experiments/PREFORMAL_EXPERIMENT_GUIDE_20261128.md) records checks for the earlier two-stage experiment.
 
-**Joint MIST HER2 training is at the pilot stage.** The [joint experiment protocol](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md) records the proposed settings and the evidence needed before a full run. The [real-image pilot](artifacts/preflight_joint_quality_20261130/RESULTS.md) records the matched ablations and native inference check. The [candidate quality config](configs/mist_her2_quality.json) uses the `velocity_limit=1.0` selected in the exploratory PPO pilot.
+**Joint MIST HER2 training is at the pilot stage.** The [joint experiment protocol](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md) records the proposed settings and the evidence needed before a full run. The [real-image pilot](artifacts/preflight_joint_quality_20261130/RESULTS.md) records the matched ablations and native inference check. The [local verification runbook](docs/experiments/JOINT_LOCAL_VERIFICATION_20261130.md) includes the GPU measurements, matched controls, historical replay and membrane evaluation. The [candidate quality config](configs/mist_her2_quality.json) uses the `velocity_limit=1.0` selected in the exploratory PPO pilot.
 
 ### MIST HER2 configuration for periodic artifacts
 

@@ -16,7 +16,7 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def make_caches(source, output, dev_pairs, seed):
+def make_caches(source, output, dev_pairs, seed, *, dev_prefixes=None, exclude_dev_ids=()):
     source = Path(source)
     output = Path(output)
     source_index_path = source / "index.json"
@@ -31,28 +31,40 @@ def make_caches(source, output, dev_pairs, seed):
     groups = defaultdict(list)
     for entry in entries:
         groups[entry["pair_id"].split("/", 1)[0]].append(entry)
-    if dev_pairs <= len(groups) or dev_pairs >= len(entries):
-        raise ValueError("Dev pair count must exceed available prefixes and leave training pairs")
-
+    excluded = set(exclude_dev_ids)
+    eligible = {
+        prefix: sorted((row for row in rows if row["pair_id"] not in excluded),
+                       key=lambda row: row["pair_id"])
+        for prefix, rows in groups.items()
+    }
+    prefixes = sorted(prefix for prefix, rows in eligible.items() if rows)
     rng = random.Random(seed)
-    prefixes = sorted(groups)
-    for values in groups.values():
-        values.sort(key=lambda row: row["pair_id"])
-        rng.shuffle(values)
+    for prefix in prefixes:
+        rng.shuffle(eligible[prefix])
     rng.shuffle(prefixes)
+    if dev_prefixes is not None:
+        if not 1 <= dev_prefixes < len(prefixes):
+            raise ValueError("Reserve at least one development prefix and leave training prefixes")
+        prefixes = prefixes[:dev_prefixes]
+    if not len(prefixes) <= dev_pairs < len(entries) or (dev_prefixes is None and dev_pairs == len(prefixes)):
+        raise ValueError("Development pair count must cover selected prefixes and leave training pairs")
     selected = []
     depth = 0
     while len(selected) < dev_pairs:
         advanced = False
         for prefix in prefixes:
-            if depth < len(groups[prefix]) and len(selected) < dev_pairs:
-                selected.append(groups[prefix][depth])
+            if depth < len(eligible[prefix]) and len(selected) < dev_pairs:
+                selected.append(eligible[prefix][depth])
                 advanced = True
         if not advanced:
-            raise ValueError("Could not fill the requested balanced dev sample")
+            raise ValueError("Could not fill the requested balanced development split")
         depth += 1
     dev_ids = {row["pair_id"] for row in selected}
-    train = [row for row in entries if row["pair_id"] not in dev_ids]
+    reserved = set(prefixes) if dev_prefixes is not None else set()
+    train = [row for row in entries if row["pair_id"] not in dev_ids
+             and row["pair_id"].split("/", 1)[0] not in reserved]
+    if not train:
+        raise ValueError("The frozen development split leaves no training pairs")
     dev_counts = Counter(row["pair_id"].split("/", 1)[0] for row in selected)
 
     if output.exists():
@@ -92,6 +104,8 @@ def make_caches(source, output, dev_pairs, seed):
         "pilot_dev_prefix_count": len(dev_counts),
         "pilot_dev_prefix_counts": dict(sorted(dev_counts.items())),
         "pilot_dev_pair_ids": sorted(dev_ids),
+        "reserved_dev_prefixes": sorted(reserved),
+        "dev_excluded_pair_count": len(excluded),
         "pilot_train_pair_count": len(train),
         "pilot_train_cache_index_sha256": sha256(output / "pilot_train_cache" / "index.json"),
         "pilot_dev_cache_index_sha256": sha256(output / "pilot_dev_cache" / "index.json"),
@@ -106,8 +120,20 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dev-pairs", type=int, default=128)
     parser.add_argument("--seed", type=int, default=20261129)
+    parser.add_argument("--dev-prefixes", type=int,
+                        help="Reserve this many source prefixes and exclude them entirely from training")
+    parser.add_argument("--exclude-dev-split", type=Path, action="append", default=[],
+                        help="Prior pilot_split.json or measurements.json with cases to exclude (repeatable)")
     args = parser.parse_args()
-    make_caches(args.source_cache, args.output, args.dev_pairs, args.seed)
+    excluded = set()
+    for previous in args.exclude_dev_split:
+        record = json.loads(previous.read_text(encoding="utf-8-sig"))
+        if "pilot_dev_pair_ids" in record:
+            excluded.update(record["pilot_dev_pair_ids"])
+        else:
+            excluded.update(row["pair_id"] for row in record["manifest_rows"] if row["split"] in {"val", "test"})
+    make_caches(args.source_cache, args.output, args.dev_pairs, args.seed,
+                dev_prefixes=args.dev_prefixes, exclude_dev_ids=excluded)
 
 
 if __name__ == "__main__":
