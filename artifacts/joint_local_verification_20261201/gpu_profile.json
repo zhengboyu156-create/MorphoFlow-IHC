@@ -1,0 +1,58 @@
+{
+  "infer-off": {
+    "device": "cuda:0",
+    "driver": "591.74",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "logged_amp_overflows": null,
+    "logged_updates": null,
+    "memory_total_bytes": 17094475776,
+    "peak_allocated_bytes": 1686111232,
+    "peak_reserved_bytes": 2908749824,
+    "seconds": 1.2189999998081475,
+    "status": "completed",
+    "torch": "2.7.1+cu128",
+    "torch_cuda": "12.8"
+  },
+  "infer-on": {
+    "device": "cuda:0",
+    "driver": "591.74",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "logged_amp_overflows": null,
+    "logged_updates": null,
+    "memory_total_bytes": 17094475776,
+    "peak_allocated_bytes": 1673623552,
+    "peak_reserved_bytes": 2885681152,
+    "seconds": 1.343000000109896,
+    "status": "completed",
+    "torch": "2.7.1+cu128",
+    "torch_cuda": "12.8"
+  },
+  "train-auto": {
+    "device": "cuda:0",
+    "driver": "591.74",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "logged_amp_overflows": 0,
+    "logged_updates": 8,
+    "memory_total_bytes": 17094475776,
+    "peak_allocated_bytes": 1569548800,
+    "peak_reserved_bytes": 2027945984,
+    "seconds": 8.389999999897555,
+    "status": "completed",
+    "torch": "2.7.1+cu128",
+    "torch_cuda": "12.8"
+  },
+  "train-fp32": {
+    "device": "cuda:0",
+    "driver": "591.74",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "logged_amp_overflows": 0,
+    "logged_updates": 8,
+    "memory_total_bytes": 17094475776,
+    "peak_allocated_bytes": 2042947072,
+    "peak_reserved_bytes": 2386558976,
+    "seconds": 7.436999999918044,
+    "status": "completed",
+    "torch": "2.7.1+cu128",
+    "torch_cuda": "12.8"
+  }
+}

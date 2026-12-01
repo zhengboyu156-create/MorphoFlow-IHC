@@ -1,0 +1,29 @@
+{
+  "files": {
+    "RESULTS.md": {
+      "bytes": 6657,
+      "sha256": "05f6795c31bb78629b119f28832075ff7f4f7025a05d6453d828cf71c68ce48e"
+    },
+    "evaluation_summaries.json": {
+      "bytes": 103904,
+      "sha256": "73e8e5c00de17b90e3c314b23930eca5d8dd535b2bb7bcc735cd064e7c21a978"
+    },
+    "gpu_profile.json": {
+      "bytes": 1671,
+      "sha256": "43351642104d9e6f4ae771d353cd3ccaff739191ef0de690d5e8cd75ad81f4a1"
+    },
+    "paired_metrics_pseudonymized.csv": {
+      "bytes": 2377845,
+      "sha256": "c1afb0366076dc2f994d463aa64dff9b593670788dcf583da2ee3e6990fcc146"
+    },
+    "stripe_replay_summary.json": {
+      "bytes": 1816,
+      "sha256": "86559c5e1d5f186bc42900f1a4ba58dd98ad3ab8ade4f7cb1c8b291ff804a25b"
+    },
+    "training_profiles.jsonl": {
+      "bytes": 30020,
+      "sha256": "fd20797002d5d688887d98138b666f7eb4b2a9cde97c62094f82f139960fe9e2"
+    }
+  },
+  "source_commit": "67c55824d1e3b27d07e42b7431b3f554a7054db0"
+}
