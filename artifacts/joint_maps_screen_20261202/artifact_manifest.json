@@ -1,0 +1,30 @@
+{
+  "hash_scope": "committed Git blob bytes",
+  "screening_rules_original_local_sha256": "bbc8fb435de5723fc75552e8346f67385ae262b173bf397d3f7d82f48bc782a8",
+  "files": {
+    "fiji_coverage.json": {
+      "sha256": "12e6ecd4256a53eb6f68b552182dc3a7f3145427656b6bf02fcfecaef7b22caa",
+      "bytes": 4263
+    },
+    "paired_metrics_pseudonymized.csv": {
+      "sha256": "6ed912c0a70c2cd1b6eeb2cbb283fb96f90fe8f356bc9af4c3f9ab17e9ad34f0",
+      "bytes": 934286
+    },
+    "RESULTS.md": {
+      "sha256": "cd7aa7c65ac23818bd65ab6bf4935c560fa66a5a5236b11fd1d2b80fbfd1a9bd",
+      "bytes": 5649
+    },
+    "rgb_replay.json": {
+      "sha256": "f218b5e392105fefb3bc998b1e2619b2aa0047f45e032c216b0a48842417e929",
+      "bytes": 2893
+    },
+    "screening_results.json": {
+      "sha256": "adba92ac5fc0187761c6c645fe3b3034950e3c73a8357f055d67495cd5ae4127",
+      "bytes": 61702
+    },
+    "screening_rules.md": {
+      "sha256": "00ef24fdeafc847938d2f3a247ae148230d75ed89cfc0fa3746a0b4b90442d94",
+      "bytes": 1481
+    }
+  }
+}

@@ -1,0 +1,79 @@
+[
+  {
+    "groups": 250,
+    "commit": "67c55824d1e3b27d07e42b7431b3f554a7054db0",
+    "dirty": false,
+    "status": "completed",
+    "config_sha256": "b1581da36fb8ccebe4a2af546e76d30607e66edbd1253c4f90ac332bea8c6f9e",
+    "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+    "torch": "2.7.1+cu128",
+    "torch_cuda": "12.8",
+    "driver": "591.74",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "run": {
+      "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+      "seed": 1234,
+      "batch": 1,
+      "amp": "torch.bfloat16",
+      "schedule": "joint_flow_ppo_each_batch_v1",
+      "epochs": 50,
+      "decay_epochs": 10,
+      "objective": "ppo"
+    },
+    "logged_amp_overflows": 0,
+    "seconds": 186.875,
+    "saved_checkpoint_sha256": "94e823ab4944695ab16946746336eaf250d485f41b7e479b6abb19b9121df231"
+  },
+  {
+    "groups": 500,
+    "commit": "67c55824d1e3b27d07e42b7431b3f554a7054db0",
+    "dirty": false,
+    "status": "completed",
+    "config_sha256": "b1581da36fb8ccebe4a2af546e76d30607e66edbd1253c4f90ac332bea8c6f9e",
+    "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+    "torch": "2.7.1+cu128",
+    "torch_cuda": "12.8",
+    "driver": "591.74",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "run": {
+      "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+      "seed": 1234,
+      "batch": 1,
+      "amp": "torch.bfloat16",
+      "schedule": "joint_flow_ppo_each_batch_v1",
+      "epochs": 50,
+      "decay_epochs": 10,
+      "objective": "ppo"
+    },
+    "logged_amp_overflows": 0,
+    "seconds": 230.54699999978766,
+    "checkpoint_sha256": "94e823ab4944695ab16946746336eaf250d485f41b7e479b6abb19b9121df231",
+    "saved_checkpoint_sha256": "b7f8b2ad2f68e7180054bf4d17c87745db8ce94c129d5eeb5b42e534341f8a70"
+  },
+  {
+    "groups": 1000,
+    "commit": "67c55824d1e3b27d07e42b7431b3f554a7054db0",
+    "dirty": false,
+    "status": "completed",
+    "config_sha256": "b1581da36fb8ccebe4a2af546e76d30607e66edbd1253c4f90ac332bea8c6f9e",
+    "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+    "torch": "2.7.1+cu128",
+    "torch_cuda": "12.8",
+    "driver": "591.74",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "run": {
+      "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+      "seed": 1234,
+      "batch": 1,
+      "amp": "torch.bfloat16",
+      "schedule": "joint_flow_ppo_each_batch_v1",
+      "epochs": 50,
+      "decay_epochs": 10,
+      "objective": "ppo"
+    },
+    "logged_amp_overflows": 0,
+    "seconds": 473.4379999998491,
+    "checkpoint_sha256": "b7f8b2ad2f68e7180054bf4d17c87745db8ce94c129d5eeb5b42e534341f8a70",
+    "saved_checkpoint_sha256": "26d66d23ecad6f19b6669d3853b7048bf209f5b94321d37aeb1ead9ebfcc90c8"
+  }
+]

@@ -1,0 +1,145 @@
+{
+  "reference_IntDen_identical": true,
+  "paired_fiji_coverage": {
+    "1234/rgb": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "f5dc838e454751f949475379608dbb0ab763ed2f1ac0a1f2a931c775524d666f"
+      }
+    },
+    "1234/phase": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "f44fe54dc7c0de4defa0fc0c47b7a1f0cd9aff5d3f523c7248a33153bc79f354"
+      }
+    },
+    "1234/antialias": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "8498e854405cb6bda0d8e0f305c30c1d78e5f5494666def0b9c2b3579a209ec7"
+      }
+    },
+    "1234/stain": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "57bf313e0a4084cda5510a51c7e673478f7593885298845b9a2dafb97520f015"
+      }
+    },
+    "1234/quality": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "0a5b6226439244820a3e5afedb397ac90cb95f05e7f064e2d3cf83dc62ffbbc8"
+      }
+    },
+    "1234/quality_off": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "d4d8af1109b9ff510dea84107ff679290168936e42d8e5718c41ccde93f08038"
+      }
+    },
+    "1234/zero": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "62d683ae0968cbfb8da0fd623b8c898e8f990f2ceda7241b38f389ee3e6a7bc1"
+      }
+    },
+    "5678/rgb": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "e8a463681ef2a4875afdfc2a8a0402997bed4faf819e66bec8aae2bd1e3eaab1"
+      }
+    },
+    "5678/phase": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "d036512bdfd8e62ea4ee311a2211f5ac6f86bdf116ed2b90c37eb7399e3805cb"
+      }
+    },
+    "5678/antialias": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "bd3c51e080fbe1a75eef44e5fd60a699ebde1b9927b238f92ff5ddb40c7fd167"
+      }
+    },
+    "5678/stain": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "e057a1cb49d4439735534a892adea40756d1f126d9e42e7a0b692994322a171b"
+      }
+    },
+    "5678/quality": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "d951b51cd6a9e6ff645fb78c810dbecdede35483540040c00a42d2d7f58e39dd"
+      }
+    },
+    "5678/quality_off": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "807a6dfc7126be537476018af2b183d05108c780a99b56f7d7265cf6819fd85c"
+      }
+    },
+    "5678/zero": {
+      "reference": {
+        "rows": 128,
+        "sha256": "c21905ddfd51bec7d1ba0003e7d0083381697d890ddbcc06e0f61b347c777d97"
+      },
+      "generated": {
+        "rows": 128,
+        "sha256": "974b669c5d83a1a3987c3f2d6b88177f7911e1123cc71a1a22e1c0b644003a31"
+      }
+    }
+  }
+}
