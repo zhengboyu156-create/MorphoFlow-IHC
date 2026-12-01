@@ -5,12 +5,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+from PIL import Image
 import pytest
 import torch
 
 from morphoflow_ihc import maps_protocol
 from morphoflow_ihc.config import Config
-from morphoflow_ihc.data import IHCCrops, _manifest_rows, cache_settings, sha256
+from morphoflow_ihc.data import IHCCrops, _manifest_rows, cache_settings, prepare, sha256
 from morphoflow_ihc.engine import maps_40_10_lr_factor
 from scripts import evaluate_maps as maps
 
@@ -49,6 +50,62 @@ def test_maps_training_and_epoch_50_checkpoint_contract():
         maps_protocol.training_provenance(args, cfg, dataset)
     for epoch in range(50):
         assert maps_40_10_lr_factor(epoch) == 1 - max(0, epoch + 1 - 40) / 11
+
+
+def test_maps_source_holdout_separates_prefixes_and_binds_old_and_new_checkpoints(tmp_path):
+    cfg = Config(markers={"HER2": 0.35})
+    path = tmp_path / "source_split.json"
+    maps_protocol.write_source_holdout(path, 16, 20261202)
+    split = maps_protocol.read_source_holdout(path, cfg)
+    assert len(split.prefixes) == 16
+    assert {maps_protocol.source_prefix(key) for key in split.test_ids} == set(split.prefixes)
+    assert {maps_protocol.source_prefix(key) for key in split.train_ids}.isdisjoint(split.prefixes)
+    args = Namespace(seed=1234, batch=1, epochs=50, amp="fp32", dev_cache=None,
+                     split=None, official_root=tmp_path, exclude_pairs=None)
+    dataset = SimpleNamespace(entries=[{"pair_id": key, "source_cohort": "official_train"} for key in split.train_ids],
+                              manifest_sha256=sha256(maps_protocol.MANIFEST),
+                              maps_source_holdout_sha256=split.digest)
+    run = maps_protocol.training_provenance(args, cfg, dataset, split)
+    run.update(seed=1234, batch=1, epochs=50, decay_epochs=10, amp="torch.float32",
+               schedule="joint_flow_ppo_each_batch_v1")
+    checkpoint = {"run": run, "stage": "rl", "step": 50 * len(split.train_ids)}
+    maps_protocol.require_final_checkpoint(checkpoint, cfg, source_holdout=split)
+    with pytest.raises(ValueError, match="epoch-50"):
+        maps_protocol.require_final_checkpoint(checkpoint, cfg)
+    rows, result = maps.cohort(args, cfg, run, split)
+    assert {row[0] for row in rows} == split.test_ids
+    assert result["cohort"] == "maps_source_holdout"
+    with pytest.raises(ValueError, match="same source holdout"):
+        maps.cohort(args, cfg, {}, split)
+    with pytest.raises(ValueError, match="same source holdout"):
+        maps.cohort(args, cfg, run)
+
+
+def test_source_holdout_preparation_never_reads_the_reserved_training_images(tmp_path):
+    manifest = tmp_path / "manifest.csv"
+    rows = []
+    for prefix, filename in (("fit", "a.png"), ("held", "b.png")):
+        for modality in ("trainA", "trainB", "valA", "valB"):
+            size, digest = 0, ""
+            if prefix == "fit" and modality.startswith("train"):
+                path = tmp_path / modality / prefix / filename
+                path.parent.mkdir(parents=True)
+                Image.new("RGB", (32, 32)).save(path)
+                size, digest = path.stat().st_size, sha256(path)
+            rows.append((modality, prefix, filename if modality.startswith("train") else "test.png",
+                         size, digest))
+    with manifest.open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("split", "source_prefix", "filename", "bytes", "sha256"))
+        writer.writerows(rows)
+    holdout = maps_protocol.SourceHoldout("split-hash", ("held",),
+                                         frozenset({"fit/a.png"}), frozenset({"held/test.png"}))
+    cache = tmp_path / "cache"
+    assert prepare(manifest, cache, Config(markers={"HER2": 0.35}), source_holdout=holdout) == 1
+    index = json.loads((cache / "index.json").read_text())
+    assert index["maps_source_holdout_sha256"] == holdout.digest
+    assert index["split_assignments"] == {"fit/a.png": "train", "held/test.png": "test"}
+    assert [entry["pair_id"] for entry in index["entries"]] == ["fit/a.png"]
 
 
 def test_maps_paired_horizontal_flip_is_shared_and_resume_deterministic(tmp_path):

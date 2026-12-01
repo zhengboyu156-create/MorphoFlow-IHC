@@ -7,7 +7,25 @@ import torch
 from morphoflow_ihc.cli import main
 from morphoflow_ihc.config import Config, read_config
 from morphoflow_ihc.model import phase_regional_velocity_mse, white_grouped_velocity_mse
-from morphoflow_ihc.quality import stain_basis
+from morphoflow_ihc.quality import decode_stain_state, stain_basis
+
+
+def test_stain_render_keeps_hard_forward_and_only_restores_inward_gradients():
+    density = torch.tensor([-0.5, -0.5, 6.0, 6.0, 0.8]).view(1, 1, 1, -1).requires_grad_()
+    basis = torch.eye(1)
+    weights = torch.tensor([1., -1., -1., 1., 1.]).view_as(density)
+    hard = decode_stain_state(density, basis)
+    inward = decode_stain_state(density, basis, inward_gradient=True)
+    torch.testing.assert_close(hard, inward, rtol=0, atol=0)
+    hard_gradient, = torch.autograd.grad((hard * weights).sum(), density)
+    gradient, = torch.autograd.grad((inward * weights).sum(), density)
+    assert torch.count_nonzero(hard_gradient.flatten()[:4]) == 0
+    assert gradient.flatten()[0] < 0
+    assert gradient.flatten()[2] > 0
+    assert gradient.flatten()[1] == gradient.flatten()[3] == 0
+    torch.testing.assert_close(gradient.flatten()[-1], hard_gradient.flatten()[-1])
+    with torch.no_grad():
+        torch.testing.assert_close(decode_stain_state(density, basis, inward_gradient=True), hard, rtol=0, atol=0)
 
 
 def test_white_clipping_errors_cannot_cancel_with_darker_errors():

@@ -420,6 +420,47 @@ def test_amp_modes_keep_cpu_in_fp32_and_reject_cpu_half_precision():
         amp_dtype(cpu, "fp16")
 
 
+def test_joint_batch_boundary_resume_matches_continuous_training(tmp_path):
+    from types import SimpleNamespace
+    from morphoflow_ihc.engine import group_target
+
+    with pytest.raises(ValueError, match="previous boundary: 2"):
+        group_target(SimpleNamespace(batch=2, groups=3, epochs=2), 5, 0)
+    with pytest.raises(ValueError, match="stopped inside a batch"):
+        group_target(SimpleNamespace(batch=2, groups=10, epochs=2), 5, 3)
+
+    cfg = tmp_path / "joint.json"
+    cfg.write_text(json.dumps({
+        "markers": {"HER2": 0.35}, "crop": 32, "region": 8, "context": 16,
+        "overlap": 8, "channel_mult": [1, 1], "flow_space": "stain",
+        "flow_objective": "phase_regional",
+    }))
+    rng = np.random.default_rng(1234)
+    manifest = tmp_path / "train.csv"
+    rows = ["path,marker,group,domain,split,pair_id"]
+    for case in range(5):
+        for domain in ("HE", "IHC"):
+            path = tmp_path / f"{case}-{domain}.png"
+            Image.fromarray(rng.integers(0, 256, (32, 32, 3), dtype=np.uint8)).save(path)
+            rows.append(f"{path.name},HER2,{case},{domain},train,{case}")
+    manifest.write_text("\n".join(rows) + "\n")
+    cache = tmp_path / "cache"
+    main(["prepare", "--manifest", str(manifest), "--config", str(cfg), "--output", str(cache)])
+    command = ["train-joint", "--cache", str(cache), "--config", str(cfg), "--device", "cpu",
+               "--epochs", "2", "--batch", "2", "--no-time-limit", "--stain-inward-gradient"]
+    full = str(tmp_path / "continuous.pt")
+    resume = str(tmp_path / "resume.pt")
+    main(command + ["--output", full, "--groups", "7"])
+    main(command + ["--output", resume, "--groups", "4"])
+    main(command + ["--output", resume, "--groups", "7", "--resume", resume])
+    uninterrupted = torch.load(full, weights_only=True)
+    restarted = torch.load(resume, weights_only=True)
+    assert uninterrupted["step"] == restarted["step"] == 7
+    assert restarted["config"]["stain_inward_gradient"]
+    for module in ("policy", "model"):
+        torch.testing.assert_close(uninterrupted[module], restarted[module], rtol=0, atol=0)
+
+
 def test_patchnce_reaches_rgb_generator_and_old_checkpoints_rejected(tmp_path, monkeypatch):
     from morphoflow_ihc.model import StainFlow
     from morphoflow_ihc.engine import open_checkpoint

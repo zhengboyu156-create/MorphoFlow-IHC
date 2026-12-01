@@ -146,7 +146,7 @@ class StainFlow(nn.Module):
 
     def render_state(self, state):
         if self.cfg.flow_space == "stain":
-            return decode_stain_state(state, self.stain_basis)
+            return decode_stain_state(state, self.stain_basis, inward_gradient=self.cfg.stain_inward_gradient)
         return state.clamp(-1, 1)
 
     def velocity(self, t, z, image, marker):

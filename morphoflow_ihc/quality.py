@@ -83,11 +83,28 @@ def encode_stain_state(image, inverse_basis):
         return torch.einsum("ij,bjhw->bihw", inverse_basis.float(), density)
 
 
-def decode_stain_state(state, basis):
+class _InwardDensityClamp(torch.autograd.Function):
+    """Keep hard clipping in the forward pass and permit inward updates outside gamut."""
+
+    @staticmethod
+    def forward(ctx, density, upper):
+        ctx.save_for_backward(density <= 0, density >= upper)
+        return density.clamp(0, upper)
+
+    @staticmethod
+    def backward(ctx, gradient):
+        below, above = ctx.saved_tensors
+        points_outward = (below & (gradient > 0)) | (above & (gradient < 0))
+        return gradient.masked_fill(points_outward, 0), None
+
+
+def decode_stain_state(state, basis, *, inward_gradient=False):
     """Render the integrated state as bounded RGB, keeping colors in gamut."""
     with torch.autocast(state.device.type, enabled=False):
         density = torch.einsum("ij,bjhw->bihw", basis.float(), state.float())
-        density = density.clamp(0, math.log(256))
+        upper = math.log(256)
+        density = (_InwardDensityClamp.apply(density, upper)
+                   if inward_gradient and density.requires_grad else density.clamp(0, upper))
         return ((256 * torch.exp(-density) - 1) / 255 * 2 - 1).clamp(-1, 1)
 
 

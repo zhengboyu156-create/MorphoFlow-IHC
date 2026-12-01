@@ -1,10 +1,14 @@
 """Fixed MAPS comparison settings for the MIST HER2 experiment."""
 
 from contextlib import contextmanager
+from dataclasses import dataclass
+import json
 from pathlib import Path
+import random
 
 import torch
 
+from .config import Config
 from .data import _manifest_rows, sha256
 
 
@@ -22,6 +26,70 @@ DECAY_EPOCHS = 10
 EPOCHS = CONSTANT_EPOCHS + DECAY_EPOCHS
 
 
+@dataclass(frozen=True)
+class SourceHoldout:
+    digest: str
+    prefixes: tuple[str, ...]
+    train_ids: frozenset[str]
+    test_ids: frozenset[str]
+
+
+def source_prefix(pair_id):
+    return pair_id.split("/", 1)[0]
+
+
+def official_ids(cfg, manifest):
+    train, test = set(), set()
+    for row in _manifest_rows(manifest, cfg):
+        (train if row["source_cohort"] == "official_train" else test).add(row["pair_id"])
+    return train, test
+
+
+def write_source_holdout(path, count, seed, excluded=()):
+    train, test = official_ids(Config(markers={"HER2": 0.35}), MANIFEST)
+    shared = {source_prefix(key) for key in train} & {source_prefix(key) for key in test}
+    excluded = set(excluded)
+    if excluded - shared or not 1 <= count <= len(shared - excluded) or count >= len(shared):
+        raise ValueError("Use valid shared source prefixes and leave sources for training")
+    prefixes = sorted(random.Random(seed).sample(sorted(shared - excluded), count))
+    if sum(source_prefix(key) in prefixes for key in test) < 2:
+        raise ValueError("The selected sources have fewer than two test pairs; choose more prefixes")
+    record = {
+        "protocol": PROTOCOL,
+        "training_manifest_sha256": sha256(MANIFEST),
+        "seed": seed,
+        "heldout_prefixes": prefixes,
+        "excluded_prefixes": sorted(excluded),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8") as stream:
+        stream.write(json.dumps(record, indent=2) + "\n")
+
+
+def read_source_holdout(path, cfg, manifest=None):
+    manifest = MANIFEST if manifest is None else manifest
+    if sha256(manifest) != sha256(MANIFEST):
+        raise ValueError("The source holdout requires the bundled MIST HER2 manifest")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if (not isinstance(record, dict) or record.get("protocol") != PROTOCOL
+            or record.get("training_manifest_sha256") != sha256(manifest)):
+        raise ValueError("The source holdout belongs to a different MAPS protocol or manifest")
+    prefixes = record.get("heldout_prefixes")
+    if (not isinstance(prefixes, list) or not prefixes or any(not isinstance(p, str) for p in prefixes)
+            or prefixes != sorted(set(prefixes))):
+        raise ValueError("The source holdout requires a sorted list of unique prefixes")
+    train, test = official_ids(cfg, manifest)
+    shared = {source_prefix(key) for key in train} & {source_prefix(key) for key in test}
+    reserved = set(prefixes)
+    if reserved - shared or reserved == shared:
+        raise ValueError("Use valid shared source prefixes and leave sources for training")
+    train_ids = frozenset(key for key in train if source_prefix(key) not in reserved)
+    test_ids = frozenset(key for key in test if source_prefix(key) in reserved)
+    if len(test_ids) < 2:
+        raise ValueError("The source holdout needs at least two test pairs for FID and Rp")
+    return SourceHoldout(sha256(path), tuple(prefixes), train_ids, test_ids)
+
+
 @contextmanager
 def fp32_no_tf32():
     matmul_mode = torch.get_float32_matmul_precision()
@@ -35,33 +103,39 @@ def fp32_no_tf32():
         torch.backends.cudnn.allow_tf32 = cudnn_tf32
 
 
-def training_provenance(args, cfg, dataset):
+def training_provenance(args, cfg, dataset, source_holdout=None):
     if (set(cfg.markers) != {"HER2"} or cfg.crop != CROP_SIZE or args.batch != 1
             or args.seed != SEED or args.epochs != EPOCHS or args.amp != "fp32"):
         raise ValueError("MAPS MIST HER2 requires a 512px crop, batch 1, seed 1234, 50 epochs and FP32")
     manifest_digest = sha256(MANIFEST)
-    expected = {row["pair_id"] for row in _manifest_rows(MANIFEST, cfg)
-                if row["source_cohort"] == "official_train"}
-    if (dataset.manifest_sha256 != manifest_digest or len(expected) != TRAIN_PAIRS
+    expected = source_holdout.train_ids if source_holdout else official_ids(cfg, MANIFEST)[0]
+    split_digest = source_holdout.digest if source_holdout else None
+    if (dataset.manifest_sha256 != manifest_digest
+            or (not source_holdout and len(expected) != TRAIN_PAIRS)
+            or getattr(dataset, "maps_source_holdout_sha256", None) != split_digest
             or {row["pair_id"] for row in dataset.entries} != expected
             or any(row.get("source_cohort") != "official_train" for row in dataset.entries)):
-        raise ValueError("MAPS training requires all 4,642 official trainA/trainB pairs from the bundled manifest")
+        raise ValueError("MAPS training requires the cache prepared for this source holdout" if source_holdout else
+                         "MAPS training requires all 4,642 official trainA/trainB pairs from the bundled manifest")
     return {
         "comparison_protocol": PROTOCOL,
         "training_manifest_sha256": manifest_digest,
-        "train_pairs": TRAIN_PAIRS,
+        "train_pairs": len(expected),
         "training_augmentation": "paired-native-random-crop-horizontal-flip",
         "tf32": False,
+        **({"maps_source_holdout_sha256": split_digest} if source_holdout else {}),
     }
 
 
-def require_final_checkpoint(state, cfg, manifest=MANIFEST):
+def require_final_checkpoint(state, cfg, manifest=MANIFEST, source_holdout=None):
     run = state.get("run") or {}
+    train_pairs = len(source_holdout.train_ids) if source_holdout else TRAIN_PAIRS
     expected = {
         "comparison_protocol": PROTOCOL,
         "schedule": "joint_flow_ppo_each_batch_v1",
         "training_manifest_sha256": sha256(manifest),
-        "train_pairs": TRAIN_PAIRS,
+        "train_pairs": train_pairs,
+        "maps_source_holdout_sha256": source_holdout.digest if source_holdout else None,
         "epochs": EPOCHS,
         "decay_epochs": DECAY_EPOCHS,
         "seed": SEED,
@@ -69,7 +143,7 @@ def require_final_checkpoint(state, cfg, manifest=MANIFEST):
         "amp": "torch.float32",
         "tf32": False,
     }
-    if (state["stage"] != "rl" or state["step"] != EPOCHS * TRAIN_PAIRS
+    if (state["stage"] != "rl" or state["step"] != EPOCHS * train_pairs
             or set(cfg.markers) != {"HER2"} or cfg.crop != CROP_SIZE
             or any(run.get(key) != value for key, value in expected.items())):
         raise ValueError("The MAPS comparison requires a completed epoch-50 MAPS-protocol checkpoint")

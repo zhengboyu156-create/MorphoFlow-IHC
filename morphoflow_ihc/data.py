@@ -117,7 +117,7 @@ def _manifest_rows(manifest: Path, cfg: Config):
     return rows
 
 
-def prepare(manifest: Path, output: Path, cfg: Config) -> int:
+def prepare(manifest: Path, output: Path, cfg: Config, *, source_holdout=None) -> int:
     groups = {}
     path_splits = {}
     pairs = {}
@@ -157,6 +157,10 @@ def prepare(manifest: Path, output: Path, cfg: Config) -> int:
             raise ValueError(f"Pair {pair_id!r} must contain exactly one H&E and one IHC image")
         if entry["modalities"]["HE"][0] == entry["modalities"]["IHC"][0]:
             raise ValueError(f"Pair {pair_id!r} reuses the same image for both modalities")
+    if source_holdout is not None:
+        retained = source_holdout.train_ids | source_holdout.test_ids
+        pairs = {key: entry for key, entry in pairs.items() if key in retained}
+        groups = {entry["group"]: entry["split"] for entry in pairs.values()}
     selected = [entry for entry in pairs.values() if entry["split"] == "train"]
     missing_markers = set(cfg.markers).difference(entry["marker"] for entry in selected)
     if missing_markers:
@@ -205,10 +209,12 @@ def prepare(manifest: Path, output: Path, cfg: Config) -> int:
         counts[entry["split"]] += 1
     cache = {"format": 4, "settings": cache_settings(cfg), "entries": entries, "manifest_sha256": sha256(manifest),
              "split_assignments": dict(sorted(groups.items())), "split_counts": split_counts}
+    if source_holdout is not None:
+        cache["maps_source_holdout_sha256"] = source_holdout.digest
     if source_cohort_split_counts:
         cache["source_cohort_split_counts"] = source_cohort_split_counts
     atomic_write(output / "index.json", lambda f: f.write(json.dumps(cache).encode()))
-    return split_counts["train"]
+    return len(entries)
 
 
 class IHCCrops(Dataset):
@@ -219,6 +225,7 @@ class IHCCrops(Dataset):
         self.fingerprint = hashlib.sha256(payload).hexdigest()
         index = json.loads(payload)
         self.manifest_sha256 = index.get("manifest_sha256")
+        self.maps_source_holdout_sha256 = index.get("maps_source_holdout_sha256")
         self.maps_native_size = maps_native_size
         if index["settings"] != cache_settings(cfg):
             raise ValueError("Cache stain vectors, markers or pixel spacing differ from this configuration")

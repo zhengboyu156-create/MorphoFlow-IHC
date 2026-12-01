@@ -165,6 +165,19 @@ def maps_40_10_lr_factor(epoch_index, constant_epochs=40, decay_epochs=10):
     return max(0.0, 1.0 - (epoch_index - constant_epochs + 1) / (decay_epochs + 1))
 
 
+def group_target(args, dataset_size, consumed):
+    horizon = args.epochs * dataset_size
+    target = args.groups if args.groups is not None else horizon
+    if not 0 <= consumed <= target <= horizon:
+        raise ValueError("Group target must cover the resume position and fit within the epoch schedule")
+    if consumed % dataset_size % args.batch:
+        raise ValueError("Resume checkpoint stopped inside a batch; use an earlier batch-boundary checkpoint")
+    offset = target % dataset_size
+    if offset % args.batch:
+        raise ValueError(f"--groups must end at a batch boundary; previous boundary: {target - offset % args.batch}")
+    return target
+
+
 def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=None, scaler=None, amp="auto"):
     cfg = model.cfg
     critic_enabled = cfg.adversarial_weight > 0
@@ -290,7 +303,9 @@ def train_joint(args, cfg):
 def _train_joint(args, cfg, maps):
     device = choose_device(args.device)
     dataset = IHCCrops(args.cache, cfg, maps_native_size=maps_protocol.NATIVE_SIZE if maps else None)
-    protocol = maps_protocol.training_provenance(args, cfg, dataset) if maps else {}
+    split_path = getattr(args, "maps_source_split", None)
+    holdout = maps_protocol.read_source_holdout(split_path, cfg) if split_path else None
+    protocol = maps_protocol.training_provenance(args, cfg, dataset, holdout) if maps else {}
     torch.manual_seed(args.seed)
     scaler = make_grad_scaler(device, args.amp)
     groups = 0
@@ -329,9 +344,7 @@ def _train_joint(args, cfg, maps):
         policy_optimizer.load_state_dict(state["optimizer"])
         if scaler is not None and "grad_scaler" in state:
             scaler.load_state_dict(state["grad_scaler"])
-    target_groups = args.groups if args.groups is not None else args.epochs * len(dataset)
-    if groups > target_groups or target_groups > args.epochs * len(dataset):
-        raise ValueError("Group target must cover the resume position and fit within the joint epoch schedule")
+    target_groups = group_target(args, len(dataset), groups)
     loader = make_loader(dataset, args, device, groups)
     print(json.dumps({"stage": "joint", "event": "start", "groups": groups,
                       "target": target_groups, "run": run}), flush=True)
@@ -340,8 +353,7 @@ def _train_joint(args, cfg, maps):
     for pack in batches(loader):
         if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
             break
-        limit = target_groups - groups
-        marker, image, he = (value[:limit].to(device, non_blocking=True) for value in pack)
+        marker, image, he = (value.to(device, non_blocking=True) for value in pack)
         epoch_index = groups // len(dataset)
         lr_factor = maps_40_10_lr_factor(
             epoch_index, constant_epochs=args.epochs - decay_epochs,
@@ -444,10 +456,8 @@ def train_policy(args):
         raise ValueError("Joint training requires the same training cache as the Flow checkpoint")
     if state["stage"] == "rl":
         check_resume(state, run)
+    target_groups = group_target(args, len(dataset), groups)
     loader = make_loader(dataset, args, device, groups)
-    target_groups = args.groups if args.groups is not None else args.epochs * len(dataset)
-    if groups > target_groups or target_groups > args.epochs * len(dataset):
-        raise ValueError("Group target must cover the resume position and fit within the LR decay epochs")
     print(json.dumps({"stage": "rl", "event": "start", "groups": groups, "target": target_groups,
                       "amp": args.amp, "run": run}), flush=True)
     next_save = groups + args.save_every
@@ -455,8 +465,7 @@ def train_policy(args):
     for pack in batches(loader):
         if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
             break
-        limit = target_groups - groups
-        marker, image, he = (value[:limit].to(device, non_blocking=True) for value in pack)
+        marker, image, he = (value.to(device, non_blocking=True) for value in pack)
         torch.manual_seed(args.seed + groups)
         epoch_index = 40 + groups // len(dataset)
         lr_factor = maps_40_10_lr_factor(epoch_index, decay_epochs=args.epochs)

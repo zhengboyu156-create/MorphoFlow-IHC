@@ -65,7 +65,7 @@ This replaces the CFM statistic and expresses its velocity residual in RGB optic
 ## Setup and run
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone --recurse-submodules --branch fix/maps-mist-experiment-protocol-20261202 https://github.com/zhengboyu156-create/MorphoFlow-IHC.git
+GIT_LFS_SKIP_SMUDGE=1 git clone --recurse-submodules --branch fix/maps-experiment-risk-controls-20261202 https://github.com/zhengboyu156-create/MorphoFlow-IHC.git
 cd MorphoFlow-IHC
 python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
@@ -79,6 +79,8 @@ python -m pytest -q
 Fetch the pilot images with Git LFS before preparing the cache. The cache stores full canonical RGB images. For pilot work, build the cache from a subset of the official training cohort and preserve the fixed, grouped pilot holdout. With the bundled manifest, `prepare` verifies training-image bytes and caches all 4,642 official training pairs. `train-joint` initializes Flow and PPO together and saves a resumable joint checkpoint. Its run signature binds the cache index, batch size, seed, effective precision, schedule, and epoch horizon. It cannot resume a two-stage checkpoint.
 
 Use `train-joint --maps-protocol` with the complete official cache for the fixed comparison training settings. Use `python -m scripts.evaluate_maps --maps-protocol` on the completed epoch-50 checkpoint for the official 1,000-pair comparison. Commands and development controls are in the [MAPS comparison protocol](docs/experiments/MAPS_METRIC_EVALUATION_20261201.md).
+
+The same runbook describes a source-disjoint holdout, batch-boundary resume, and the opt-in stain rendering gradient pilot.
 
 The [design audit](docs/experiments/FLOW_DESIGN_AUDIT_20261128.md) records historical two-stage evaluation commands. In coupled training, each minibatch first attempts a PPO update from the current generator's regional reward, then updates Flow and the critic. A low-signal PPO group skips its PPO update and still updates the generator.
 

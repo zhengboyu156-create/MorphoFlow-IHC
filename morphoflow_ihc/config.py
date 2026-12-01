@@ -22,6 +22,7 @@ class Config:
     flow_objective: str = "regional"
     antialias_resampling: bool = False
     flow_space: str = "rgb"
+    stain_inward_gradient: bool = False
     edge_aware_patchnce: bool = False
     context: int = 128
     overlap: int = 64
@@ -87,6 +88,8 @@ class Config:
             raise ValueError("overlap must be smaller than crop")
         if self.flow_space not in {"rgb", "stain"}:
             raise ValueError("flow_space must be rgb or stain")
+        if type(self.stain_inward_gradient) is not bool or (self.stain_inward_gradient and self.flow_space != "stain"):
+            raise ValueError("stain_inward_gradient is a boolean available only for stain-space flow when enabled")
         if self.flow_objective == "phase_regional_white" and self.flow_space != "stain":
             raise ValueError("phase_regional_white requires stain-space flow")
         if not math.isfinite(self.nce_weight) or self.nce_weight < 0:

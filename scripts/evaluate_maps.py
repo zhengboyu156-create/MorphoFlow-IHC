@@ -44,7 +44,7 @@ def write_png(path, rgb):
     atomic_write(path, lambda stream: Image.fromarray(rgb).save(stream, format="PNG"))
 
 
-def cohort(args, cfg, run=None):
+def cohort(args, cfg, run=None, source_holdout=None):
     if args.dev_cache:
         if not args.split or args.exclude_pairs:
             raise ValueError("Development evaluation needs --split; exclusions apply to official test evaluation")
@@ -62,6 +62,9 @@ def cohort(args, cfg, run=None):
 
     if args.split:
         raise ValueError("--split is for development evaluation")
+    expected_holdout = source_holdout.digest if source_holdout else None
+    if (run or {}).get("maps_source_holdout_sha256") != expected_holdout:
+        raise ValueError("The checkpoint and official evaluation require the same source holdout")
     pairs = defaultdict(dict)
     for row in _manifest_rows(MANIFEST, cfg):
         if row["source_cohort"] == "official_test":
@@ -75,15 +78,20 @@ def cohort(args, cfg, run=None):
     if (not isinstance(excluded, list) or any(not isinstance(key, str) for key in excluded)
             or len(set(excluded)) != len(excluded) or set(excluded) - pairs.keys()):
         raise ValueError("Exclusions must be a JSON list of unique official pair IDs")
-    selection = sorted(pairs.keys() - set(excluded))
+    selection = sorted(source_holdout.test_ids if source_holdout else pairs.keys() - set(excluded))
     stems = sorted(Path(key).stem for key in selection)
     stem_hash = hashlib.sha256("\n".join(stems).encode()).hexdigest()
-    if not excluded and stem_hash != maps_protocol.TEST_STEM_SHA256:
+    if not source_holdout and not excluded and stem_hash != maps_protocol.TEST_STEM_SHA256:
         raise ValueError("Official test stems differ from the published MAPS list")
     rows = [(key, args.official_root / pairs[key]["HE"]["path"],
              args.official_root / pairs[key]["IHC"]["path"], pairs[key]) for key in selection]
-    return rows, {"cohort": "official_test", "manifest_sha256": sha256(MANIFEST),
+    cohort_name = "maps_source_holdout" if source_holdout else "official_test"
+    provenance = {"cohort": cohort_name, "manifest_sha256": sha256(MANIFEST),
                   "matched_stem_sha256": stem_hash, "excluded_pairs": sorted(excluded)}
+    if source_holdout:
+        provenance.update(maps_source_holdout_sha256=source_holdout.digest,
+                          heldout_prefix_count=len(source_holdout.prefixes))
+    return rows, provenance
 
 
 def native_rgb(path, record, mpp):
@@ -204,11 +212,15 @@ def main(argv=None):
     parser.add_argument("--disable-policy", action="store_true")
     parser.add_argument("--reuse-predictions", action="store_true", help="Retry metrics on hash-verified predictions")
     parser.add_argument("--maps-protocol", action="store_true",
-                        help="Require a complete MAPS epoch-50 checkpoint and all 1,000 official pairs")
+                        help="Require the completed MAPS epoch-50 checkpoint for the selected cohort")
+    parser.add_argument("--maps-source-split", type=Path,
+                        help="Evaluate the frozen source holdout instead of the full official cohort")
     args = parser.parse_args(argv)
 
     if args.maps_protocol and (not args.official_root or args.exclude_pairs or args.seed != maps_protocol.SEED):
-        parser.error("--maps-protocol requires --official-root, seed 1234 and the full official cohort")
+        parser.error("--maps-protocol requires --official-root, seed 1234 and no per-case exclusions")
+    if args.maps_source_split and not args.maps_protocol:
+        parser.error("--maps-source-split requires --maps-protocol")
     with maps_protocol.fp32_no_tf32():
         evaluate(args)
 
@@ -230,9 +242,10 @@ def evaluate(args):
     model.eval()
     if policy is not None:
         policy.eval()
+    holdout = maps_protocol.read_source_holdout(args.maps_source_split, cfg, MANIFEST) if args.maps_source_split else None
     if args.maps_protocol:
-        maps_protocol.require_final_checkpoint(state, cfg, MANIFEST)
-    rows, source = cohort(args, cfg, run)
+        maps_protocol.require_final_checkpoint(state, cfg, MANIFEST, holdout)
+    rows, source = cohort(args, cfg, run, holdout)
     if len(rows) < 2:
         raise ValueError("FID and Rp require at least two paired images")
     stems = [Path(row[0]).stem if args.maps_protocol else f"{index:04d}"

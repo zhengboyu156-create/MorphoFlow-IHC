@@ -54,6 +54,13 @@ def main(argv=None):
     preparation.add_argument("--manifest", type=Path, required=True)
     preparation.add_argument("--config", type=Path, required=True)
     preparation.add_argument("--output", type=Path, required=True)
+    preparation.add_argument("--maps-source-split", type=Path)
+
+    source_split = sub.add_parser("maps-source-split", help="Freeze a source-disjoint MAPS MIST test cohort")
+    source_split.add_argument("--output", type=Path, required=True)
+    source_split.add_argument("--heldout-prefixes", type=positive_int, default=16)
+    source_split.add_argument("--seed", type=int, default=20261202)
+    source_split.add_argument("--exclude-prefix", action="append", default=[])
 
     flow = sub.add_parser("train", help="Train paired conditional RGB flow and morphology objectives")
     training_options(flow, 20.0, 1)
@@ -62,6 +69,7 @@ def main(argv=None):
     flow.add_argument("--steps", type=positive_int)
     flow.add_argument("--resume", type=Path)
     flow.add_argument("--flow-objective", choices=FLOW_OBJECTIVES)
+    flow.add_argument("--stain-inward-gradient", action="store_true")
 
     joint = sub.add_parser("train-joint", help="Train the flow generator and PPO policy together from initialization")
     training_options(joint, None, 1)
@@ -74,6 +82,10 @@ def main(argv=None):
                        help="Matched control with Flow/critic updates and no PPO or policy guidance")
     joint.add_argument("--maps-protocol", action="store_true",
                        help="Use the fixed MAPS MIST HER2 comparison settings")
+    joint.add_argument("--maps-source-split", type=Path,
+                       help="Use this frozen source holdout with --maps-protocol")
+    joint.add_argument("--stain-inward-gradient", action="store_true",
+                       help="Pilot a training gradient that pulls clipped stain densities back into range")
 
     policy = sub.add_parser("train-rl", help="Optimize the bounded velocity policy at one time step")
     training_options(policy, 6.0, 1)
@@ -114,25 +126,37 @@ def main(argv=None):
         parser.error("Inference output must have a .png extension")
     if args.command == "infer" and args.maps and args.maps.resolve() == args.output.resolve():
         parser.error("Inference maps and image must have different output paths")
+    if args.command == "train-joint" and args.maps_source_split and not args.maps_protocol:
+        parser.error("--maps-source-split requires --maps-protocol")
 
     try:
         if args.command == "prepare":
             from .data import prepare
-            count = prepare(args.manifest, args.output, read_config(args.config))
+            from .maps_protocol import read_source_holdout
+            cfg = read_config(args.config)
+            holdout = read_source_holdout(args.maps_source_split, cfg, args.manifest) if args.maps_source_split else None
+            count = prepare(args.manifest, args.output, cfg, source_holdout=holdout)
             print(f"Prepared {count} paired H&E/IHC training examples in {args.output}")
+        elif args.command == "maps-source-split":
+            from .maps_protocol import write_source_holdout
+            write_source_holdout(args.output, args.heldout_prefixes, args.seed, args.exclude_prefix)
+            print(f"Saved {args.heldout_prefixes} held-out source prefixes to {args.output}")
         else:
             from . import engine
-            if args.command == "train":
+            if args.command in {"train", "train-joint"}:
                 cfg = read_config(args.config)
-                if args.flow_objective is not None:
-                    cfg = replace(cfg, flow_objective=args.flow_objective)
-                engine.train_flow(args, cfg)
-            elif args.command == "train-joint":
-                args.amp = args.amp or ("fp32" if args.maps_protocol else "auto")
-                if args.hours is None:
-                    args.no_time_limit |= args.maps_protocol
-                    args.hours = 30.0
-                engine.train_joint(args, read_config(args.config))
+                if args.stain_inward_gradient:
+                    cfg = replace(cfg, stain_inward_gradient=True)
+                if args.command == "train":
+                    if args.flow_objective is not None:
+                        cfg = replace(cfg, flow_objective=args.flow_objective)
+                    engine.train_flow(args, cfg)
+                else:
+                    args.amp = args.amp or ("fp32" if args.maps_protocol else "auto")
+                    if args.hours is None:
+                        args.no_time_limit |= args.maps_protocol
+                        args.hours = 30.0
+                    engine.train_joint(args, cfg)
             elif args.command == "train-rl":
                 engine.train_policy(args)
             elif args.command == "infer":

@@ -22,6 +22,8 @@ python -m morphoflow_ihc train-joint --maps-protocol --cache "$Cache" --config "
 
 训练命令默认跑到第 50 轮。预检可在独立输出路径加 `--groups 1`，只检查首步能否执行。相同配置继续同一次运行时加 `--resume` 并指向该运行权重。正式测试入口会拒绝预检、旧 BF16 和未完成第 50 轮的权重。
 
+对自定义 `train-joint` 或 `train-rl` 的多样本批次，`--groups` 须结束在当前轮内的完整批次或轮末。以每轮 5 对、batch 2 为例，可在第 2、4、5、7 组停止。旧权重如停在批内，请从更早的批次边界权重续跑。
+
 ## 指标与口径
 
 | 指标 | 计算 |
@@ -64,3 +66,23 @@ python -m scripts.evaluate_maps --maps-protocol --official-root "$MistRoot" --ch
 ```
 
 配置和 checkpoint 锁定后运行。正式对比使用完整的 1,000 对，并披露曾用于条纹调试的一个官方样例。若另做排除该样例的敏感性分析，去掉 `--maps-protocol` 并加 `--exclude-pairs $Excluded`，排除清单为 `["来源前缀/文件名.jpg"]`。输出保留实际名单哈希和排除记录，分别报告这两套结果。官方划分只提供图像级隔离。
+
+## 来源隔离验证
+
+官方 MIST 测试的 60 个来源前缀均出现在官方训练中。用独立运行评估未参与训练的来源时，从两侧共有的前缀中冻结一组。训练缓存剔除这些前缀下的全部官方训练对，测试只取其官方测试对。先把用于条纹调试或配置选择的来源通过可重复的 `--exclude-prefix` 排除出候选留出来源。
+
+```powershell
+$SourceRun = "runs/mist_maps_source_holdout"
+$SourceSplit = "$SourceRun/source_split.json"
+$SourceCache = "cache/mist_maps_source_holdout"
+python -m morphoflow_ihc maps-source-split --heldout-prefixes 16 --seed 20261202 --output "$SourceSplit"
+python -m morphoflow_ihc prepare --manifest "$MistRoot/manifest.csv" --config "$Cfg" --maps-source-split "$SourceSplit" --output "$SourceCache"
+python -m morphoflow_ihc train-joint --maps-protocol --maps-source-split "$SourceSplit" --cache "$SourceCache" --config "$Cfg" --device cuda --output "$SourceRun/joint.pt"
+python -m scripts.evaluate_maps --maps-protocol --maps-source-split "$SourceSplit" --official-root "$MistRoot" --checkpoint "$SourceRun/joint.pt" --device cuda --fiji "$Fiji" --fiji-work-root "$FijiWork" --output "$SourceRun/metrics"
+```
+
+划分哈希绑定缓存、权重和评估。按来源隔离的得分与完整 1,000 对 MAPS 得分分开报告。若要在来源隔离集合上比较 MAPS-GAN 和 MorphoFlow，两者都从同一训练划分重新训练。来源前缀的患者对应仍待核实。
+
+## 染色裁剪梯度预实验
+
+`train-joint --stain-inward-gradient` 在染色空间模型中启用候选反向规则。前向仍使用物理范围裁剪。光密度超界时，候选规则允许指向有效范围的梯度，并屏蔽继续向外的梯度。该规则作用于原有渲染路径，生成器损失仍为 CFM、PatchNCE 和 PatchGAN。使用同一开发划分从头训练开关两臂，并报告四指标和参考组织裁白比例。确认收益前，该开关默认关闭。
