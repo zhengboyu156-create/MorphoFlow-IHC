@@ -1,6 +1,26 @@
-# MIST HER2 的 SSIM、PSNR、FID 和 Rave 评估
+# MIST HER2 的 MAPS 对比实验协议
 
-统一入口为 `python -m scripts.evaluate_maps`。先用冻结开发集比较联合模型与 RGB 基线、同权重关闭 PPO、零修正训练臂。现有 128 对联合预实验只记录了区域诊断。旧分阶段 PPO checkpoint 的历史四项分数有独立溯源。 [联合开发报告](../../artifacts/joint_local_verification_20261201/RESULTS.md) · [历史 MAPS 报告](../../artifacts/formal_mist_her2_ppo1_seed1234/MAPS_PROTOCOL_REPORT_20261130.md)
+对齐 MAPS-GAN 原版 V3（`38074ab`）的 MIST HER2 对比协议。统一数据、训练几何、轮数和评测口径，模型、优化器和损失沿用各方法自己的实现。这里保留 MorphoFlow 的联合 Flow/PPO 和原损失权重。MAPS 对比主表用 FID 与 Fiji Rave，本项目同时报告 SSIM 和 PSNR。 [MAPS 对比协议](https://github.com/zhengboyu156-create/MAPS-GAN-CGA-BES-CDM/blob/main/docs/experiments/BCI_MIST_HER2_BASELINE_PROTOCOL.md) · [MAPS 原版启动参数](https://github.com/zhengboyu156-create/MAPS-GAN-CGA-BES-CDM/blob/38074ab423a69401a4f4aa8885b01d6250b1a054/scripts/start_her2_fastcut_i3_i4.py)
+
+## 固定训练和测试设置
+
+| 项目 | MorphoFlow 对比配置 |
+|---|---|
+| 训练 | 官方 `trainA/trainB` 4,642 对。原生 1024 图上同步随机裁 512×512，同步随机水平翻转 |
+| 日程 | batch 1，seed 1234，FP32、关闭 TF32。前 40 轮固定学习率，后 10 轮线性衰减，评估第 50 轮 checkpoint，共 232,100 次生成器更新 |
+| 测试 | 官方 `valA/valB` 1,000 对。固定名单，逐张原生 1024×1024 整图推理，保存与输入同 stem 的 RGB PNG，无裁剪、缩放或翻转 |
+| 可追溯性 | 保存训练清单、权重、预测和评估后端哈希。正式评估校验第 50 轮训练元数据。测试图 stem 名单哈希与 MAPS Fiji 复测报告一致 |
+
+```powershell
+$MistRoot = "datasets/MIST_HER2"  # 或含相同清单及 trainA/trainB/valA/valB 的路径
+$Cfg = "configs/mist_her2_quality.json"
+$Cache = "cache/mist_her2_maps"
+$Run = "runs/mist_her2_maps"
+python -m morphoflow_ihc prepare --manifest "$MistRoot/manifest.csv" --config "$Cfg" --output "$Cache"
+python -m morphoflow_ihc train-joint --maps-protocol --cache "$Cache" --config "$Cfg" --device cuda --output "$Run/joint.pt"
+```
+
+训练命令默认跑到第 50 轮。预检可在独立输出路径加 `--groups 1`，只检查首步能否执行。相同配置继续同一次运行时加 `--resume` 并指向该运行权重。正式测试入口会拒绝预检、旧 BF16 和未完成第 50 轮的权重。
 
 ## 指标与口径
 
@@ -9,13 +29,15 @@
 | SSIM ↑ | 原生 1024×1024 RGB 预测与配对 IHC，8-bit 像素值域 0–255，逐图计算后等权平均 |
 | PSNR ↑ | 同一配对、值域和逐图平均规则，单位 dB |
 | FID ↓ | 预测与同一批真实 IHC 的 `pytorch-fid 0.3.0` InceptionV3 2,048 维特征，记录权重 SHA-256 |
-| Rave ↑ | `(Rc + Rp) / 2`。Rc 是生成 IHC 灰度与输入 H&E 灰度逐图 Pearson 相关的均值。Rp 是生成 IHC 与配对 IHC 跨图的 Fiji H-DAB `Colour_2` 全图 8-bit IntDen 的 Pearson 相关 |
+| Rave ↑ | `(Rc + Rp) / 2`。Rc 是生成 IHC 灰度与输入 H&E 灰度逐图 Pearson 相关的均值。Rp 是生成 IHC 与配对 IHC 跨图的 Fiji H-DAB `Colour_2` 全图 8-bit、`Uncalibrated OD` 校准后的 IntDen 的 Pearson 相关。测量不限阈值 |
 
 区域 DAB MAE、白端饱和和条纹可用于诊断。Rave 依赖全图相关，HER2 膜定位仍需独立标注。FID 应在相同病例数、依赖和 Inception 权重下比较。历史官方评测使用按病例派生的噪声种子，开发评估沿用联合预实验的共享推理种子。两套口径在输出中注明。 [pytorch-fid](https://github.com/mseitzer/pytorch-fid) · [Fiji Colour Deconvolution](https://imagej.net/plugins/colour-deconvolution)
 
+此前 MorphoFlow 的 Fiji 宏测的是未做 OD 校准的灰度 IntDen。此前的 Rp 和 Rave 需用校准版重算后才能与 MAPS 比较。 [MAPS Fiji 复测](https://github.com/zhengboyu156-create/MAPS-GAN-CGA-BES-CDM/blob/87d36890b8524fac9c05058ba938fafc30c4a548/docs/experiments/FIJI_RAVE_MIST_BCI_20261107/README.md)
+
 ## 在本机先跑冻结开发集
 
-在已经跑过联合预实验的环境执行。Torch 与 torchvision 要匹配。RTX 5070 Ti 预实验使用 Torch 2.7.1 + CUDA 12.8，对应的 torchvision 可用 0.22.1 + cu128。使用历史评估同一个 Fiji 安装和可运行 `Colour Deconvolution` 的插件。便于 Fiji 访问的临时路径使用 ASCII 且无逗号。
+在已经跑过联合预实验的环境执行。开发集评估会核对 checkpoint 的训练缓存哈希与冻结划分。Torch 与 torchvision 要匹配。RTX 5070 Ti 预实验使用 Torch 2.7.1 + CUDA 12.8，对应的 torchvision 可用 0.22.1 + cu128。MAPS 复测使用 Fiji 2.18.1-SNAPSHOT 和 Colour Deconvolution 3.0.3。便于 Fiji 访问的临时路径使用 ASCII 且无逗号。
 
 ```powershell
 $Py = (Resolve-Path .venv/Scripts/python.exe).Path
@@ -37,4 +59,8 @@ $FijiWork = 'D:\2222\fiji_work'
 
 ## 正式测试
 
-在配置、对照、阈值和 checkpoint 锁定后，对照同样的命令将开发参数替换为 `--official-root $MistRoot`。工具只读仓库指定的官方 test 配对并验证源图 SHA-256。已用于条纹调试的官方病例要披露。如果预定分析排除它，传 `--exclude-pairs $Excluded`，文件是本机保管的 `["来源前缀/文件名.jpg"]`。固定所有模型使用同一病例集合，回传实际纳入数及排除说明。正式 50 轮运行仍由效能验证决定。
+```powershell
+python -m scripts.evaluate_maps --maps-protocol --official-root "$MistRoot" --checkpoint "$Run/joint.pt" --device cuda --fiji "$Fiji" --fiji-work-root "$FijiWork" --output "$Run/official_maps"
+```
+
+配置和 checkpoint 锁定后运行。正式对比使用完整的 1,000 对，并披露曾用于条纹调试的一个官方样例。若另做排除该样例的敏感性分析，去掉 `--maps-protocol` 并加 `--exclude-pairs $Excluded`，排除清单为 `["来源前缀/文件名.jpg"]`。输出保留实际名单哈希和排除记录，分别报告这两套结果。官方划分只提供图像级隔离。

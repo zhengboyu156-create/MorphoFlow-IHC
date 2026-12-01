@@ -64,13 +64,16 @@ def main(argv=None):
     flow.add_argument("--flow-objective", choices=FLOW_OBJECTIVES)
 
     joint = sub.add_parser("train-joint", help="Train the flow generator and PPO policy together from initialization")
-    training_options(joint, 30.0, 1)
+    training_options(joint, None, 1)
+    joint.set_defaults(amp=None)
     joint.add_argument("--config", type=Path, required=True)
     joint.add_argument("--epochs", type=positive_int, default=50)
     joint.add_argument("--groups", type=positive_int)
     joint.add_argument("--resume", type=Path)
     joint.add_argument("--zero-action", action="store_true",
                        help="Matched control with Flow/critic updates and no PPO or policy guidance")
+    joint.add_argument("--maps-protocol", action="store_true",
+                       help="Use the fixed MAPS MIST HER2 comparison settings")
 
     policy = sub.add_parser("train-rl", help="Optimize the bounded velocity policy at one time step")
     training_options(policy, 6.0, 1)
@@ -125,6 +128,10 @@ def main(argv=None):
                     cfg = replace(cfg, flow_objective=args.flow_objective)
                 engine.train_flow(args, cfg)
             elif args.command == "train-joint":
+                args.amp = args.amp or ("fp32" if args.maps_protocol else "auto")
+                if args.hours is None:
+                    args.no_time_limit |= args.maps_protocol
+                    args.hours = 30.0
                 engine.train_joint(args, read_config(args.config))
             elif args.command == "train-rl":
                 engine.train_policy(args)

@@ -36,7 +36,7 @@ See the [logic audit](docs/LOGIC_AUDIT_20261126.md) for the verified train/updat
 
 The [preformal experiment guide](docs/experiments/PREFORMAL_EXPERIMENT_GUIDE_20261128.md) records checks for the earlier two-stage experiment.
 
-**Joint MIST HER2 training is at the pilot stage.** The [joint experiment protocol](docs/experiments/FORMAL_MIST_HER2_LOCK_PPO1_20261129.md) records the proposed settings and the evidence needed before a full run. The [real-image pilot](artifacts/preflight_joint_quality_20261130/RESULTS.md) records the matched ablations and native inference check. The [MAPS-style evaluation](docs/experiments/MAPS_METRIC_EVALUATION_20261201.md) reports SSIM, PSNR, FID and Rave on frozen pairs. The [local verification runbook](docs/experiments/JOINT_LOCAL_VERIFICATION_20261130.md) includes the GPU measurements, matched controls, historical replay and membrane evaluation. The [2026-12-01 local verification results](artifacts/joint_local_verification_20261201/RESULTS.md) include the audited matched pilot, sanitized run provenance and per-case metrics. The [candidate quality config](configs/mist_her2_quality.json) uses the `velocity_limit=1.0` selected in the exploratory PPO pilot.
+**Joint MIST HER2 training is at the pilot stage.** The [MAPS comparison protocol](docs/experiments/MAPS_METRIC_EVALUATION_20261201.md) fixes training and official testing settings and reports SSIM, PSNR, FID and calibrated Fiji Rave. The [local verification runbook](docs/experiments/JOINT_LOCAL_VERIFICATION_20261130.md) includes matched controls, historical replay and membrane evaluation. The [December 1 local verification results](artifacts/joint_local_verification_20261201/RESULTS.md) include the audited pilot, sanitized run provenance and per-case metrics. The [candidate quality config](configs/mist_her2_quality.json) uses the `velocity_limit=1.0` selected in the exploratory PPO pilot.
 
 ### MIST HER2 configuration for periodic artifacts
 
@@ -54,7 +54,7 @@ The phase-only and candidate quality configs both use phase-aware CFM. Both can 
 
 Use a short, matched `train-joint` pilot to compare the original RGB, phase-only, and candidate quality configs. Within each setting, compare PPO training with `train-joint --zero-action` using the same initialization, seed, cache, and group count.
 
-The paired IHC image supplies a DAB proxy map during training; no manual cell masks or expression labels are required. CFM compares regional velocity averages at 64 px, while PPO compares DAB support fraction and amount at the coarse `reward_region` scale (128 px by default). Both use four shifted grid phases. This reduces sensitivity to small local shifts and grid-origin effects; it cannot correct large/nonrigid mismatch or identify the exact positive cell. H&E-conditioned PatchNCE separately encourages structure preservation.
+The paired IHC image supplies a DAB proxy map during training. CFM compares regional velocity averages at 64 px, while PPO compares DAB support fraction and amount at the coarse `reward_region` scale (128 px by default). Both use four shifted grids. CFM's sampling-phase groups target periodic error; tolerance to real misregistration remains to be measured. H&E-conditioned PatchNCE encourages structure preservation.
 
 ### Optional CFM grouping for white clipping
 
@@ -65,7 +65,7 @@ This replaces the CFM statistic and expresses its velocity residual in RGB optic
 ## Setup and run
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone --recurse-submodules --branch fix/joint-pilot-evidence-20261130 https://github.com/zhengboyu156-create/MorphoFlow-IHC.git
+GIT_LFS_SKIP_SMUDGE=1 git clone --recurse-submodules --branch fix/maps-mist-experiment-protocol-20261202 https://github.com/zhengboyu156-create/MorphoFlow-IHC.git
 cd MorphoFlow-IHC
 python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
@@ -77,6 +77,8 @@ python -m pytest -q
 ```
 
 Fetch the pilot images with Git LFS before preparing the cache. The cache stores full canonical RGB images. For pilot work, build the cache from a subset of the official training cohort and preserve the fixed, grouped pilot holdout. With the bundled manifest, `prepare` verifies training-image bytes and caches all 4,642 official training pairs. `train-joint` initializes Flow and PPO together and saves a resumable joint checkpoint. Its run signature binds the cache index, batch size, seed, effective precision, schedule, and epoch horizon. It cannot resume a two-stage checkpoint.
+
+Use `train-joint --maps-protocol` with the complete official cache for the fixed comparison training settings. Use `python -m scripts.evaluate_maps --maps-protocol` on the completed epoch-50 checkpoint for the official 1,000-pair comparison. Commands and development controls are in the [MAPS comparison protocol](docs/experiments/MAPS_METRIC_EVALUATION_20261201.md).
 
 The [design audit](docs/experiments/FLOW_DESIGN_AUDIT_20261128.md) records historical two-stage evaluation commands. In coupled training, each minibatch first attempts a PPO update from the current generator's regional reward, then updates Flow and the critic. A low-signal PPO group skips its PPO update and still updates the generator.
 

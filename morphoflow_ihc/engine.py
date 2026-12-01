@@ -15,6 +15,7 @@ from torch.utils.data import DataLoader
 
 from .config import Config
 from .data import IHCCrops, atomic_write
+from . import maps_protocol
 from .model import StainFlow, VelocityPolicy
 from .stains import canonical_size, decompose
 from .trajectory import (
@@ -281,7 +282,15 @@ def train_flow(args, cfg):
 
 def train_joint(args, cfg):
     """Optimize flow, critic and PPO policy within every epoch."""
+    maps = getattr(args, "maps_protocol", False)
+    with maps_protocol.fp32_no_tf32() if maps else nullcontext():
+        _train_joint(args, cfg, maps)
+
+
+def _train_joint(args, cfg, maps):
     device = choose_device(args.device)
+    dataset = IHCCrops(args.cache, cfg, maps_native_size=maps_protocol.NATIVE_SIZE if maps else None)
+    protocol = maps_protocol.training_provenance(args, cfg, dataset) if maps else {}
     torch.manual_seed(args.seed)
     scaler = make_grad_scaler(device, args.amp)
     groups = 0
@@ -294,10 +303,10 @@ def train_joint(args, cfg):
     else:
         model = StainFlow(cfg).to(device)
         policy = VelocityPolicy(cfg).to(device)
-    dataset = IHCCrops(args.cache, cfg)
-    decay_epochs = min(10, args.epochs)
+    decay_epochs = min(maps_protocol.DECAY_EPOCHS, args.epochs)
     run = {
         **training_run(args, dataset, device),
+        **protocol,
         "schedule": "joint_flow_ppo_each_batch_v1",
         "epochs": args.epochs,
         "decay_epochs": decay_epochs,

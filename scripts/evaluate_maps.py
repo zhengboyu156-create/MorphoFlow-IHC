@@ -1,4 +1,4 @@
-"""Measure the project's MAPS-style SSIM, PSNR, FID and Rave on paired MIST HER2."""
+"""Measure SSIM, PSNR, FID and calibrated Fiji Rave on paired MIST HER2."""
 
 import argparse
 from collections import defaultdict
@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image
 import torch
 
+from morphoflow_ihc import maps_protocol
 from morphoflow_ihc.data import _manifest_rows, atomic_write, cache_settings, sha256, verify_manifest_image
 from morphoflow_ihc.engine import choose_device, open_checkpoint
 from morphoflow_ihc.trajectory import sample_rgb
@@ -24,9 +25,9 @@ from scripts.verify_joint_local import ordered_pairs
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "datasets/MIST_HER2/manifest.csv"
-MACRO = ROOT / "artifacts/formal_mist_her2_ppo1_seed1234/maps_protocol_20261130/direct_fiji_intden.ijm"
-SIZE = (1024, 1024)
+MANIFEST = maps_protocol.MANIFEST
+MACRO = Path(__file__).with_name("maps_fiji_intden.ijm")
+SIZE = maps_protocol.NATIVE_SIZE
 FID_WEIGHTS_SHA256 = "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2"
 
 
@@ -43,11 +44,14 @@ def write_png(path, rgb):
     atomic_write(path, lambda stream: Image.fromarray(rgb).save(stream, format="PNG"))
 
 
-def cohort(args, cfg):
+def cohort(args, cfg, run=None):
     if args.dev_cache:
         if not args.split or args.exclude_pairs:
             raise ValueError("Development evaluation needs --split; exclusions apply to official test evaluation")
-        _, pairs = ordered_pairs(args.dev_cache, args.split)
+        split, pairs = ordered_pairs(args.dev_cache, args.split)
+        train_hash = (run or {}).get("cache_index_sha256")
+        if not train_hash or train_hash != split.get("pilot_train_cache_index_sha256"):
+            raise ValueError("The checkpoint training cache does not match the frozen development split")
         index = args.dev_cache / "index.json"
         if read_json(index)["settings"] != cache_settings(cfg):
             raise ValueError("Development cache settings do not match the checkpoint")
@@ -65,17 +69,21 @@ def cohort(args, cfg):
             if row["domain"] in domains:
                 raise ValueError("Duplicate official modality")
             domains[row["domain"]] = row
-    if len(pairs) != 1000 or any(set(pair) != {"HE", "IHC"} for pair in pairs.values()):
+    if len(pairs) != maps_protocol.TEST_PAIRS or any(set(pair) != {"HE", "IHC"} for pair in pairs.values()):
         raise ValueError("Repository manifest does not contain the 1,000 complete official test pairs")
     excluded = read_json(args.exclude_pairs) if args.exclude_pairs else []
     if (not isinstance(excluded, list) or any(not isinstance(key, str) for key in excluded)
             or len(set(excluded)) != len(excluded) or set(excluded) - pairs.keys()):
         raise ValueError("Exclusions must be a JSON list of unique official pair IDs")
     selection = sorted(pairs.keys() - set(excluded))
+    stems = sorted(Path(key).stem for key in selection)
+    stem_hash = hashlib.sha256("\n".join(stems).encode()).hexdigest()
+    if not excluded and stem_hash != maps_protocol.TEST_STEM_SHA256:
+        raise ValueError("Official test stems differ from the published MAPS list")
     rows = [(key, args.official_root / pairs[key]["HE"]["path"],
              args.official_root / pairs[key]["IHC"]["path"], pairs[key]) for key in selection]
     return rows, {"cohort": "official_test", "manifest_sha256": sha256(MANIFEST),
-                  "excluded_pairs": sorted(excluded)}
+                  "matched_stem_sha256": stem_hash, "excluded_pairs": sorted(excluded)}
 
 
 def native_rgb(path, record, mpp):
@@ -140,7 +148,7 @@ def fiji_intden(source, expected, executable, stage, log):
     done = table.with_suffix(".csv.done")
     macro = stage / "batch.ijm"
     shutil.copyfile(MACRO, macro)
-    # A trailing slash lets the archived macro accept both Unix and Windows paths.
+    # Pass a trailing slash for both Unix and Windows paths.
     command = [str(executable.resolve()), "--jaunch-skip-console-check", "--allow-multiple",
                "-macro", str(macro), f"{source.as_posix()}/,{table.as_posix()}"]
     with log.open("w", encoding="utf-8") as stream:
@@ -195,8 +203,17 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=1234)
     parser.add_argument("--disable-policy", action="store_true")
     parser.add_argument("--reuse-predictions", action="store_true", help="Retry metrics on hash-verified predictions")
+    parser.add_argument("--maps-protocol", action="store_true",
+                        help="Require a complete MAPS epoch-50 checkpoint and all 1,000 official pairs")
     args = parser.parse_args(argv)
 
+    if args.maps_protocol and (not args.official_root or args.exclude_pairs or args.seed != maps_protocol.SEED):
+        parser.error("--maps-protocol requires --official-root, seed 1234 and the full official cohort")
+    with maps_protocol.fp32_no_tf32():
+        evaluate(args)
+
+
+def evaluate(args):
     if not args.fiji.is_file():
         raise FileNotFoundError(args.fiji)
     work = args.fiji_work_root.resolve()
@@ -213,11 +230,19 @@ def main(argv=None):
     model.eval()
     if policy is not None:
         policy.eval()
-    rows, source = cohort(args, cfg)
+    if args.maps_protocol:
+        maps_protocol.require_final_checkpoint(state, cfg, MANIFEST)
+    rows, source = cohort(args, cfg, run)
     if len(rows) < 2:
         raise ValueError("FID and Rp require at least two paired images")
+    stems = [Path(row[0]).stem if args.maps_protocol else f"{index:04d}"
+             for index, row in enumerate(rows)]
+    if len(set(stems)) != len(stems):
+        raise ValueError("Prediction names must be unique")
     source.update(checkpoint_sha256=sha256(args.checkpoint), checkpoint_stage=state["stage"],
                   checkpoint_step=state["step"], training_run=run, policy_enabled=policy is not None,
+                  comparison_protocol=maps_protocol.PROTOCOL if args.maps_protocol else None,
+                  maps_source_commit=maps_protocol.SOURCE_COMMIT, inference_precision="FP32_no_TF32",
                   seed=args.seed, noise_seed_policy="per-pair SHA-256" if args.official_root else "shared development seed",
                   torch=str(torch.__version__), cuda=torch.version.cuda,
                   device=torch.cuda.get_device_name(device) if device.type == "cuda" else str(device),
@@ -238,7 +263,7 @@ def main(argv=None):
         saved = read_json(meta_path)
         if saved["source"] != source:
             raise ValueError("Prediction provenance differs from this evaluation")
-        expected_files = {f"{n:04d}.png" for n in range(len(rows))}
+        expected_files = {f"{stem}.png" for stem in stems}
         if {p.name for p in prediction_dir.iterdir()} != expected_files or len(saved["pairs"]) != len(rows):
             raise ValueError("Prediction directory differs from the original case list")
     else:
@@ -250,15 +275,15 @@ def main(argv=None):
         reference_dir = stage / "references"
         reference_dir.mkdir()
         pairs, scores = [], []
-        for index, (pair_id, he_path, reference_path, manifest_rows) in enumerate(rows):
-            stem = f"{index:04d}"
+        for index, (stem, (pair_id, he_path, reference_path, manifest_rows)) in enumerate(zip(stems, rows)):
             filename = f"{stem}.png"
             prediction_path = prediction_dir / filename
             seed = image_seed(args.seed, pair_id, bool(args.official_root))
-            metadata = {"pair_id": pair_id, "image_seed": seed,
-                        "he_sha256": sha256(he_path), "ihc_sha256": sha256(reference_path)}
             he = native_rgb(he_path, None if manifest_rows is None else manifest_rows["HE"], cfg.pixel_size_um)
             reference = native_rgb(reference_path, None if manifest_rows is None else manifest_rows["IHC"], cfg.pixel_size_um)
+            metadata = {"pair_id": pair_id, "image_seed": seed, "prediction_file": filename,
+                        "he_sha256": sha256(he_path) if manifest_rows is None else manifest_rows["HE"]["sha256"],
+                        "ihc_sha256": sha256(reference_path) if manifest_rows is None else manifest_rows["IHC"]["sha256"]}
             if args.reuse_predictions:
                 metadata["prediction_sha256"] = sha256(prediction_path)
                 if metadata != saved["pairs"][index]:
@@ -284,7 +309,7 @@ def main(argv=None):
         del model, policy
         fid = float(calculate_fid_given_paths([str(prediction_dir), str(reference_dir)],
                                              batch_size=4, device=device, dims=2048, num_workers=0))
-        expected = {f"{index:04d}" for index in range(len(rows))}
+        expected = set(stems)
         real, real_exit = fiji_intden(reference_dir, expected, args.fiji, stage, args.output / "reference_fiji.log")
         generated_stage = stage / "generated"
         generated_stage.mkdir()
@@ -294,8 +319,7 @@ def main(argv=None):
         generated, generated_exit = fiji_intden(generated_stage, expected, args.fiji, stage,
                                                args.output / "generated_fiji.log")
 
-    for index, score in enumerate(scores):
-        stem = f"{index:04d}"
+    for stem, score in zip(stems, scores):
         score.update(real_IHC_Fiji_IntDen=real[stem], generated_IHC_Fiji_IntDen=generated[stem])
     rc = float(np.mean([row["Rc_gray_Pearson"] for row in scores]))
     rp = pearson([row["real_IHC_Fiji_IntDen"] for row in scores],
@@ -317,7 +341,8 @@ def main(argv=None):
         "backend": {"pytorch-fid": version("pytorch-fid"), "FID_dimensions": 2048,
                     "torchvision": version("torchvision"), "scikit-image": version("scikit-image"),
                     "scipy": version("scipy"), "fid_weights_sha256": FID_WEIGHTS_SHA256,
-                    "opencv": __import__("cv2").__version__, "fiji_launcher_sha256": sha256(args.fiji),
+                    "opencv": __import__("cv2").__version__, "fiji_calibration": "Uncalibrated OD",
+                    "fiji_launcher_sha256": sha256(args.fiji),
                     "fiji_macro_sha256": sha256(MACRO), "fiji_exit_codes": [real_exit, generated_exit]},
         "prediction_provenance_sha256": sha256(meta_path), "per_image_metrics_sha256": sha256(csv_path),
     })

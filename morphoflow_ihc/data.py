@@ -212,12 +212,14 @@ def prepare(manifest: Path, output: Path, cfg: Config) -> int:
 
 
 class IHCCrops(Dataset):
-    def __init__(self, path: Path, cfg: Config):
+    def __init__(self, path: Path, cfg: Config, *, maps_native_size=None):
         self.root = path
         self.cfg = cfg
         payload = (path / "index.json").read_bytes()
         self.fingerprint = hashlib.sha256(payload).hexdigest()
         index = json.loads(payload)
+        self.manifest_sha256 = index.get("manifest_sha256")
+        self.maps_native_size = maps_native_size
         if index["settings"] != cache_settings(cfg):
             raise ValueError("Cache stain vectors, markers or pixel spacing differ from this configuration")
         if index.get("format") != 4:
@@ -253,10 +255,17 @@ class IHCCrops(Dataset):
         if ihc.shape != he.shape:
             raise ValueError("Cached paired H&E/IHC images differ in shape")
         height, width = ihc.shape[:2]
+        if self.maps_native_size is not None and (
+                ihc.shape != (*self.maps_native_size, 3) or ihc.dtype != np.uint8 or he.dtype != np.uint8):
+            raise ValueError("MAPS training requires native 1024x1024 RGB uint8 pairs")
         y = int(torch.randint(max(1, height - size + 1), (1,), generator=generator).item())
         x = int(torch.randint(max(1, width - size + 1), (1,), generator=generator).item())
+        flip = self.maps_native_size is not None and bool(torch.rand((), generator=generator) > 0.5)
+
         def tensor_crop(rgb):
             patch = rgb[y:y + size, x:x + size]
+            if flip:
+                patch = patch[:, ::-1]
             padding = ((0, size - patch.shape[0]), (0, size - patch.shape[1]), (0, 0))
             patch = np.pad(patch, padding, constant_values=255)
             return torch.from_numpy(patch).permute(2, 0, 1).float() / 127.5 - 1

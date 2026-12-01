@@ -6,15 +6,20 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import torch
 
+from morphoflow_ihc import maps_protocol
 from morphoflow_ihc.config import Config
+from morphoflow_ihc.data import IHCCrops, _manifest_rows, cache_settings, sha256
+from morphoflow_ihc.engine import maps_40_10_lr_factor
 from scripts import evaluate_maps as maps
 
 
 def test_official_exclusion_keeps_remaining_cohort_and_seed(tmp_path):
     cfg = Config(markers={"HER2": 0.35})
     args = Namespace(dev_cache=None, split=None, official_root=tmp_path, exclude_pairs=None)
-    full, _ = maps.cohort(args, cfg)
+    full, provenance = maps.cohort(args, cfg)
+    assert provenance["matched_stem_sha256"] == maps_protocol.TEST_STEM_SHA256
     removed, kept = full[0][0], full[1][0]
     args.exclude_pairs = tmp_path / "exclude.json"
     args.exclude_pairs.write_text(json.dumps([removed]))
@@ -24,6 +29,64 @@ def test_official_exclusion_keeps_remaining_cohort_and_seed(tmp_path):
     assert provenance["excluded_pairs"] == [removed]
     assert maps.image_seed(1234, kept, official=True) != maps.image_seed(1234, removed, official=True)
     assert maps.image_seed(1234, kept, official=False) == 1234
+
+
+def test_maps_training_and_epoch_50_checkpoint_contract():
+    cfg = Config(markers={"HER2": 0.35})
+    args = Namespace(seed=1234, batch=1, epochs=50, amp="fp32")
+    rows = _manifest_rows(maps_protocol.MANIFEST, cfg)
+    entries = {r["pair_id"]: r for r in rows if r["source_cohort"] == "official_train"}
+    dataset = SimpleNamespace(entries=list(entries.values()), manifest_sha256=sha256(maps_protocol.MANIFEST))
+    run = maps_protocol.training_provenance(args, cfg, dataset)
+    run.update(seed=1234, batch=1, epochs=50, decay_epochs=10, amp="torch.float32",
+               schedule="joint_flow_ppo_each_batch_v1")
+    state = {"stage": "rl", "step": 50 * 4642, "run": run}
+    maps_protocol.require_final_checkpoint(state, cfg)
+    with pytest.raises(ValueError, match="epoch-50"):
+        maps_protocol.require_final_checkpoint(state | {"step": 49 * 4642}, cfg)
+    dataset.entries.pop()
+    with pytest.raises(ValueError, match="4,642"):
+        maps_protocol.training_provenance(args, cfg, dataset)
+    for epoch in range(50):
+        assert maps_40_10_lr_factor(epoch) == 1 - max(0, epoch + 1 - 40) / 11
+
+
+def test_maps_paired_horizontal_flip_is_shared_and_resume_deterministic(tmp_path):
+    cfg = Config(markers={"HER2": 0.35}, crop=32, overlap=8)
+    he = np.broadcast_to(np.arange(64, dtype=np.uint8)[None, :, None], (64, 64, 3))
+    np.savez(tmp_path / "he.npz", rgb=he)
+    np.savez(tmp_path / "ihc.npz", rgb=he + 10)
+    (tmp_path / "index.json").write_text(json.dumps({
+        "format": 4, "settings": cache_settings(cfg),
+        "entries": [{"pair_id": "p", "marker": "HER2", "split": "train",
+                     "he_file": "he.npz", "ihc_file": "ihc.npz"}],
+    }))
+    dataset = IHCCrops(tmp_path, cfg, maps_native_size=(64, 64))
+    states = [dataset[(0, seed)] for seed in range(8)]
+    assert any(he[0, 0, 0] > he[0, 0, 1] for _, _, he in states)
+    assert any(he[0, 0, 0] < he[0, 0, 1] for _, _, he in states)
+    for _, ihc, he_patch in states:
+        torch.testing.assert_close(ihc - he_patch, torch.full_like(he_patch, 10 / 127.5))
+    torch.testing.assert_close(dataset[(0, 0)][2], states[0][2])
+
+
+def test_maps_development_requires_the_checkpoint_training_split(tmp_path):
+    cfg = Config(markers={"HER2": 0.35})
+    index = tmp_path / "index.json"
+    index.write_text(json.dumps({
+        "settings": cache_settings(cfg),
+        "entries": [{"pair_id": "reserved/a.jpg", "source_cohort": "official_train",
+                     "he_file": "he.npz", "ihc_file": "ihc.npz"}],
+    }))
+    split = tmp_path / "split.json"
+    split.write_text(json.dumps({"reserved_dev_prefixes": ["reserved"],
+                                 "pilot_dev_pair_ids": ["reserved/a.jpg"],
+                                 "pilot_dev_cache_index_sha256": sha256(index),
+                                 "pilot_train_cache_index_sha256": "expected"}))
+    args = Namespace(dev_cache=tmp_path, split=split, exclude_pairs=None)
+    assert len(maps.cohort(args, cfg, {"cache_index_sha256": "expected"})[0]) == 1
+    with pytest.raises(ValueError, match="training cache"):
+        maps.cohort(args, cfg, {"cache_index_sha256": "different"})
 
 
 def test_paired_scores_preserve_rgb_range_and_rave_definition():
