@@ -1,6 +1,7 @@
 """Command line interface."""
 
 import argparse
+from dataclasses import replace
 import math
 from pathlib import Path
 
@@ -121,7 +122,7 @@ def main(argv=None):
             if args.command == "train":
                 cfg = read_config(args.config)
                 if args.flow_objective is not None:
-                    cfg.flow_objective = args.flow_objective
+                    cfg = replace(cfg, flow_objective=args.flow_objective)
                 engine.train_flow(args, cfg)
             elif args.command == "train-joint":
                 engine.train_joint(args, read_config(args.config))

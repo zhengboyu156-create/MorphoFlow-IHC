@@ -1,0 +1,54 @@
+{
+  "purpose": "Matched four-update CPU integration smoke. Three held-out official-train pairs; metrics do not establish efficacy.",
+  "base_commit": "925e7a05fe706e8c3e0d5974861d41d32db987bf",
+  "torch": "2.8.0+cpu",
+  "train_cache_index_sha256": "a21567aacc9ad459bab413d920c77c690b512154c19fd3c3a5d767408290ebaf",
+  "dev_index_sha256": "564973edaeb6ac848cd007894bee99eab7383a8bfc0f063afc498e9f0272a0fa",
+  "dev_split_sha256": "c1eff7d6c354ab245169de4eeaeff2bf383ae5d60cb0c427927edb33e804d6b2",
+  "train_pairs_in_cache": 8,
+  "train_crop_px": 512,
+  "train_groups_per_arm": 4,
+  "test_pairs": 0,
+  "dev_pairs": 3,
+  "train_and_inference_seed": 1234,
+  "cases_with_less_reference_tissue_white_clipping": 0,
+  "reference_tissue_white_delta": 0.0007211274563179345,
+  "arms": {
+    "control": {
+      "config_sha256": "caec7256c74f1acfd54273f951a9339133d2d45e424a7c5eb9927830f7b58ada",
+      "checkpoint_sha256": "e389e89cd8a35c636bfbfbcba4740850e15385d70cd0c179093b10fa1597aacc",
+      "groups_completed": 4,
+      "losses_finite": true,
+      "paired_metrics_implementation_check": {
+        "SSIM": 0.008943542011969162,
+        "PSNR": 8.860627703025015,
+        "FID": 567.8247529791881,
+        "Rave": 0.5084492759063329
+      },
+      "fiji_exit_codes": [
+        0,
+        0
+      ],
+      "white_fraction_all_channels": 0.4791087044609917,
+      "white_fraction_where_reference_od_ge_0_10": 0.4791243958307439
+    },
+    "white": {
+      "config_sha256": "56a692c6bcfd4931c1cd70e64a463fd445acd232bb39609821a0b1eb827df5f6",
+      "checkpoint_sha256": "49adb40992bbed0a4f3880da681d4108be0a170450c787d4b4b793888ceb8fc8",
+      "groups_completed": 4,
+      "losses_finite": true,
+      "paired_metrics_implementation_check": {
+        "SSIM": 0.008990392263007387,
+        "PSNR": 8.873944458184377,
+        "FID": 566.3349096179145,
+        "Rave": 0.4993059418955923
+      },
+      "fiji_exit_codes": [
+        0,
+        0
+      ],
+      "white_fraction_all_channels": 0.47983127170138884,
+      "white_fraction_where_reference_od_ge_0_10": 0.4798455232870618
+    }
+  }
+}

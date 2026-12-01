@@ -56,6 +56,12 @@ Use a short, matched `train-joint` pilot to compare the original RGB, phase-only
 
 The paired IHC image supplies a DAB proxy map during training; no manual cell masks or expression labels are required. CFM compares regional velocity averages at 64 px, while PPO compares DAB support fraction and amount at the coarse `reward_region` scale (128 px by default). Both use four shifted grid phases. This reduces sensitivity to small local shifts and grid-origin effects; it cannot correct large/nonrigid mismatch or identify the exact positive cell. H&E-conditioned PatchNCE separately encourages structure preservation.
 
+### Optional CFM grouping for white clipping
+
+[mist_her2_quality_white_cfm.json](configs/mist_her2_quality_white_cfm.json) selects `phase_regional_white` for a matched pilot against `mist_her2_quality.json`. For the linear CFM bridge, the predicted endpoint in each RGB optical-density channel is the reference density plus `(1 - t)` times the projected velocity error. In each phase-window and channel, pool the errors for reference densities at or above the existing `tissue_od` threshold whose predicted endpoint reaches the white clipping boundary. Pool the remaining errors separately. Average the two squared means by their valid pixel counts. The split is computed in FP32 without differentiating through the assignments.
+
+This replaces the CFM statistic and expresses its velocity residual in RGB optical-density channels. It reuses the existing tissue threshold. The quality configuration continues to use CFM + `0.1 × PatchNCE` + `0.1 × PatchGAN`. Use the same cache, seeds, training groups, and inference settings for the pilot. The MAPS evaluation records SSIM, PSNR, FID and Rave. Track white clipping on reference tissue alongside the four metrics before selecting a candidate. In the four-update CPU smoke, this configuration completed training and evaluation on three held-out native images. White saturation on reference tissue increased by 0.072 percentage points. That run establishes the integration path; pilot efficacy remains unverified. [Smoke measurements](artifacts/white_grouped_cfm_20261201/measurements.json)
+
 ## Setup and run
 
 ```bash

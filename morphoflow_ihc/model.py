@@ -63,6 +63,40 @@ def phase_regional_velocity_mse(prediction, target, window, stride):
     )
 
 
+def white_grouped_velocity_mse(prediction, target_velocity, endpoint, time, basis, tissue_od, window, stride):
+    """Split each phase-window and OD channel by pre-render white clipping."""
+    from .trajectory import regional_average
+
+    with torch.autocast(prediction.device.type, enabled=False):
+        basis = basis.float()
+        error = torch.einsum("ij,bjhw->bihw", basis, prediction.float() - target_velocity.float())
+        with torch.no_grad():
+            reference_od = torch.einsum("ij,bjhw->bihw", basis, endpoint.float())
+            # The zero-variance linear bridge gives d_pred = d_ref + (1-t) * error.
+            predicted_od = reference_od + (1 - time.float().reshape(-1, 1, 1, 1)) * error
+            white = ((reference_od >= tissue_od) & (predicted_od <= 0)).float()
+
+        period = math.gcd(stride, window, max(1, window // 2), *error.shape[-2:])
+        if period > 1:
+            error = F.pixel_unshuffle(error, period)
+            white = F.pixel_unshuffle(white, period)
+        window //= period
+        batch, channels, _, _ = error.shape
+        valid = torch.ones_like(error[:1, :1])
+        moments = torch.cat((valid.expand(batch, -1, -1, -1), error, white, error * white), dim=1)
+        # Pools are normalized by the full window area, including any padding.
+        min_pixel = 1 / (window * window)
+        losses = []
+        for pooled in regional_average(moments, window):
+            area, total, white_area, white_sum = pooled.split((1, channels, channels, channels), dim=1)
+            rest_area = area - white_area
+            rest_sum = total - white_sum
+            white_error = white_sum.square() / white_area.clamp_min(min_pixel)
+            rest_error = rest_sum.square() / rest_area.clamp_min(min_pixel)
+            losses.append((white_error + rest_error).sum() / (area.sum() * channels))
+        return torch.stack(losses).mean()
+
+
 def pixel_velocity_mse(prediction, target):
     if prediction.shape != target.shape or prediction.ndim != 4:
         raise ValueError("CFM velocity tensors must have identical BCHW shapes")
@@ -152,6 +186,10 @@ class StainFlow(nn.Module):
         elif self.cfg.flow_objective == "phase_regional":
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
             flow_loss = phase_regional_velocity_mse(prediction, target_velocity, self.cfg.flow_region, stride)
+        elif self.cfg.flow_objective == "phase_regional_white":
+            stride = 2 ** (len(self.cfg.channel_mult) - 1)
+            flow_loss = white_grouped_velocity_mse(prediction, target_velocity, target, t, self.stain_basis,
+                                                   self.cfg.tissue_od, self.cfg.flow_region, stride)
         else:
             flow_loss = regional_velocity_mse(prediction, target_velocity, self.cfg.flow_region)
 

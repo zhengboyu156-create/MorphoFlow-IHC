@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 
-FLOW_OBJECTIVES = ("regional", "phase_regional", "pixel")
+FLOW_OBJECTIVES = ("regional", "phase_regional", "phase_regional_white", "pixel")
 
 
 @dataclass
@@ -87,6 +87,8 @@ class Config:
             raise ValueError("overlap must be smaller than crop")
         if self.flow_space not in {"rgb", "stain"}:
             raise ValueError("flow_space must be rgb or stain")
+        if self.flow_objective == "phase_regional_white" and self.flow_space != "stain":
+            raise ValueError("phase_regional_white requires stain-space flow")
         if not math.isfinite(self.nce_weight) or self.nce_weight < 0:
             raise ValueError("PatchNCE weight must be finite and nonnegative")
         if self.morphology_width < 8 or self.morphology_channels < 8:
