@@ -2,28 +2,44 @@
   "files": {
     "RESULTS.md": {
       "bytes": 6657,
-      "sha256": "05f6795c31bb78629b119f28832075ff7f4f7025a05d6453d828cf71c68ce48e"
+      "sha256": "05f6795c31bb78629b119f28832075ff7f4f7025a05d6453d828cf71c68ce48e",
+      "git_blob_bytes": 6596,
+      "git_blob_sha256": "87ccc3dfa9fb011ccc2173c7891887e547841977d6412bd97e9468fc9afac58d"
     },
     "evaluation_summaries.json": {
       "bytes": 103904,
-      "sha256": "73e8e5c00de17b90e3c314b23930eca5d8dd535b2bb7bcc735cd064e7c21a978"
+      "sha256": "73e8e5c00de17b90e3c314b23930eca5d8dd535b2bb7bcc735cd064e7c21a978",
+      "git_blob_bytes": 100701,
+      "git_blob_sha256": "501ba33c6f60213cf9f2e898ab2326c5a34d81fda434ab0708fd55d6a021610e"
     },
     "gpu_profile.json": {
       "bytes": 1671,
-      "sha256": "43351642104d9e6f4ae771d353cd3ccaff739191ef0de690d5e8cd75ad81f4a1"
+      "sha256": "43351642104d9e6f4ae771d353cd3ccaff739191ef0de690d5e8cd75ad81f4a1",
+      "git_blob_bytes": 1613,
+      "git_blob_sha256": "15133901108bdaa65351bcdc9723dd35d5205bcf7737125b0daab99089ddbc29"
     },
     "paired_metrics_pseudonymized.csv": {
       "bytes": 2377845,
-      "sha256": "c1afb0366076dc2f994d463aa64dff9b593670788dcf583da2ee3e6990fcc146"
+      "sha256": "c1afb0366076dc2f994d463aa64dff9b593670788dcf583da2ee3e6990fcc146",
+      "git_blob_bytes": 2372468,
+      "git_blob_sha256": "e220c5be53d96513ae0af149daaadfe1218518216ce44cd366b5845000b24c33"
     },
     "stripe_replay_summary.json": {
       "bytes": 1816,
-      "sha256": "86559c5e1d5f186bc42900f1a4ba58dd98ad3ab8ade4f7cb1c8b291ff804a25b"
+      "sha256": "86559c5e1d5f186bc42900f1a4ba58dd98ad3ab8ade4f7cb1c8b291ff804a25b",
+      "git_blob_bytes": 1775,
+      "git_blob_sha256": "53c4d1ccbc41e058e7fa22747a467d2d021a7a2d424180c0ed1c11b4dd552079"
     },
     "training_profiles.jsonl": {
       "bytes": 30020,
-      "sha256": "fd20797002d5d688887d98138b666f7eb4b2a9cde97c62094f82f139960fe9e2"
+      "sha256": "fd20797002d5d688887d98138b666f7eb4b2a9cde97c62094f82f139960fe9e2",
+      "git_blob_bytes": 29984,
+      "git_blob_sha256": "adc22acf0d18639cd6c6a88d734fd9d3d611a24c220ae1aead5d8fad809841ec"
     }
   },
-  "source_commit": "67c55824d1e3b27d07e42b7431b3f554a7054db0"
+  "source_commit": "67c55824d1e3b27d07e42b7431b3f554a7054db0",
+  "hash_scope": {
+    "sha256": "original Windows CRLF file bytes",
+    "git_blob_sha256": "LF bytes stored in Git"
+  }
 }
