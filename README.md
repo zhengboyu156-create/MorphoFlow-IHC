@@ -38,6 +38,8 @@ The [preformal experiment guide](docs/experiments/PREFORMAL_EXPERIMENT_GUIDE_202
 
 **Joint MIST HER2 training is at the pilot stage.** The [MAPS comparison protocol](docs/experiments/MAPS_METRIC_EVALUATION_20261201.md) fixes training and official testing settings and reports SSIM, PSNR, FID and calibrated Fiji Rave. The [local verification runbook](docs/experiments/JOINT_LOCAL_VERIFICATION_20261130.md) includes matched controls, historical replay and membrane evaluation. The [December 1 local verification results](artifacts/joint_local_verification_20261201/RESULTS.md) include the audited pilot, sanitized run provenance and per-case metrics. The [candidate quality config](configs/mist_her2_quality.json) uses the `velocity_limit=1.0` selected in the exploratory PPO pilot.
 
+The [PPO tissue-white guard](docs/experiments/PPO_TISSUE_WHITE_GUARD_20261202.md) penalizes candidate actions when channel saturation inside reference tissue exceeds the zero-action trajectory by more than one percentage point. Existing checkpoints keep their learned weights and need a fresh joint run to train with this guard.
+
 ### MIST HER2 configuration for periodic artifacts
 
 Use [mist_her2_phase_cfm.json](configs/mist_her2_phase_cfm.json) for the revised objective. The original 64 px regional CFM compares a single mean per RGB channel, allowing periodic stripes with zero regional mean to cancel. The revised objective separates pixels by their position modulo the U-Net downsampling factor (8 px for this configuration), compares regional means for each position, and averages their squared discrepancies. It still uses the same four shifted windows and three generator loss terms. The configuration keeps the original PatchNCE, PatchGAN, PPO, and full-image inference settings.
