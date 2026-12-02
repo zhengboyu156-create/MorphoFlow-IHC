@@ -80,7 +80,7 @@ def test_policy_accepts_small_update_and_rolls_back_large_update():
     cfg = Config(rl_lr=1e-4)
     model = VelocityPolicy(cfg)
     optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.rl_lr)
-    observation = torch.rand(1, 12, 2, 2)
+    observation = torch.rand(1, 13, 2, 2)
     with torch.no_grad():
         mean = model(observation)
         actor = action_distribution(mean, cfg.action_std)
@@ -113,7 +113,7 @@ def test_tied_samples_do_not_dilute_informative_ppo_updates():
     torch.manual_seed(44)
     cfg = Config(rl_lr=1e-4)
     initial = VelocityPolicy(cfg).state_dict()
-    observation = torch.rand(2, 12, 2, 2)
+    observation = torch.rand(2, 13, 2, 2)
     with torch.no_grad():
         policy = VelocityPolicy(cfg)
         policy.load_state_dict(initial)
@@ -268,6 +268,26 @@ def test_cli_pipeline(tmp_path):
     report = json.loads(open(evaluation).read())
     assert 0 <= report["region_support_fraction_mae"] <= 1
     assert "pixel_support_reward" not in report
+
+    temporal_values = json.loads(config.read_text()) | {
+        "ode_steps": 2, "nce_weight": 0, "adversarial_weight": 0,
+        "policy_trajectory_mode": "counterfactual_time",
+    }
+    temporal_config = tmp_path / "temporal.json"
+    temporal_config.write_text(json.dumps(temporal_values))
+    temporal_cache, temporal_checkpoint = str(tmp_path / "temporal-cache"), str(tmp_path / "temporal.pt")
+    main(["prepare", "--manifest", str(manifest), "--config", str(temporal_config),
+          "--output", temporal_cache])
+    main(["train-joint", "--cache", temporal_cache, "--config", str(temporal_config),
+          "--output", temporal_checkpoint, "--groups", "1", "--epochs", "1",
+          "--device", "cpu", "--no-time-limit"])
+    temporal_state = torch.load(temporal_checkpoint, weights_only=True)
+    assert temporal_state["format"] == 12
+    assert temporal_state["config"]["policy_trajectory_mode"] == "counterfactual_time"
+    temporal_image = tmp_path / "temporal.png"
+    main(["infer", "--checkpoint", temporal_checkpoint, "--image", str(source),
+          "--marker", "HER2", "--output", str(temporal_image), "--seed", "5", "--device", "cpu"])
+    assert Image.open(temporal_image).size == (42, 40)
 
 
 def test_evaluate_distinguishes_regional_dab_amount_from_support(tmp_path):
@@ -546,10 +566,10 @@ def test_patchnce_reaches_rgb_generator_and_old_checkpoints_rejected(tmp_path, m
     legacy_config = asdict(cfg) | {'advantage_scale': 0.01}
     torch.save({'format': 8, 'stage': 'flow', 'config': legacy_config,
                 'model': model.state_dict()}, legacy)
-    with pytest.raises(ValueError, match='format 11'):
+    with pytest.raises(ValueError, match='format 12'):
         open_checkpoint(legacy, torch.device('cpu'))
     torch.save({"format": 10, "stage": "flow", "config": asdict(cfg), "model": model.state_dict()}, legacy)
-    with pytest.raises(ValueError, match="format 11"):
+    with pytest.raises(ValueError, match="format 12"):
         open_checkpoint(legacy, torch.device("cpu"))
     open_checkpoint(legacy, torch.device("cpu"), allow_legacy=True)
 
@@ -673,7 +693,7 @@ def test_policy_action_can_modify_rgb_channels_independently():
     cfg = Config(markers={'HER2': 0.35}, crop=32, region=8, context=16, overlap=8,
                  channel_mult=(1, 1), ode_steps=4, action_step=2)
     policy = VelocityPolicy(cfg)
-    observation = torch.zeros(1, 12, 4, 4)
+    observation = torch.zeros(1, 13, 4, 4)
     assert policy(observation).shape == (1, 3, 4, 4)
     class Dummy:
         pass
@@ -686,6 +706,86 @@ def test_policy_action_can_modify_rgb_channels_independently():
     assert torch.all(output[:, 0] > 1)
     torch.testing.assert_close(output[:, 1:], base[:, 1:])
     assert torch.max(torch.abs(output - base)) <= cfg.velocity_limit + 1e-6
+
+
+def test_counterfactual_time_policy_observes_flow_time_and_zero_action_anchors_advantage():
+    from morphoflow_ihc.trajectory import reward_group_stats
+
+    cfg = Config(crop=32, region=8, context=16, overlap=8, channel_mult=(1, 1),
+                 ode_steps=4, policy_trajectory_mode="counterfactual_time")
+    policy = VelocityPolicy(cfg)
+    torch.nn.init.normal_(policy.net[-1].weight, std=0.01)
+    observation = torch.zeros(2, 13, 2, 2)
+    observation[:, -1] = torch.tensor([0.25, 0.75])[:, None, None]
+    means = policy(observation)
+    assert means.shape == (2, 3, 2, 2)
+    assert not torch.equal(means[0], means[1])
+
+    rewards = torch.tensor([[0.31, 0.28], [0.27, 0.29]])
+    zero_action = torch.tensor([0.40, 0.25])
+    informative, stats = reward_group_stats(rewards, cfg, zero_action)
+    assert informative.tolist() == [True, True]
+    assert stats["candidate_beats_zero_fraction"] == pytest.approx(0.5)
+    assert stats["zero_action_reward"] == pytest.approx(0.325)
+
+
+def test_counterfactual_time_sampling_compares_each_step_to_same_trajectory_noop():
+    from morphoflow_ihc.model import StainFlow
+    from morphoflow_ihc.trajectory import collect, sample_rgb
+
+    torch.set_num_threads(2)
+    torch.manual_seed(121)
+    cfg = Config(crop=32, region=8, reward_region=16, flow_region=16,
+                 context=16, overlap=8, channel_mult=(1, 1), ode_steps=2,
+                 policy_trajectory_mode="counterfactual_time", nce_weight=0,
+                 adversarial_weight=0)
+    model = StainFlow(cfg).eval()
+    policy = VelocityPolicy(cfg).eval()
+    he = torch.rand(1, 3, 32, 32).mul(2).sub(1)
+    reference = torch.rand_like(he).mul(2).sub(1)
+    marker = torch.zeros(1, dtype=torch.long)
+    torch.manual_seed(5)
+    with torch.no_grad():
+        experience = collect(model, policy, he, reference, marker)
+    observation, mean, actions, log_prob, rewards, zero_reward, step = experience
+    assert observation.shape == (1, 13, 4, 4)
+    assert actions.shape == (cfg.trajectory_candidates, 1, 3, 4, 4)
+    assert log_prob.shape == rewards.shape == (cfg.trajectory_candidates, 1)
+    assert zero_reward.shape == (1,)
+    assert step in (0, 1)
+    assert torch.isfinite(rewards).all() and torch.isfinite(zero_reward).all()
+    noise = torch.randn_like(he)
+    with torch.no_grad():
+        guided = sample_rgb(model, he, marker, noise, policy)
+        baseline = sample_rgb(model, he, marker, noise, None)
+    # Zero-initialized policy means deployment must initially match the base flow.
+    torch.testing.assert_close(guided, baseline, rtol=0, atol=0)
+
+
+def test_legacy_policy_checkpoint_pads_time_channel_without_changing_old_function(tmp_path):
+    from morphoflow_ihc.engine import open_checkpoint
+    from morphoflow_ihc.model import StainFlow
+
+    cfg = Config(crop=32, region=8, context=16, overlap=8, channel_mult=(1, 1))
+    model, old_policy = StainFlow(cfg), VelocityPolicy(cfg)
+    old_weight = old_policy.net[0].weight[:, :12].clone()
+    legacy_policy = old_policy.state_dict()
+    legacy_policy["net.0.weight"] = old_weight
+    path = tmp_path / "legacy_joint.pt"
+    torch.save({"format": 11, "stage": "rl", "step": 1, "config": asdict(cfg),
+                "model": model.state_dict(), "policy": legacy_policy}, path)
+    loaded_model, loaded_policy, _ = open_checkpoint(path, torch.device("cpu"), allow_legacy=True)
+    assert loaded_model.cfg.policy_trajectory_mode == "single_step"
+    assert loaded_policy.net[0].weight.shape[1] == 13
+    assert torch.count_nonzero(loaded_policy.net[0].weight[:, 12]) == 0
+    observation = torch.rand(1, 13, 2, 2)
+    observation[:, 12] = 0
+    with torch.no_grad():
+        old_hidden = torch.nn.functional.conv2d(
+            observation[:, :12], old_weight, old_policy.net[0].bias, padding=1
+        )
+        expected = old_policy.net[1:](old_hidden).clamp(-5, 5)
+    torch.testing.assert_close(expected, loaded_policy(observation))
 
 
 def test_paired_reward_is_smoother_to_small_section_shifts():

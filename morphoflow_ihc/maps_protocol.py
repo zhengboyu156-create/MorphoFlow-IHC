@@ -105,8 +105,9 @@ def fp32_no_tf32():
 
 def training_provenance(args, cfg, dataset, source_holdout=None):
     if (set(cfg.markers) != {"HER2"} or cfg.crop != CROP_SIZE or args.batch != 1
-            or args.seed != SEED or args.epochs != EPOCHS or args.amp != "fp32"):
-        raise ValueError("MAPS MIST HER2 requires a 512px crop, batch 1, seed 1234, 50 epochs and FP32")
+            or args.seed != SEED or args.epochs != EPOCHS or args.amp != "fp32"
+            or cfg.policy_trajectory_mode != "single_step"):
+        raise ValueError("MAPS MIST HER2 v1 locks a 512px crop, batch 1, seed 1234, 50 epochs, FP32 and single_step PPO")
     manifest_digest = sha256(MANIFEST)
     expected = source_holdout.train_ids if source_holdout else official_ids(cfg, MANIFEST)[0]
     split_digest = source_holdout.digest if source_holdout else None
@@ -145,5 +146,6 @@ def require_final_checkpoint(state, cfg, manifest=MANIFEST, source_holdout=None)
     }
     if (state["stage"] != "rl" or state["step"] != EPOCHS * train_pairs
             or set(cfg.markers) != {"HER2"} or cfg.crop != CROP_SIZE
+            or cfg.policy_trajectory_mode != "single_step"
             or any(run.get(key) != value for key, value in expected.items())):
         raise ValueError("The MAPS comparison requires a completed epoch-50 MAPS-protocol checkpoint")

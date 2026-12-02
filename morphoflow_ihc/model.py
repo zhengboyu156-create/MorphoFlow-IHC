@@ -243,19 +243,26 @@ class VelocityPolicy(nn.Module):
         super().__init__()
         self.region = cfg.region
         self.net = nn.Sequential(
-            nn.Conv2d(12, 24, 3, padding=1), nn.SiLU(),
+            # 9 flow/condition channels + 3 morphology weights + 1 flow-time map.
+            nn.Conv2d(13, 24, 3, padding=1), nn.SiLU(),
             nn.Conv2d(24, 24, 3, padding=1), nn.SiLU(),
             nn.Conv2d(24, 3, 1),
         )
         nn.init.zeros_(self.net[-1].weight)
         nn.init.zeros_(self.net[-1].bias)
 
-    def observation(self, h, z, velocity, compartments):
+    def observation(self, h, z, velocity, compartments, time=0.0):
         if min(h.shape[-2:]) < self.region:
             raise ValueError("Policy inference needs an image at least as wide and tall as its region")
         coarse = F.avg_pool2d(torch.cat((h, z, velocity), 1), self.region)
         compartments = F.adaptive_avg_pool2d(compartments, coarse.shape[-2:])
-        return torch.cat((coarse, compartments), 1).float()
+        time = torch.as_tensor(time, device=coarse.device, dtype=torch.float32).reshape(-1)
+        if time.numel() == 1:
+            time = time.expand(coarse.shape[0])
+        if time.numel() != coarse.shape[0]:
+            raise ValueError("Policy flow time must be scalar or have one value per image")
+        time_map = time[:, None, None, None].expand(-1, 1, *coarse.shape[-2:])
+        return torch.cat((coarse, compartments, time_map), 1).float()
 
     def forward(self, state):
         # Rollout, likelihood recomputation and deployment share FP32 policy means.

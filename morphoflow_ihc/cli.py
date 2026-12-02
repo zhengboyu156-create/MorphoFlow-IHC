@@ -87,7 +87,7 @@ def main(argv=None):
     joint.add_argument("--stain-inward-gradient", action="store_true",
                        help="Pilot a training gradient that pulls clipped stain densities back into range")
 
-    policy = sub.add_parser("train-rl", help="Optimize the bounded velocity policy at one time step")
+    policy = sub.add_parser("train-rl", help="Optimize the bounded velocity policy using its configured trajectory mode")
     training_options(policy, 6.0, 1)
     policy.add_argument("--checkpoint", type=Path, required=True)
     policy.add_argument("--objective", choices=("ppo", "direct"), default="ppo")

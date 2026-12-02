@@ -67,7 +67,7 @@ def make_grad_scaler(device, mode="auto"):
     return torch.amp.GradScaler("cuda")
 
 
-CHECKPOINT_FORMAT = 11
+CHECKPOINT_FORMAT = 12
 
 
 def save_checkpoint(path, model, optimizer, step, stage, policy=None, critic_optimizer=None, policy_objective=None,
@@ -91,8 +91,8 @@ def save_checkpoint(path, model, optimizer, step, stage, policy=None, critic_opt
 
 def open_checkpoint(path, device, *, allow_legacy=False):
     state = torch.load(path, map_location="cpu", weights_only=True)
-    if state.get("format") not in ({9, 10, CHECKPOINT_FORMAT} if allow_legacy else {CHECKPOINT_FORMAT}) or state.get("stage") not in {"flow", "rl"}:
-        raise ValueError("Incompatible training checkpoint. Start a fresh format 11 run")
+    if state.get("format") not in ({9, 10, 11, CHECKPOINT_FORMAT} if allow_legacy else {CHECKPOINT_FORMAT}) or state.get("stage") not in {"flow", "rl"}:
+        raise ValueError("Incompatible training checkpoint. Start a fresh format 12 run")
     # Checkpoints written before group-normalized PPO stored a fixed
     # `advantage_scale`; it is obsolete under the current reward-signal gate.
     config = dict(state["config"])
@@ -109,7 +109,15 @@ def open_checkpoint(path, device, *, allow_legacy=False):
         policy = VelocityPolicy(model.cfg)
         if state.get("policy", {}).get("net.4.weight", torch.empty(0)).shape[0] != 3:
             raise ValueError("Incompatible policy checkpoint: retrain the RGB-channel policy")
-        policy.load_state_dict(state["policy"])
+        policy_state = dict(state["policy"])
+        first_layer = policy_state.get("net.0.weight")
+        if first_layer is not None and first_layer.shape[1] == 12:
+            # Preserve historical policies exactly: the newly added flow-time
+            # observation channel starts with zero influence.
+            policy_state["net.0.weight"] = torch.cat(
+                (first_layer, first_layer.new_zeros(first_layer.shape[0], 1, *first_layer.shape[2:])), dim=1
+            )
+        policy.load_state_dict(policy_state)
         policy.to(device)
     return model, policy, state
 
@@ -439,6 +447,8 @@ def train_policy(args):
     optimizer = torch.optim.AdamW(policy.parameters(), lr=policy_lr)
     groups = 0
     objective = args.objective
+    if cfg.policy_trajectory_mode == "counterfactual_time" and objective != "ppo":
+        raise ValueError("counterfactual_time currently requires the PPO policy objective")
     if state["stage"] == "rl":
         if (state.get("policy_objective") or "ppo") != objective:
             raise ValueError("Start both objectives from the same base flow checkpoint")

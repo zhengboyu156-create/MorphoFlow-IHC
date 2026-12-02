@@ -31,6 +31,7 @@ class Config:
     residual_blocks: int = 1
     ode_steps: int = 4
     action_step: int = 2
+    policy_trajectory_mode: str = "single_step"
     nce_weight: float = 0.1
     morphology_width: int = 32
     morphology_channels: int = 64
@@ -100,7 +101,11 @@ class Config:
             raise ValueError("Patch projection and sample count must be at least 8 and 2")
         if not math.isfinite(self.nce_temperature) or self.nce_temperature <= 0:
             raise ValueError("PatchNCE temperature must be finite and positive")
-        if not 0 <= self.action_step < self.ode_steps or self.ode_steps < 2:
+        if self.policy_trajectory_mode not in {"single_step", "counterfactual_time"}:
+            raise ValueError("policy_trajectory_mode must be single_step or counterfactual_time")
+        if self.ode_steps < 2:
+            raise ValueError("ode_steps must define at least one Euler interval")
+        if self.policy_trajectory_mode == "single_step" and not 0 <= self.action_step < self.ode_steps:
             raise ValueError("action_step is zero-based and must index the Euler grid")
         positive = (self.pixel_size_um, self.tissue_od,
                     self.action_std, self.velocity_limit, self.velocity_rms_floor,

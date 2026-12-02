@@ -46,6 +46,9 @@ def test_maps_training_and_epoch_50_checkpoint_contract():
     maps_protocol.require_final_checkpoint(state, cfg)
     with pytest.raises(ValueError, match="epoch-50"):
         maps_protocol.require_final_checkpoint(state | {"step": 49 * 4642}, cfg)
+    temporal_cfg = Config(markers={"HER2": 0.35}, policy_trajectory_mode="counterfactual_time")
+    with pytest.raises(ValueError, match="single_step PPO"):
+        maps_protocol.training_provenance(args, temporal_cfg, dataset)
     dataset.entries.pop()
     with pytest.raises(ValueError, match="4,642"):
         maps_protocol.training_provenance(args, cfg, dataset)

@@ -85,32 +85,97 @@ def corrected_velocity(model, base, action):
     return base + residual
 
 
-def policy_state(model, policy, h, marker, noise, times):
-    k = model.cfg.action_step
+def policy_state(model, policy, h, marker, noise, times, action_step=None):
+    k = model.cfg.action_step if action_step is None else action_step
     state = integrate(model, h, marker, noise, times[:k + 1])
     base = model.velocity(times[k], state, h, marker)
     structure = morphology_channels(h, model.cfg, "HE")
     target = tuple((side + 3) // 4 for side in structure.shape[-2:])
-    observation = policy.observation(h, state, base, morphology_weights(structure, target))
+    observation = policy.observation(h, state, base, morphology_weights(structure, target), times[k])
     return state, base, observation
 
 
-def finish_action(model, h, marker, times, state, base, action):
-    k = model.cfg.action_step
+def finish_action(model, h, marker, times, state, base, action, action_step=None):
+    k = model.cfg.action_step if action_step is None else action_step
     initial = state + (times[k + 1] - times[k]) * corrected_velocity(model, base, action)
     return model.render_state(integrate(model, h, marker, initial, times[k + 1:]))
+
+
+def _policy_step(model, policy, h, marker, state, time, next_time, structure, action=None):
+    """Take one Euler step with the deployment-mean action or a supplied intervention."""
+    base = model.velocity(time, state, h, marker)
+    target = tuple((side + 3) // 4 for side in structure.shape[-2:])
+    observation = policy.observation(h, state, base, morphology_weights(structure, target), time)
+    applied = policy(observation) if action is None else action
+    next_state = state + (next_time - time) * corrected_velocity(model, base, applied)
+    return next_state, base, observation
+
+
+def sample_counterfactual_step(model, policy, h, marker, noise, reference):
+    """Sample one time-local action and compare it with zero at the same trajectory state.
+
+    The prefix and all later policy-mean actions are shared by the intervention
+    and no-op counterfactual. This gives a terminal-reward marginal effect for
+    the sampled flow time without assigning semantic rewards to noisy states.
+    """
+    cfg = model.cfg
+    times = grid(model, noise)
+    action_step = int(torch.randint(cfg.ode_steps, (), device=noise.device).item())
+    structure = morphology_channels(h, cfg, "HE")
+    state = noise
+    for index in range(action_step):
+        state, _, _ = _policy_step(model, policy, h, marker, state, times[index], times[index + 1], structure)
+    selected_state = state
+    base = model.velocity(times[action_step], selected_state, h, marker)
+    target = tuple((side + 3) // 4 for side in structure.shape[-2:])
+    observation = policy.observation(
+        h, selected_state, base, morphology_weights(structure, target), times[action_step]
+    )
+    mean = policy(observation)
+    dist = action_distribution(mean, cfg.action_std)
+    actions = dist.sample((cfg.trajectory_candidates,))
+    log_prob = dist.log_prob(actions)
+    dt = times[action_step + 1] - times[action_step]
+    baseline_state = selected_state + dt * corrected_velocity(model, base, torch.zeros_like(mean))
+
+    def finish_tail(next_state):
+        for index in range(action_step + 1, cfg.ode_steps):
+            next_state, _, _ = _policy_step(
+                model, policy, h, marker, next_state, times[index], times[index + 1], structure
+            )
+        return model.render_state(next_state)
+
+    prepared = reward_reference(reference, cfg, marker)
+    baseline = finish_tail(baseline_state)
+    baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
+    rewards = []
+    for action in actions:
+        next_state = selected_state + dt * corrected_velocity(model, base, action)
+        rendered = finish_tail(next_state)
+        rewards.append(paired_expression_reward(model, rendered, reference, marker, prepared=prepared))
+    return observation, mean, actions, log_prob, torch.stack(rewards), baseline_reward, action_step
 
 
 def sample_rgb(model, h, marker, noise, policy=None):
     times = grid(model, noise)
     if policy is None:
         return model.render_state(integrate(model, h, marker, noise, times))
+    if model.cfg.policy_trajectory_mode == "counterfactual_time":
+        structure = morphology_channels(h, model.cfg, "HE")
+        state = noise
+        for index in range(model.cfg.ode_steps):
+            state, _, _ = _policy_step(
+                model, policy, h, marker, state, times[index], times[index + 1], structure
+            )
+        return model.render_state(state)
     state, base, observation = policy_state(model, policy, h, marker, noise, times)
     return finish_action(model, h, marker, times, state, base, policy(observation))
 
 
 def sample_policy_pair(model, h, marker, noise, policy):
     """Render the policy and its zero-correction control with a shared Euler prefix."""
+    if model.cfg.policy_trajectory_mode == "counterfactual_time":
+        return sample_rgb(model, h, marker, noise, policy), sample_rgb(model, h, marker, noise, None)
     times = grid(model, noise)
     state, base, observation = policy_state(model, policy, h, marker, noise, times)
     action = policy(observation)
@@ -193,6 +258,25 @@ def paired_expression_reward_components(model, generated, reference, marker, *, 
 @torch.no_grad()
 def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
     """Compare deployment and zero actions at the same state on the same batch."""
+    if model.cfg.policy_trajectory_mode == "counterfactual_time":
+        guided, baseline = sample_policy_pair(model, he, marker, noise, policy)
+        prepared = reward_reference(reference, model.cfg, marker)
+        guided_reward = paired_expression_reward(model, guided, reference, marker, prepared=prepared)
+        baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
+        fine = reward_reference(reference, model.cfg, marker, window=model.cfg.region)
+        guided_support = paired_expression_reward_components(
+            model, guided, reference, marker, prepared=fine
+        )["support_score"]
+        baseline_support = paired_expression_reward_components(
+            model, baseline, reference, marker, prepared=fine
+        )["support_score"]
+        return {
+            "mean_action_reward": guided_reward.mean().item(),
+            "zero_action_reward": baseline_reward.mean().item(),
+            "mean_minus_zero_reward": (guided_reward - baseline_reward).mean().item(),
+            "mean_minus_zero_fine_support_score": (guided_support - baseline_support).mean().item(),
+            "mean_vs_zero_rgb01_mae": ((guided.float() - baseline.float()).abs().mean() / 2).item(),
+        }
     times = grid(model, noise)
     state, base, observation = policy_state(model, policy, he, marker, noise, times)
     action = policy(observation)
@@ -214,6 +298,10 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
 
 
 def collect(model, policy, he, reference, marker, *, direct=False):
+    if model.cfg.policy_trajectory_mode == "counterfactual_time":
+        if direct:
+            raise ValueError("counterfactual_time currently uses the PPO objective")
+        return sample_counterfactual_step(model, policy, he, marker, torch.randn_like(he), reference)
     cfg = model.cfg
     noise = torch.randn_like(he)
     times = grid(model, noise)
@@ -236,23 +324,32 @@ def action_kl(policy, observation, old_mean, cfg):
         return (delta.square() / (2 * cfg.action_std ** 2)).flatten(1).sum(1).mean()
 
 
-def reward_group_stats(rewards, cfg):
+def reward_group_stats(rewards, cfg, baseline_reward=None):
     """Summarize within-state candidate rewards and flag near-ties."""
     if rewards.ndim != 2 or rewards.shape[0] < 2:
         raise ValueError("Policy updates require at least two candidate rewards per sample")
     if not torch.isfinite(rewards).all():
         raise FloatingPointError("Nonfinite trajectory reward")
-    spread = rewards.amax(dim=0) - rewards.amin(dim=0)
+    comparison = rewards if baseline_reward is None else torch.cat((rewards, baseline_reward.unsqueeze(0)), dim=0)
+    if baseline_reward is not None and baseline_reward.shape != rewards.shape[1:]:
+        raise ValueError("Counterfactual baseline reward must have one value per image")
+    if not torch.isfinite(comparison).all():
+        raise FloatingPointError("Nonfinite counterfactual baseline reward")
+    spread = comparison.amax(dim=0) - comparison.amin(dim=0)
     informative = spread >= cfg.min_reward_spread
-    best = rewards == rewards.amax(dim=0, keepdim=True)
+    best = comparison == comparison.amax(dim=0, keepdim=True)
     wins = best.float() / best.sum(dim=0, keepdim=True).clamp_min(1)
-    return informative, {
+    stats = {
         "reward": rewards.mean().item(),
         "spread": spread.mean().item(),
         "spread_median": spread.median().item(),
         "signal_fraction": informative.float().mean().item(),
         "candidate0_win_rate": wins[0].mean().item(),
     }
+    if baseline_reward is not None:
+        stats["zero_action_reward"] = baseline_reward.mean().item()
+        stats["candidate_beats_zero_fraction"] = (rewards > baseline_reward.unsqueeze(0)).float().mean().item()
+    return informative, stats
 
 
 def direct_policy_update(policy, optimizer, experience, cfg, scaler=None):
@@ -286,14 +383,19 @@ def direct_policy_update(policy, optimizer, experience, cfg, scaler=None):
 
 
 def policy_update(policy, optimizer, experience, cfg, passes=2):
-    observation, old_mean, actions, old_log_prob, rewards = experience
-    informative, stats = reward_group_stats(rewards, cfg)
+    observation, old_mean, actions, old_log_prob, rewards = experience[:5]
+    baseline_reward = experience[5] if len(experience) > 5 else None
+    sampled_step = experience[6] if len(experience) > 6 else None
+    informative, stats = reward_group_stats(rewards, cfg, baseline_reward)
     stats.update({"accepted": 0, "policy_loss": 0.0, "kl": 0.0})
+    if sampled_step is not None:
+        stats["sampled_action_step"] = int(sampled_step)
     # Group-standardize each sample's candidate returns. The minimum
     # spread gate prevents tiny numerical differences from becoming unit
     # advantages and driving a noisy policy update.
-    advantage = rewards - rewards.mean(dim=0, keepdim=True)
-    group_std = rewards.std(dim=0, unbiased=False).clamp_min(cfg.min_reward_spread)
+    comparison = rewards if baseline_reward is None else torch.cat((rewards, baseline_reward.unsqueeze(0)), dim=0)
+    advantage = rewards - comparison.mean(dim=0, keepdim=True)
+    group_std = comparison.std(dim=0, unbiased=False).clamp_min(cfg.min_reward_spread)
     advantage = (advantage / group_std.unsqueeze(0)).clamp(-1, 1)
     advantage = torch.where(informative.unsqueeze(0), advantage, 0.0)
     if not informative.any():
