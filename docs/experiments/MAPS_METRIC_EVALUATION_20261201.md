@@ -88,3 +88,9 @@ python -m scripts.evaluate_maps --maps-protocol --maps-source-split "$SourceSpli
 `train-joint --stain-inward-gradient` 在染色空间模型中启用候选反向规则。前向仍使用物理范围裁剪。光密度超界时，候选规则允许指向有效范围的梯度，并屏蔽继续向外的梯度。该规则作用于原有渲染路径，生成器损失仍为 CFM、PatchNCE 和 PatchGAN。使用同一开发划分从头训练开关两臂，并报告四指标和参考组织裁白比例。确认收益前，该开关默认关闭。
 
 CPU 集成对照使用 seed 1234、同一 8 对训练缓存、每臂 4 次更新及 3 对来源分离的原生开发图。开启后，参考组织裁白比例从 47.912% 降到 47.782%，三对图均下降，Rave 从 0.5019 降到 0.4838。SSIM 和 PSNR 几乎不变，三对图的 FID 协方差奇异。这次短跑用于验证路径和发现可能的指标权衡，尚未支持把候选开关纳入正式配置。
+
+## PPO 推理裁白保护预实验
+
+同权重 PPO 复验中，两个种子的 123 对图均出现新增组织内裁白，超出冻结护栏。`infer` 和 `scripts.evaluate_maps` 提供候选开关 `--protect-policy-white`。推理复用 PPO 动作前的轨迹，用相同输入和噪声分别生成有动作、零动作的两个结果。在最终 RGB PNG 像素上，如果策略使任一通道从低于 255 变为 255，就将该像素的三个通道一并回退到零动作结果。这个判断覆盖全图，推理只需要原有 H&E 和 checkpoint。候选输出仍需检查染色、边缘和四项 MAPS 指标，开关默认关闭。 [123 对复验记录](https://github.com/zhengboyu156-create/MorphoFlow-IHC/blob/2777a9bf46dd1143acdf1171be05b40bb13dbfb8/artifacts/joint_policy_recheck_20261202/RESULTS.md)
+
+用复验的相同开发划分、种子和权重，分别跑开策略、`--disable-policy`、`--protect-policy-white` 三个条件，各写入独立目录。逐图 CSV 和汇总都记录参考 IHC 组织内的任一 RGB 通道白饱和比例。延用已有四指标门槛和裁白护栏。旧 123 对可用于诊断，确认性复验留给新的开发样本。Fiji 的 `.csv.done` 完成标记会与测量表一起归档。

@@ -24,6 +24,7 @@ from .trajectory import (
     policy_mean_diagnostics,
     policy_update,
     regional_average,
+    sample_policy_pair,
     sample_rgb,
     terminal_reward,
 )
@@ -516,6 +517,28 @@ def train_policy(args):
     print(json.dumps({"stage": "rl", "groups": groups, "target": target_groups, "file": str(args.output)}))
 
 
+def render_prediction_rgb8(model, image, marker, noise, policy=None, *,
+                           output_size=None, protect_policy_white=False):
+    """Export RGB and optionally reject policy updates that newly clip a white channel."""
+    def export(estimate):
+        if estimate.shape != image.shape or not torch.isfinite(estimate).all():
+            raise ValueError("Nonfinite or non-native model result")
+        rgb = estimate[0].float().cpu().permute(1, 2, 0).clamp(-1, 1).numpy()
+        rgb = np.rint((rgb + 1) * 127.5).astype(np.uint8)
+        if output_size is not None and output_size != rgb.shape[:2][::-1]:
+            rgb = np.asarray(Image.fromarray(rgb).resize(output_size, Image.Resampling.BILINEAR))
+        return rgb
+
+    if not protect_policy_white:
+        return export(sample_rgb(model, image, marker, noise, policy))
+    if policy is None:
+        raise ValueError("--protect-policy-white requires an active policy checkpoint")
+    guided, baseline = sample_policy_pair(model, image, marker, noise, policy)
+    result, control = export(guided), export(baseline)
+    newly_white = ((result == 255) & (control < 255)).any(axis=-1)
+    return np.where(newly_white[..., None], control, result)
+
+
 @torch.no_grad()
 def infer(args):
     device = choose_device(args.device)
@@ -527,6 +550,7 @@ def infer(args):
         raise ValueError("--disable-policy requires a checkpoint with a policy")
     if disable_policy or zero_action:
         policy = None
+    protect_policy_white = getattr(args, "protect_policy_white", False)
     model.eval()
     if policy is not None:
         policy.eval()
@@ -548,17 +572,15 @@ def infer(args):
     image = image[None].to(device)
     noise = torch.randn(image.shape[1:], generator=torch.Generator().manual_seed(args.seed))[None].to(device)
     with precision(device, "fp32"):
-        estimate = sample_rgb(model, image, marker, noise, policy)
-    if not torch.isfinite(estimate).all():
-        raise FloatingPointError("Nonfinite model output")
-    result = estimate.float().cpu()[0].permute(1,2,0).clamp(-1,1).numpy()
-    rendered = Image.fromarray(np.rint((result + 1)*127.5).astype(np.uint8)).resize(native_size, Image.Resampling.BILINEAR)
+        result = render_prediction_rgb8(model, image, marker, noise, policy, output_size=native_size,
+                                        protect_policy_white=protect_policy_white)
+    rendered = Image.fromarray(result)
     atomic_write(args.output, lambda stream: rendered.save(stream, format="PNG"))
     if args.maps:
         _, dab, _ = decompose(np.asarray(rendered), cfg, "IHC")
         atomic_write(args.maps, lambda stream: np.savez_compressed(stream, dab=dab))
     print(json.dumps({"marker":args.marker.upper(), "width":source.width, "height":source.height,
-                      "rl":policy is not None, "file":str(args.output)}))
+                      "rl":policy is not None, "protect_policy_white":protect_policy_white, "file":str(args.output)}))
 
 
 def evaluate(args, cfg):

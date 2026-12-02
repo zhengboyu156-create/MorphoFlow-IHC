@@ -108,8 +108,11 @@ def main(argv=None):
     prediction.add_argument("--mpp", type=float)
     prediction.add_argument("--device", default="auto")
     prediction.add_argument("--seed", type=int, default=1234)
-    prediction.add_argument("--disable-policy", action="store_true",
-                            help="Run the same joint checkpoint with a zero velocity correction")
+    policy_mode = prediction.add_mutually_exclusive_group()
+    policy_mode.add_argument("--disable-policy", action="store_true",
+                             help="Run the same joint checkpoint with a zero velocity correction")
+    policy_mode.add_argument("--protect-policy-white", action="store_true",
+                             help="Pilot policy inference with a per-pixel fallback for newly clipped whites")
 
     assessment = sub.add_parser("evaluate", help="Evaluate a saved prediction against held-out IHC")
     assessment.add_argument("--prediction", type=Path, required=True)

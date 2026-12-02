@@ -65,7 +65,7 @@ This replaces the CFM statistic and expresses its velocity residual in RGB optic
 ## Setup and run
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone --recurse-submodules --branch fix/maps-experiment-risk-controls-20261202 https://github.com/zhengboyu156-create/MorphoFlow-IHC.git
+GIT_LFS_SKIP_SMUDGE=1 git clone --recurse-submodules --branch fix/ppo-inference-white-protection-20261202 https://github.com/zhengboyu156-create/MorphoFlow-IHC.git
 cd MorphoFlow-IHC
 python -m venv .venv
 # Linux/macOS: source .venv/bin/activate

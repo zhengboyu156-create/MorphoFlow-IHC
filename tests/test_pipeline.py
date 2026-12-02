@@ -345,6 +345,51 @@ def test_joint_mean_action_diagnostic_detects_dab_correction():
     assert corrected["zero_action_reward"] == baseline["zero_action_reward"]
 
 
+def test_policy_pair_matches_independently_sampled_guided_and_zero_paths():
+    from morphoflow_ihc.model import StainFlow, VelocityPolicy
+    from morphoflow_ihc.trajectory import sample_policy_pair, sample_rgb
+
+    cfg = Config(markers={"HER2": 0.35}, crop=32, region=8, context=16, overlap=8,
+                 channel_mult=(1, 1), flow_space="stain")
+    model, policy = StainFlow(cfg).eval(), VelocityPolicy(cfg).eval()
+    he = torch.zeros(1, 3, 32, 32)
+    marker = torch.zeros(1, dtype=torch.long)
+    noise = torch.randn(he.shape, generator=torch.Generator().manual_seed(1234))
+    with torch.no_grad():
+        policy.net[-1].bias[1] = -1
+        guided, baseline = sample_policy_pair(model, he, marker, noise, policy)
+        torch.testing.assert_close(guided, sample_rgb(model, he, marker, noise, policy), rtol=0, atol=0)
+        torch.testing.assert_close(baseline, sample_rgb(model, he, marker, noise), rtol=0, atol=0)
+    assert not torch.equal(guided, baseline)
+
+
+def test_white_protection_falls_back_to_whole_control_pixels(monkeypatch):
+    from morphoflow_ihc import engine
+
+    baseline = np.array([[[254, 120, 20], [255, 30, 20], [15, 25, 35], [240, 240, 255]]], dtype=np.uint8)
+    guided = np.array([[[255, 110, 30], [253, 255, 25], [10, 30, 35], [240, 245, 255]]], dtype=np.uint8)
+
+    def state(rgb):
+        return torch.from_numpy(rgb).permute(2, 0, 1)[None].float().div(127.5).sub(1)
+
+    image = state(baseline)
+    model = object()
+    policy = object()
+    monkeypatch.setattr(engine, "sample_policy_pair", lambda *args: (state(guided), image))
+    monkeypatch.setattr(engine, "sample_rgb", lambda *args: image if args[-1] is None else state(guided))
+    result = engine.render_prediction_rgb8(model, image, None, image, policy, protect_policy_white=True)
+    expected = guided.copy()
+    expected[:, :2] = baseline[:, :2]
+    np.testing.assert_array_equal(result, expected)
+    for size in ((4, 1), (8, 2)):
+        control = engine.render_prediction_rgb8(model, image, None, image, output_size=size)
+        protected = engine.render_prediction_rgb8(model, image, None, image, policy,
+                                                   output_size=size, protect_policy_white=True)
+        assert not (((protected == 255) & (control < 255)).any())
+    with pytest.raises(ValueError, match="active policy"):
+        engine.render_prediction_rgb8(model, image, None, image, protect_policy_white=True)
+
+
 @pytest.mark.parametrize("zero_action", [False, True])
 def test_joint_deadline_saves_resumable_checkpoint(tmp_path, capsys, monkeypatch, zero_action):
     from types import SimpleNamespace

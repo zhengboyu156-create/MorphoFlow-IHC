@@ -109,6 +109,16 @@ def sample_rgb(model, h, marker, noise, policy=None):
     return finish_action(model, h, marker, times, state, base, policy(observation))
 
 
+def sample_policy_pair(model, h, marker, noise, policy):
+    """Render the policy and its zero-correction control with a shared Euler prefix."""
+    times = grid(model, noise)
+    state, base, observation = policy_state(model, policy, h, marker, noise, times)
+    action = policy(observation)
+    guided = finish_action(model, h, marker, times, state, base, action)
+    baseline = finish_action(model, h, marker, times, state, base, torch.zeros_like(action))
+    return guided, baseline
+
+
 def action_distribution(mean, std):
     return Independent(Normal(mean.float(), std), reinterpreted_batch_ndims=3)
 

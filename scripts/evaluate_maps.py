@@ -19,8 +19,8 @@ import torch
 
 from morphoflow_ihc import maps_protocol
 from morphoflow_ihc.data import _manifest_rows, atomic_write, cache_settings, sha256, verify_manifest_image
-from morphoflow_ihc.engine import choose_device, open_checkpoint
-from morphoflow_ihc.trajectory import sample_rgb
+from morphoflow_ihc.engine import choose_device, open_checkpoint, render_prediction_rgb8
+from morphoflow_ihc.stains import optical_density
 from scripts.verify_joint_local import ordered_pairs
 
 
@@ -117,14 +117,11 @@ def image_seed(base_seed, pair_id, official):
 
 
 @torch.inference_mode()
-def predict_rgb(model, policy, rgb, marker, seed):
+def predict_rgb(model, policy, rgb, marker, seed, *, protect_policy_white=False):
     he = torch.from_numpy(rgb).permute(2, 0, 1)[None].float().div(127.5).sub(1).to(marker.device)
     noise = torch.randn(he.shape[1:], generator=torch.Generator().manual_seed(seed))[None].to(marker.device)
     with torch.autocast(marker.device.type, enabled=False):
-        estimate = sample_rgb(model, he, marker, noise, policy)
-    if not torch.isfinite(estimate).all() or estimate.shape != he.shape:
-        raise ValueError("Nonfinite or non-native model result")
-    return np.rint((estimate[0].float().cpu().permute(1, 2, 0).clamp(-1, 1).numpy() + 1) * 127.5).astype(np.uint8)
+        return render_prediction_rgb8(model, he, marker, noise, policy, protect_policy_white=protect_policy_white)
 
 
 def pearson(x, y):
@@ -149,6 +146,11 @@ def image_scores(he, reference, prediction):
         "Rc_gray_Pearson": pearson(cv2.cvtColor(he, cv2.COLOR_RGB2GRAY),
                                    cv2.cvtColor(prediction, cv2.COLOR_RGB2GRAY)),
     }
+
+
+def tissue_white_fraction(reference, prediction, tissue_od):
+    tissue = optical_density(reference).max(axis=-1) >= tissue_od
+    return float((prediction[tissue] == 255).any(axis=-1).mean()) if tissue.any() else None
 
 
 def fiji_intden(source, expected, executable, stage, log):
@@ -179,6 +181,7 @@ def fiji_intden(source, expected, executable, stage, log):
     if set(values) != expected:
         raise ValueError("Fiji result IDs differ from the evaluation pairs")
     shutil.copyfile(table, log.with_suffix(".csv"))
+    shutil.copyfile(done, log.with_suffix(".csv.done"))
     return values, run.returncode
 
 
@@ -209,7 +212,10 @@ def main(argv=None):
     parser.add_argument("--exclude-pairs", type=Path, help="JSON array of official pair IDs, e.g. after debug exposure")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--seed", type=int, default=1234)
-    parser.add_argument("--disable-policy", action="store_true")
+    policy_mode = parser.add_mutually_exclusive_group()
+    policy_mode.add_argument("--disable-policy", action="store_true")
+    policy_mode.add_argument("--protect-policy-white", action="store_true",
+                             help="Evaluate the inference pilot that rejects newly white pixels")
     parser.add_argument("--reuse-predictions", action="store_true", help="Retry metrics on hash-verified predictions")
     parser.add_argument("--maps-protocol", action="store_true",
                         help="Require the completed MAPS epoch-50 checkpoint for the selected cohort")
@@ -238,6 +244,8 @@ def evaluate(args):
     run = state.get("run") or {}
     if args.disable_policy or run.get("zero_action"):
         policy = None
+    if args.protect_policy_white and policy is None:
+        raise ValueError("--protect-policy-white requires an active policy checkpoint")
     cfg = model.cfg
     model.eval()
     if policy is not None:
@@ -254,6 +262,7 @@ def evaluate(args):
         raise ValueError("Prediction names must be unique")
     source.update(checkpoint_sha256=sha256(args.checkpoint), checkpoint_stage=state["stage"],
                   checkpoint_step=state["step"], training_run=run, policy_enabled=policy is not None,
+                  protect_policy_white=args.protect_policy_white,
                   comparison_protocol=maps_protocol.PROTOCOL if args.maps_protocol else None,
                   maps_source_commit=maps_protocol.SOURCE_COMMIT, inference_precision="FP32_no_TF32",
                   seed=args.seed, noise_seed_policy="per-pair SHA-256" if args.official_root else "shared development seed",
@@ -306,7 +315,8 @@ def evaluate(args):
                         raise ValueError(f"Prediction is not a native RGB PNG: {pair_id}")
                     prediction = np.array(raw)
             else:
-                prediction = predict_rgb(model, policy, he, markers, seed)
+                prediction = predict_rgb(model, policy, he, markers, seed,
+                                         protect_policy_white=args.protect_policy_white)
                 write_png(prediction_path, prediction)
                 metadata["prediction_sha256"] = sha256(prediction_path)
             pairs.append(metadata)
@@ -314,7 +324,8 @@ def evaluate(args):
                 write_png(reference_dir / filename, reference)
             else:
                 shutil.copyfile(reference_path, reference_dir / (stem + reference_path.suffix.lower()))
-            scores.append({"pair_id": pair_id, **image_scores(he, reference, prediction)})
+            scores.append({"pair_id": pair_id, **image_scores(he, reference, prediction),
+                           "tissue_white_fraction": tissue_white_fraction(reference, prediction, cfg.tissue_od)})
             if (index + 1) % 25 == 0 or index + 1 == len(rows):
                 print(f"Processed {index + 1}/{len(rows)} pairs", flush=True)
         if not args.reuse_predictions:
@@ -339,6 +350,7 @@ def evaluate(args):
                  [row["generated_IHC_Fiji_IntDen"] for row in scores])
     psnr = float(np.mean([row["PSNR"] for row in scores]))
     ssim = float(np.mean([row["SSIM"] for row in scores]))
+    tissue_white = [row["tissue_white_fraction"] for row in scores if row["tissue_white_fraction"] is not None]
     if not all(math.isfinite(value) for value in (fid, rc, rp, ssim)) or math.isnan(psnr):
         raise ValueError("Evaluation produced a nonfinite metric")
     csv_path = args.output / "per_image_metrics.csv"
@@ -351,6 +363,8 @@ def evaluate(args):
         "metrics": {"SSIM": ssim, "PSNR": "Infinity" if math.isinf(psnr) else psnr,
                     "FID": fid, "Rave": (rc + rp) / 2},
         "Rave_components": {"Rc": rc, "Rp": rp},
+        "diagnostics": {"tissue_white_fraction": float(np.mean(tissue_white)) if tissue_white else None,
+                        "tissue_white_evaluable_pairs": len(tissue_white), "tissue_od": cfg.tissue_od},
         "backend": {"pytorch-fid": version("pytorch-fid"), "FID_dimensions": 2048,
                     "torchvision": version("torchvision"), "scikit-image": version("scikit-image"),
                     "scipy": version("scipy"), "fid_weights_sha256": FID_WEIGHTS_SHA256,

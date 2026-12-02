@@ -159,6 +159,13 @@ def test_paired_scores_preserve_rgb_range_and_rave_definition():
         maps.pearson([90, 90], [200, 100])
 
 
+def test_tissue_white_diagnostic_uses_reference_tissue_and_any_channel():
+    reference = np.array([[[255, 255, 255], [100, 255, 255], [200, 200, 200]]], dtype=np.uint8)
+    prediction = np.array([[[255, 255, 255], [20, 255, 20], [254, 254, 254]]], dtype=np.uint8)
+    assert maps.tissue_white_fraction(reference, prediction, 0.1) == 0.5
+    assert maps.tissue_white_fraction(reference[:, :1], prediction[:, :1], 0.1) is None
+
+
 def test_fiji_requires_complete_exact_id_native_measurements(tmp_path, monkeypatch):
     source = tmp_path / "images"
     source.mkdir()
@@ -180,6 +187,7 @@ def test_fiji_requires_complete_exact_id_native_measurements(tmp_path, monkeypat
     values, exit_code = maps.fiji_intden(source, {"0000"}, tmp_path / "fiji", stage, log)
     assert values == {"0000": 20971520}
     assert exit_code == 1
+    assert log.with_suffix(".csv.done").read_text() == "1\n"
     result_id = "unexpected"
     with pytest.raises(ValueError, match="IDs"):
         maps.fiji_intden(source, {"0000"}, tmp_path / "fiji", stage, log)
