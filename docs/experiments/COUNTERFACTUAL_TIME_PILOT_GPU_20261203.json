@@ -1,0 +1,345 @@
+{
+  "schema_version": 1,
+  "training_commit": "f525df64dadc7d1211a21b12956700e8e1dd5822",
+  "training_branch": "feat/stain-quality-metrics-20261202",
+  "torch": "2.7.1+cu128",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti",
+  "training_amp": "FP32",
+  "eval_precision": "FP32_no_TF32",
+  "training_groups_per_arm": 1000,
+  "training_cache_index_sha256": "e4fd43d224a3fd721794bcbfe8349191c730213bdf5a7db24d2a972fb389c1a4",
+  "dev_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+  "dev_pairs": 123,
+  "dev_source_prefix_count": 16,
+  "inference_seed": 1234,
+  "training_seconds_approx": {
+    "1234_single_step": 619.1,
+    "1234_counterfactual_time": 567.7,
+    "1234_zero_action": 353.3,
+    "5678_single_step": 568.9,
+    "5678_counterfactual_time": 540.1,
+    "5678_zero_action": 345.3
+  },
+  "arms": [
+    {
+      "seed": 1234,
+      "arm": "single_step",
+      "checkpoint_sha256": "dc7948d79551120eb4e883b7339cddf378fb3f1ff38dec8a0508befe70b8eec6",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 1000,
+      "policy_enabled": true,
+      "n_pairs": 123,
+      "metrics": {
+        "SSIM": 0.008253603550663492,
+        "PSNR": 7.889746932117886,
+        "FID": 324.95292216311907,
+        "Rave": 0.3103269796292485
+      },
+      "Rc": 0.4554272410451359,
+      "Rp": 0.1652267182133611,
+      "tissue_white_mean": 0.5632670227956222,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "prediction_provenance_sha256": "0f2734f9287156287a31e94f8e41de44f5325295b2d5570f3103606132ecfef5",
+      "inference_code_sha256": {
+        "scripts\\evaluate_maps.py": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+        "morphoflow_ihc\\__init__.py": "8264e4fa34a4a501f85ecf394713fac74164da4d7a4f8f2e423c377cbbae2b4a",
+        "morphoflow_ihc\\__main__.py": "87542982f474f2d3ba4df407bb248a2a04224155d522841128b131e6c561b7f3",
+        "morphoflow_ihc\\cli.py": "f3bea5d1f86ea06c4b488ed46fb19e63d62135b86504b5044079886128f4d713",
+        "morphoflow_ihc\\config.py": "46403b16daa58cbb8fddbfb613747c018148024edf393b97bc0829f1552d6d0e",
+        "morphoflow_ihc\\data.py": "d10b3b074e118c0aafc8d7205432f63ece584aeb13d2b3490648bfe320cf7689",
+        "morphoflow_ihc\\engine.py": "9a789514bc118f436291cea046f4dea56859126e2f80d49fa17990896faedbfb",
+        "morphoflow_ihc\\maps_protocol.py": "317e6cc847d11048d3a42096686bb3fa954813b5154f323b2dff9a82aac60cc7",
+        "morphoflow_ihc\\model.py": "0d8b4c1afe8ae1676db61831e01a10ad905f109c987290f74621216d0a127d52",
+        "morphoflow_ihc\\morphology.py": "c75f71a342fbb5f3c3badf80c4b7979b3a3b5bee135c464196838f8eb6268987",
+        "morphoflow_ihc\\patchnce.py": "4a10048afd7b4391136c90774b5ec71052e4b5d7c12c57256a6a844f76aa0d6d",
+        "morphoflow_ihc\\quality.py": "23e0d51d9442355c33dd2308917e98e7bea4b297107eed9bb6cb5440f10d8d5c",
+        "morphoflow_ihc\\stain_metrics.py": "4218aa0269713f11649c0e3523e30375fe867da35e0c0975f82fc1ba1fcb3912",
+        "morphoflow_ihc\\stains.py": "7e385e1915cec0551f4fa21606dd63cc12be5e6b4772fcc0925d5526858f37d1",
+        "morphoflow_ihc\\trajectory.py": "f9c7e8a745a09834ea1997e34dd2ce0fc70f3b80cfb5622026b9bae38a1ff670"
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "delta_vs_zero": {
+        "SSIM": -1.5988425924536726e-05,
+        "PSNR": 0.056886147758104855,
+        "FID": 1.9927923771441556,
+        "Rave": 0.033739168404597175,
+        "Rc": -0.0010200733418987973,
+        "Rp": 0.06849841015109318,
+        "tissue_white_pp": 0.4659864662505897
+      }
+    },
+    {
+      "seed": 1234,
+      "arm": "counterfactual_time",
+      "checkpoint_sha256": "500d472d0bfbed963a3a250c48d0bf5dc7bdb1674d72a4b21cead2f120f36fc6",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 1000,
+      "policy_enabled": true,
+      "n_pairs": 123,
+      "metrics": {
+        "SSIM": 0.008549319886506571,
+        "PSNR": 7.817925628167828,
+        "FID": 330.4007758780572,
+        "Rave": 0.32892343110222416
+      },
+      "Rc": 0.4559029201338163,
+      "Rp": 0.20194394207063207,
+      "tissue_white_mean": 0.5691503210331254,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "prediction_provenance_sha256": "b0f46898729dc6d5740d65850d21809a780d2344887ebb00359543d41809747c",
+      "inference_code_sha256": {
+        "scripts\\evaluate_maps.py": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+        "morphoflow_ihc\\__init__.py": "8264e4fa34a4a501f85ecf394713fac74164da4d7a4f8f2e423c377cbbae2b4a",
+        "morphoflow_ihc\\__main__.py": "87542982f474f2d3ba4df407bb248a2a04224155d522841128b131e6c561b7f3",
+        "morphoflow_ihc\\cli.py": "f3bea5d1f86ea06c4b488ed46fb19e63d62135b86504b5044079886128f4d713",
+        "morphoflow_ihc\\config.py": "46403b16daa58cbb8fddbfb613747c018148024edf393b97bc0829f1552d6d0e",
+        "morphoflow_ihc\\data.py": "d10b3b074e118c0aafc8d7205432f63ece584aeb13d2b3490648bfe320cf7689",
+        "morphoflow_ihc\\engine.py": "9a789514bc118f436291cea046f4dea56859126e2f80d49fa17990896faedbfb",
+        "morphoflow_ihc\\maps_protocol.py": "317e6cc847d11048d3a42096686bb3fa954813b5154f323b2dff9a82aac60cc7",
+        "morphoflow_ihc\\model.py": "0d8b4c1afe8ae1676db61831e01a10ad905f109c987290f74621216d0a127d52",
+        "morphoflow_ihc\\morphology.py": "c75f71a342fbb5f3c3badf80c4b7979b3a3b5bee135c464196838f8eb6268987",
+        "morphoflow_ihc\\patchnce.py": "4a10048afd7b4391136c90774b5ec71052e4b5d7c12c57256a6a844f76aa0d6d",
+        "morphoflow_ihc\\quality.py": "23e0d51d9442355c33dd2308917e98e7bea4b297107eed9bb6cb5440f10d8d5c",
+        "morphoflow_ihc\\stain_metrics.py": "4218aa0269713f11649c0e3523e30375fe867da35e0c0975f82fc1ba1fcb3912",
+        "morphoflow_ihc\\stains.py": "7e385e1915cec0551f4fa21606dd63cc12be5e6b4772fcc0925d5526858f37d1",
+        "morphoflow_ihc\\trajectory.py": "f9c7e8a745a09834ea1997e34dd2ce0fc70f3b80cfb5622026b9bae38a1ff670"
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "delta_vs_zero": {
+        "SSIM": 0.000279727909918542,
+        "PSNR": -0.01493515619195307,
+        "FID": 7.440646092082261,
+        "Rave": 0.05233561987757285,
+        "Rc": -0.0005443942532183943,
+        "Rp": 0.10521563400836415,
+        "tissue_white_pp": 1.0543162900009007
+      },
+      "delta_vs_single_step": {
+        "SSIM": 0.00029571633584307873,
+        "PSNR": -0.07182130395005792,
+        "FID": 5.447853714938105,
+        "Rave": 0.018596451472975672,
+        "Rc": 0.000475679088680403,
+        "Rp": 0.03671722385727097,
+        "tissue_white_pp": 0.588329823750311
+      }
+    },
+    {
+      "seed": 1234,
+      "arm": "zero_action",
+      "checkpoint_sha256": "611803f8ac5cc7bf3dbbc81733f272a74d146d39d4015281c57158531ba9fdd9",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 1000,
+      "policy_enabled": false,
+      "n_pairs": 123,
+      "metrics": {
+        "SSIM": 0.008269591976588029,
+        "PSNR": 7.832860784359781,
+        "FID": 322.9601297859749,
+        "Rave": 0.2765878112246513
+      },
+      "Rc": 0.4564473143870347,
+      "Rp": 0.09672830806226793,
+      "tissue_white_mean": 0.5586071581331163,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "prediction_provenance_sha256": "e559339d7377d1f1c06eeeb36306dc50eba7af3273dfb372b7dc39059daa7542",
+      "inference_code_sha256": {
+        "scripts\\evaluate_maps.py": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+        "morphoflow_ihc\\__init__.py": "8264e4fa34a4a501f85ecf394713fac74164da4d7a4f8f2e423c377cbbae2b4a",
+        "morphoflow_ihc\\__main__.py": "87542982f474f2d3ba4df407bb248a2a04224155d522841128b131e6c561b7f3",
+        "morphoflow_ihc\\cli.py": "f3bea5d1f86ea06c4b488ed46fb19e63d62135b86504b5044079886128f4d713",
+        "morphoflow_ihc\\config.py": "46403b16daa58cbb8fddbfb613747c018148024edf393b97bc0829f1552d6d0e",
+        "morphoflow_ihc\\data.py": "d10b3b074e118c0aafc8d7205432f63ece584aeb13d2b3490648bfe320cf7689",
+        "morphoflow_ihc\\engine.py": "9a789514bc118f436291cea046f4dea56859126e2f80d49fa17990896faedbfb",
+        "morphoflow_ihc\\maps_protocol.py": "317e6cc847d11048d3a42096686bb3fa954813b5154f323b2dff9a82aac60cc7",
+        "morphoflow_ihc\\model.py": "0d8b4c1afe8ae1676db61831e01a10ad905f109c987290f74621216d0a127d52",
+        "morphoflow_ihc\\morphology.py": "c75f71a342fbb5f3c3badf80c4b7979b3a3b5bee135c464196838f8eb6268987",
+        "morphoflow_ihc\\patchnce.py": "4a10048afd7b4391136c90774b5ec71052e4b5d7c12c57256a6a844f76aa0d6d",
+        "morphoflow_ihc\\quality.py": "23e0d51d9442355c33dd2308917e98e7bea4b297107eed9bb6cb5440f10d8d5c",
+        "morphoflow_ihc\\stain_metrics.py": "4218aa0269713f11649c0e3523e30375fe867da35e0c0975f82fc1ba1fcb3912",
+        "morphoflow_ihc\\stains.py": "7e385e1915cec0551f4fa21606dd63cc12be5e6b4772fcc0925d5526858f37d1",
+        "morphoflow_ihc\\trajectory.py": "f9c7e8a745a09834ea1997e34dd2ce0fc70f3b80cfb5622026b9bae38a1ff670"
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ]
+    },
+    {
+      "seed": 5678,
+      "arm": "single_step",
+      "checkpoint_sha256": "f12e1431c88e6dbcc7dec5eb9e4e573fef20fbed6581c44f822456189bcc17c5",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 1000,
+      "policy_enabled": true,
+      "n_pairs": 123,
+      "metrics": {
+        "SSIM": 0.008207811384262655,
+        "PSNR": 7.973015784407353,
+        "FID": 323.54142894971073,
+        "Rave": 0.3190850350295709
+      },
+      "Rc": 0.45383914344060716,
+      "Rp": 0.18433092661853465,
+      "tissue_white_mean": 0.561460861641106,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "prediction_provenance_sha256": "cf2148c314d1eed1aede8967957f223fa4ad0297a0afb3ed46b8f532c8b82db4",
+      "inference_code_sha256": {
+        "scripts\\evaluate_maps.py": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+        "morphoflow_ihc\\__init__.py": "8264e4fa34a4a501f85ecf394713fac74164da4d7a4f8f2e423c377cbbae2b4a",
+        "morphoflow_ihc\\__main__.py": "87542982f474f2d3ba4df407bb248a2a04224155d522841128b131e6c561b7f3",
+        "morphoflow_ihc\\cli.py": "f3bea5d1f86ea06c4b488ed46fb19e63d62135b86504b5044079886128f4d713",
+        "morphoflow_ihc\\config.py": "46403b16daa58cbb8fddbfb613747c018148024edf393b97bc0829f1552d6d0e",
+        "morphoflow_ihc\\data.py": "d10b3b074e118c0aafc8d7205432f63ece584aeb13d2b3490648bfe320cf7689",
+        "morphoflow_ihc\\engine.py": "9a789514bc118f436291cea046f4dea56859126e2f80d49fa17990896faedbfb",
+        "morphoflow_ihc\\maps_protocol.py": "317e6cc847d11048d3a42096686bb3fa954813b5154f323b2dff9a82aac60cc7",
+        "morphoflow_ihc\\model.py": "0d8b4c1afe8ae1676db61831e01a10ad905f109c987290f74621216d0a127d52",
+        "morphoflow_ihc\\morphology.py": "c75f71a342fbb5f3c3badf80c4b7979b3a3b5bee135c464196838f8eb6268987",
+        "morphoflow_ihc\\patchnce.py": "4a10048afd7b4391136c90774b5ec71052e4b5d7c12c57256a6a844f76aa0d6d",
+        "morphoflow_ihc\\quality.py": "23e0d51d9442355c33dd2308917e98e7bea4b297107eed9bb6cb5440f10d8d5c",
+        "morphoflow_ihc\\stain_metrics.py": "4218aa0269713f11649c0e3523e30375fe867da35e0c0975f82fc1ba1fcb3912",
+        "morphoflow_ihc\\stains.py": "7e385e1915cec0551f4fa21606dd63cc12be5e6b4772fcc0925d5526858f37d1",
+        "morphoflow_ihc\\trajectory.py": "f9c7e8a745a09834ea1997e34dd2ce0fc70f3b80cfb5622026b9bae38a1ff670"
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "delta_vs_zero": {
+        "SSIM": 1.5448143423767158e-05,
+        "PSNR": 0.02580475052544262,
+        "FID": -6.934819964399651,
+        "Rave": 0.015923127816245886,
+        "Rc": 0.011803691508909808,
+        "Rp": 0.020042564123581907,
+        "tissue_white_pp": 1.0274048988379247
+      }
+    },
+    {
+      "seed": 5678,
+      "arm": "counterfactual_time",
+      "checkpoint_sha256": "62a3009d1456b53ec1a3fd794f4ee66cb834fb70d74bf1c23e0f705df394255f",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 1000,
+      "policy_enabled": true,
+      "n_pairs": 123,
+      "metrics": {
+        "SSIM": 0.00830509519267814,
+        "PSNR": 8.01684127081094,
+        "FID": 322.9981879015083,
+        "Rave": 0.3417709568919941
+      },
+      "Rc": 0.4491317404830409,
+      "Rp": 0.23441017330094732,
+      "tissue_white_mean": 0.5651046210491185,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "prediction_provenance_sha256": "9b25abcbabda43c2ee5bd03a8777d0fdd3710f5a696f00d933cd4f149178a80a",
+      "inference_code_sha256": {
+        "scripts\\evaluate_maps.py": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+        "morphoflow_ihc\\__init__.py": "8264e4fa34a4a501f85ecf394713fac74164da4d7a4f8f2e423c377cbbae2b4a",
+        "morphoflow_ihc\\__main__.py": "87542982f474f2d3ba4df407bb248a2a04224155d522841128b131e6c561b7f3",
+        "morphoflow_ihc\\cli.py": "f3bea5d1f86ea06c4b488ed46fb19e63d62135b86504b5044079886128f4d713",
+        "morphoflow_ihc\\config.py": "46403b16daa58cbb8fddbfb613747c018148024edf393b97bc0829f1552d6d0e",
+        "morphoflow_ihc\\data.py": "d10b3b074e118c0aafc8d7205432f63ece584aeb13d2b3490648bfe320cf7689",
+        "morphoflow_ihc\\engine.py": "9a789514bc118f436291cea046f4dea56859126e2f80d49fa17990896faedbfb",
+        "morphoflow_ihc\\maps_protocol.py": "317e6cc847d11048d3a42096686bb3fa954813b5154f323b2dff9a82aac60cc7",
+        "morphoflow_ihc\\model.py": "0d8b4c1afe8ae1676db61831e01a10ad905f109c987290f74621216d0a127d52",
+        "morphoflow_ihc\\morphology.py": "c75f71a342fbb5f3c3badf80c4b7979b3a3b5bee135c464196838f8eb6268987",
+        "morphoflow_ihc\\patchnce.py": "4a10048afd7b4391136c90774b5ec71052e4b5d7c12c57256a6a844f76aa0d6d",
+        "morphoflow_ihc\\quality.py": "23e0d51d9442355c33dd2308917e98e7bea4b297107eed9bb6cb5440f10d8d5c",
+        "morphoflow_ihc\\stain_metrics.py": "4218aa0269713f11649c0e3523e30375fe867da35e0c0975f82fc1ba1fcb3912",
+        "morphoflow_ihc\\stains.py": "7e385e1915cec0551f4fa21606dd63cc12be5e6b4772fcc0925d5526858f37d1",
+        "morphoflow_ihc\\trajectory.py": "f9c7e8a745a09834ea1997e34dd2ce0fc70f3b80cfb5622026b9bae38a1ff670"
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "delta_vs_zero": {
+        "SSIM": 0.00011273195183925111,
+        "PSNR": 0.06963023692902937,
+        "FID": -7.478061012602097,
+        "Rave": 0.03860904967866907,
+        "Rc": 0.0070962885513435325,
+        "Rp": 0.07012181080599458,
+        "tissue_white_pp": 1.3917808396391784
+      },
+      "delta_vs_single_step": {
+        "SSIM": 9.728380841548395e-05,
+        "PSNR": 0.043825486403586744,
+        "FID": -0.5432410482024466,
+        "Rave": 0.022685921862423186,
+        "Rc": -0.004707402957566276,
+        "Rp": 0.050079246682412676,
+        "tissue_white_pp": 0.3643759408012537
+      }
+    },
+    {
+      "seed": 5678,
+      "arm": "zero_action",
+      "checkpoint_sha256": "b45e86210f5032bfae6b99ceccb11be05dd88f283ffeaa42d5e11cef7c96cd03",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 1000,
+      "policy_enabled": false,
+      "n_pairs": 123,
+      "metrics": {
+        "SSIM": 0.008192363240838888,
+        "PSNR": 7.94721103388191,
+        "FID": 330.4762489141104,
+        "Rave": 0.30316190721332503
+      },
+      "Rc": 0.44203545193169735,
+      "Rp": 0.16428836249495274,
+      "tissue_white_mean": 0.5511868126527267,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "prediction_provenance_sha256": "f9e42c675f6589c10506b0efa2de5282b296fe47a96a043a660a8a8a1ebb13ba",
+      "inference_code_sha256": {
+        "scripts\\evaluate_maps.py": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+        "morphoflow_ihc\\__init__.py": "8264e4fa34a4a501f85ecf394713fac74164da4d7a4f8f2e423c377cbbae2b4a",
+        "morphoflow_ihc\\__main__.py": "87542982f474f2d3ba4df407bb248a2a04224155d522841128b131e6c561b7f3",
+        "morphoflow_ihc\\cli.py": "f3bea5d1f86ea06c4b488ed46fb19e63d62135b86504b5044079886128f4d713",
+        "morphoflow_ihc\\config.py": "46403b16daa58cbb8fddbfb613747c018148024edf393b97bc0829f1552d6d0e",
+        "morphoflow_ihc\\data.py": "d10b3b074e118c0aafc8d7205432f63ece584aeb13d2b3490648bfe320cf7689",
+        "morphoflow_ihc\\engine.py": "9a789514bc118f436291cea046f4dea56859126e2f80d49fa17990896faedbfb",
+        "morphoflow_ihc\\maps_protocol.py": "317e6cc847d11048d3a42096686bb3fa954813b5154f323b2dff9a82aac60cc7",
+        "morphoflow_ihc\\model.py": "0d8b4c1afe8ae1676db61831e01a10ad905f109c987290f74621216d0a127d52",
+        "morphoflow_ihc\\morphology.py": "c75f71a342fbb5f3c3badf80c4b7979b3a3b5bee135c464196838f8eb6268987",
+        "morphoflow_ihc\\patchnce.py": "4a10048afd7b4391136c90774b5ec71052e4b5d7c12c57256a6a844f76aa0d6d",
+        "morphoflow_ihc\\quality.py": "23e0d51d9442355c33dd2308917e98e7bea4b297107eed9bb6cb5440f10d8d5c",
+        "morphoflow_ihc\\stain_metrics.py": "4218aa0269713f11649c0e3523e30375fe867da35e0c0975f82fc1ba1fcb3912",
+        "morphoflow_ihc\\stains.py": "7e385e1915cec0551f4fa21606dd63cc12be5e6b4772fcc0925d5526858f37d1",
+        "morphoflow_ihc\\trajectory.py": "f9c7e8a745a09834ea1997e34dd2ce0fc70f3b80cfb5622026b9bae38a1ff670"
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ]
+    }
+  ],
+  "decision": {
+    "counterfactual_rave_gain_vs_single_step": [
+      0.018596451472975672,
+      0.022685921862423186
+    ],
+    "counterfactual_white_delta_vs_zero_pp": [
+      1.0543162900009007,
+      1.3917808396391784
+    ],
+    "counterfactual_fid_delta_vs_single_step": [
+      5.447853714938105,
+      -0.5432410482024466
+    ],
+    "passes_all_frozen_gates": false,
+    "reasons": [
+      "seed 1234 FID worsened by more than the +2 limit versus single-step",
+      "tissue-white increase versus zero-action exceeded +1 pp for both seeds"
+    ]
+  },
+  "maps_source_commit": "38074ab423a69401a4f4aa8885b01d6250b1a054"
+}
