@@ -34,7 +34,7 @@ The implementation is compared with pinned official PyTorch references in [Imple
 
 See the [logic audit](docs/LOGIC_AUDIT_20261126.md) for the verified train/update flow and the remaining pair-registration and supervision limitations.
 
-The [preformal experiment guide](docs/experiments/PREFORMAL_EXPERIMENT_GUIDE_20261128.md) records checks for the earlier two-stage experiment.
+The [preformal experiment guide](docs/experiments/PREFORMAL_EXPERIMENT_GUIDE_20261128.md) records checks for the earlier two-stage experiment. MAPS evaluation also reports DAB global amount, histogram distance, and expression-aware 4×4/8×8/16×16 block diagnostics inspired by StainNFT's evaluation dimensions. These supplementary scores do not claim membrane localization: MIST serial-section pairs lack independently reviewed membrane masks and registration labels. UNI2 semantic similarity remains unavailable until its model weights and preprocessing are pinned.
 
 **Joint MIST HER2 training is at the pilot stage.** The [MAPS comparison protocol](docs/experiments/MAPS_METRIC_EVALUATION_20261201.md) fixes training and official testing settings and reports SSIM, PSNR, FID and calibrated Fiji Rave. The [local verification runbook](docs/experiments/JOINT_LOCAL_VERIFICATION_20261130.md) includes matched controls, historical replay and membrane evaluation. The [December 1 local verification results](artifacts/joint_local_verification_20261201/RESULTS.md) include the audited pilot, sanitized run provenance and per-case metrics. The [candidate quality config](configs/mist_her2_quality.json) uses the `velocity_limit=1.0` selected in the exploratory PPO pilot.
 

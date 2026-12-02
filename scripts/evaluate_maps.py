@@ -21,6 +21,7 @@ from morphoflow_ihc import maps_protocol
 from morphoflow_ihc.data import _manifest_rows, atomic_write, cache_settings, sha256, verify_manifest_image
 from morphoflow_ihc.engine import choose_device, open_checkpoint, render_prediction_rgb8
 from morphoflow_ihc.stains import optical_density
+from morphoflow_ihc.stain_metrics import aggregate_stain_metrics, stain_distribution_metrics
 from scripts.verify_joint_local import ordered_pairs
 
 
@@ -118,7 +119,7 @@ def image_seed(base_seed, pair_id, official):
 
 @torch.inference_mode()
 def predict_rgb(model, policy, rgb, marker, seed, *, protect_policy_white=False):
-    he = torch.from_numpy(rgb).permute(2, 0, 1)[None].float().div(127.5).sub(1).to(marker.device)
+    he = torch.from_numpy(np.array(rgb, copy=True)).permute(2, 0, 1)[None].float().div(127.5).sub(1).to(marker.device)
     noise = torch.randn(he.shape[1:], generator=torch.Generator().manual_seed(seed))[None].to(marker.device)
     with torch.autocast(marker.device.type, enabled=False):
         return render_prediction_rgb8(model, he, marker, noise, policy, protect_policy_white=protect_policy_white)
@@ -296,7 +297,7 @@ def evaluate(args):
         stage = Path(temporary)
         reference_dir = stage / "references"
         reference_dir.mkdir()
-        pairs, scores = [], []
+        pairs, scores, stain_scores = [], [], []
         for index, (stem, (pair_id, he_path, reference_path, manifest_rows)) in enumerate(zip(stems, rows)):
             filename = f"{stem}.png"
             prediction_path = prediction_dir / filename
@@ -324,8 +325,11 @@ def evaluate(args):
                 write_png(reference_dir / filename, reference)
             else:
                 shutil.copyfile(reference_path, reference_dir / (stem + reference_path.suffix.lower()))
+            stain_score = stain_distribution_metrics(reference, prediction, cfg)
+            stain_scores.append(stain_score)
             scores.append({"pair_id": pair_id, **image_scores(he, reference, prediction),
-                           "tissue_white_fraction": tissue_white_fraction(reference, prediction, cfg.tissue_od)})
+                           "tissue_white_fraction": tissue_white_fraction(reference, prediction, cfg.tissue_od),
+                           **stain_score})
             if (index + 1) % 25 == 0 or index + 1 == len(rows):
                 print(f"Processed {index + 1}/{len(rows)} pairs", flush=True)
         if not args.reuse_predictions:
@@ -362,6 +366,11 @@ def evaluate(args):
         **source, "n_pairs": len(rows), "native_size_px": list(SIZE),
         "metrics": {"SSIM": ssim, "PSNR": "Infinity" if math.isinf(psnr) else psnr,
                     "FID": fid, "Rave": (rc + rp) / 2},
+        "stain_distribution_metrics": aggregate_stain_metrics(stain_scores),
+        "stain_metric_scope": (
+            "Paired-image diagnostics: DAB amount/histogram and coarse blocks; "
+            "not cell-level or membrane localization. Serial-section registration can affect scores."
+        ),
         "Rave_components": {"Rc": rc, "Rp": rp},
         "diagnostics": {"tissue_white_fraction": float(np.mean(tissue_white)) if tissue_white else None,
                         "tissue_white_evaluable_pairs": len(tissue_white), "tissue_od": cfg.tissue_od},

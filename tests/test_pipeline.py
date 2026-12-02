@@ -296,6 +296,15 @@ def test_evaluate_distinguishes_regional_dab_amount_from_support(tmp_path):
     assert scores["reward_region_dab_mean_mae"] == pytest.approx(0.05, abs=1e-6)
     assert "pixel_dab_mae" not in scores
 
+    shifted = tmp_path / "shifted_maps.npz"
+    np.savez(shifted, dab=np.roll(dab, 8, axis=0))
+    aligned_scores = tmp_path / "same_section_scores.json"
+    main(["evaluate", "--prediction", str(shifted), "--reference", str(reference),
+          "--config", str(config), "--marker", "HER2", "--same-section", "--output", str(aligned_scores)])
+    pixel_scores = json.loads(aligned_scores.read_text())
+    assert pixel_scores["pixel_dab_positive_mask_iou"] < 1
+    assert pixel_scores["pixel_dab_positive_mask_dice"] < 1
+
 
 def test_maps_40_10_learning_rate_schedule():
     from morphoflow_ihc.engine import maps_40_10_lr_factor

@@ -625,6 +625,13 @@ def evaluate(args, cfg):
     }
     if args.same_section:
         metrics["pixel_dab_mae"] = (estimate - actual).abs()[seen].mean().item()
+        reference_positive = (actual > tau) & seen
+        predicted_positive = (estimate > tau) & seen
+        intersection = (reference_positive & predicted_positive).sum().item()
+        union = (reference_positive | predicted_positive).sum().item()
+        positive_count = reference_positive.sum().item() + predicted_positive.sum().item()
+        metrics["pixel_dab_positive_mask_iou"] = float(intersection / union) if union else 1.0
+        metrics["pixel_dab_positive_mask_dice"] = float(2 * intersection / positive_count) if positive_count else 1.0
         metrics["pixel_support_reward"] = terminal_reward(
             estimate, actual, seen, torch.tensor([[[[tau]]]]), cfg.reward_region, cfg.intensity_weight
         ).item()

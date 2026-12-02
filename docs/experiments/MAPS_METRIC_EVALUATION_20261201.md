@@ -33,6 +33,12 @@ python -m morphoflow_ihc train-joint --maps-protocol --cache "$Cache" --config "
 | FID ↓ | 预测与同一批真实 IHC 的 `pytorch-fid 0.3.0` InceptionV3 2,048 维特征，记录权重 SHA-256 |
 | Rave ↑ | `(Rc + Rp) / 2`。Rc 是生成 IHC 灰度与输入 H&E 灰度逐图 Pearson 相关的均值。Rp 是生成 IHC 与配对 IHC 跨图的 Fiji H-DAB `Colour_2` 全图 8-bit、`Uncalibrated OD` 校准后的 IntDen 的 Pearson 相关。测量不限阈值 |
 
+与 StainNFT 的多维染色评估思路对照，本实现另外在每张图上报告 DAB 全局含量误差、固定范围 DAB 光密度直方图 Wasserstein 距离，以及 4×4、8×8、16×16 网格的块均值误差、表达量加权误差和阳性比例误差。这些指标进入逐图 CSV 和 `summary.json` 的 `stain_distribution_metrics`，不改变 MAPS 主表四指标或模型选择阈值。这里采用本项目定义的诊断公式，**不是 StainNFT 奖励的逐项复刻**：DAB 从 RGB 用当前配置的 H/DAB 光密度分解得到；组织掩膜取参考 IHC 的 `max(OD) >= tissue_od`；直方图 EMD 用 256 bins 和固定 OD 浓度范围 `[0, 4]`；网格在图像上等分，只统计包含参考组织的块；表达量加权块误差按 `w = 1 + reference_block_mean / HER2_threshold` 加权；所有逐图汇总均为病例等权平均。
+
+**适用范围：**这些是配对图像的染色分布诊断。网格池化会降低对小位移的敏感度，但不能消除配准误差。当前 MIST 配对数据没有已审核的 HER2 膜像素标注，因此不报告 HER2 膜定位 Dice/IoU；颜色阈值分割的 DAB mask IoU 也不应被解释为膜定位。UNI2 特征分数需要固定、可追溯的编码器权重和预处理，本仓库当前没有该依赖与权重，因此未伪造该指标。要复现 StainNFT 的全部评分，应先补入该评估后端和权重哈希，并在确认性测试上预注册使用方式。
+
+对经过确认的同物理切片像素配准数据，单图 `evaluate --same-section` 另报告阈值 DAB 阳性掩膜 IoU/Dice；默认评估不计算这两个像素指标。它们描述 DAB 阳性像素重叠，仍不等价于病理医师标注的肿瘤细胞膜定位。
+
 区域 DAB MAE、白端饱和和条纹可用于诊断。Rave 依赖全图相关，HER2 膜定位仍需独立标注。FID 应在相同病例数、依赖和 Inception 权重下比较。历史官方评测使用按病例派生的噪声种子，开发评估沿用联合预实验的共享推理种子。两套口径在输出中注明。 [pytorch-fid](https://github.com/mseitzer/pytorch-fid) · [Fiji Colour Deconvolution](https://imagej.net/plugins/colour-deconvolution)
 
 此前 MorphoFlow 的 Fiji 宏测的是未做 OD 校准的灰度 IntDen。此前的 Rp 和 Rave 需用校准版重算后才能与 MAPS 比较。 [MAPS Fiji 复测](https://github.com/zhengboyu156-create/MAPS-GAN-CGA-BES-CDM/blob/87d36890b8524fac9c05058ba938fafc30c4a548/docs/experiments/FIJI_RAVE_MIST_BCI_20261107/README.md)

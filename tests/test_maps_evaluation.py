@@ -13,6 +13,7 @@ from morphoflow_ihc import maps_protocol
 from morphoflow_ihc.config import Config
 from morphoflow_ihc.data import IHCCrops, _manifest_rows, cache_settings, prepare, sha256
 from morphoflow_ihc.engine import maps_40_10_lr_factor
+from morphoflow_ihc.stain_metrics import aggregate_stain_metrics, stain_distribution_metrics
 from scripts import evaluate_maps as maps
 
 
@@ -164,6 +165,48 @@ def test_tissue_white_diagnostic_uses_reference_tissue_and_any_channel():
     prediction = np.array([[[255, 255, 255], [20, 255, 20], [254, 254, 254]]], dtype=np.uint8)
     assert maps.tissue_white_fraction(reference, prediction, 0.1) == 0.5
     assert maps.tissue_white_fraction(reference[:, :1], prediction[:, :1], 0.1) is None
+
+
+def test_stain_distribution_metrics_are_zero_for_identity_and_detect_dab_change():
+    cfg = Config(markers={"HER2": 0.35})
+    height, width = 64, 64
+    yy, xx = np.mgrid[:height, :width]
+    h = np.full((height, width), 0.55)
+    dab = np.where((yy // 16 + xx // 16) % 2 == 0, 0.75, 0.08)
+    h_vector = np.asarray(cfg.stain_h, dtype=np.float64)
+    d_vector = np.asarray(cfg.stain_d, dtype=np.float64)
+    def rgb_from_dab(amount):
+        image = 256 * np.exp(-h[..., None] * h_vector - amount[..., None] * d_vector) - 1
+        return np.clip(np.rint(image), 0, 255).astype(np.uint8)
+
+    reference = rgb_from_dab(dab)
+    identity = stain_distribution_metrics(reference, reference.copy(), cfg)
+    assert identity["dab_global_mean_abs_error"] == pytest.approx(0, abs=1e-7)
+    assert identity["dab_histogram_wasserstein"] == pytest.approx(0)
+    for scale in (4, 8, 16):
+        assert identity[f"dab_expression_weighted_mae_{scale}x{scale}"] == pytest.approx(0, abs=1e-7)
+        assert identity[f"dab_block_positive_fraction_mae_{scale}x{scale}"] == pytest.approx(0, abs=1e-7)
+
+    altered = rgb_from_dab(np.clip(dab + 0.40, 0, 2))
+    changed = stain_distribution_metrics(reference, altered, cfg)
+    assert changed["dab_global_mean_signed_error"] > 0.1
+    assert changed["dab_histogram_wasserstein"] > 0
+    assert changed["dab_expression_weighted_mae_4x4"] > 0
+    assert changed["dab_block_positive_fraction_mae_4x4"] > 0
+    aggregate = aggregate_stain_metrics([identity, changed])
+    assert aggregate["dab_reference_tissue_pixels_total"] == 2 * height * width
+    assert aggregate["dab_global_mean_abs_error"] == pytest.approx(
+        changed["dab_global_mean_abs_error"] / 2
+    )
+
+
+def test_stain_metrics_reject_empty_tissue_and_non_rgb_inputs():
+    cfg = Config(markers={"HER2": 0.35})
+    white = np.full((32, 32, 3), 255, dtype=np.uint8)
+    with pytest.raises(ValueError, match="no tissue"):
+        stain_distribution_metrics(white, white, cfg)
+    with pytest.raises(ValueError, match="matching HxWx3"):
+        stain_distribution_metrics(white, white[:, :, :2], cfg)
 
 
 def test_fiji_requires_complete_exact_id_native_measurements(tmp_path, monkeypatch):
