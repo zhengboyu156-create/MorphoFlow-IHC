@@ -1,0 +1,121 @@
+{
+  "date": "2026-12-02",
+  "pair_count": 123,
+  "prefix_count": 16,
+  "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+  "gate_sha256": "99fc2e2a8668d75f2b27def3e6ca4a7074c6298b4b856dbdfa4c24b4c9dc7dff",
+  "fiji_conditions": {
+    "1234/reference": {
+      "n": 123,
+      "csv_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+      "valid_geometry": true,
+      "intden_values_sha256": "1f35caaf5ddec3fa550cb55c78acdb23e2fc64905aea215fc09ea347fdc7b03e"
+    },
+    "1234/generated": {
+      "n": 123,
+      "csv_sha256": "1e38b2bedf92b2f5b279061457f016671f304ccda8742a86cae79c2d0ab21802",
+      "valid_geometry": true,
+      "intden_values_sha256": "d10e4e6ff0ff98ffe8d6e1742151f4cc716256114c5af363670e0dfd1fdb8219"
+    },
+    "5678/reference": {
+      "n": 123,
+      "csv_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+      "valid_geometry": true,
+      "intden_values_sha256": "1f35caaf5ddec3fa550cb55c78acdb23e2fc64905aea215fc09ea347fdc7b03e"
+    },
+    "5678/generated": {
+      "n": 123,
+      "csv_sha256": "1f0924e25f219576c9605631b5e9222301f608a3c8ec24fd2da1882717dc8266",
+      "valid_geometry": true,
+      "intden_values_sha256": "2fb0027bf69ae69e3aa94d7a15a2b34a70760454fae150c3a0ec90db76b19660"
+    }
+  },
+  "seeds": {
+    "1234": {
+      "quality_on": {
+        "SSIM": 0.009307126924053007,
+        "PSNR": 7.167745475880545,
+        "FID": 241.7352067862997,
+        "Rave": 0.34653733055215635,
+        "Rc": 0.7034280152006313,
+        "Rp": -0.010353354096318552
+      },
+      "quality_off": {
+        "SSIM": 0.009100700939568487,
+        "PSNR": 7.0965180189318655,
+        "FID": 242.78504143289376,
+        "Rave": 0.3186565526720375,
+        "Rc": 0.7024724062755785,
+        "Rp": -0.06515930093150349
+      },
+      "delta_on_minus_off": {
+        "SSIM": 0.0002064259844845196,
+        "PSNR": 0.07122745694867927,
+        "FID": -1.0498346465940642,
+        "Rave": 0.027880777880118834,
+        "Rc": 0.0009556089250527533,
+        "Rp": 0.054805946835184936
+      },
+      "tissue_white_on": 0.5416866886016892,
+      "tissue_white_off": 0.5270687828457874,
+      "tissue_white_delta": 0.014617905755901828,
+      "gates": {
+        "Rave_gain": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": true,
+        "Rc": true,
+        "Rp": true,
+        "tissue_white": false
+      },
+      "passed": false,
+      "checkpoint_sha256": "06040b7fa757a2949fcb64f4608d0fbdd3dfbaecf04a8375a80f763afa71b1b6",
+      "same_checkpoint": true,
+      "noise_seed": 1234
+    },
+    "5678": {
+      "quality_on": {
+        "SSIM": 0.010562801940404112,
+        "PSNR": 7.001240276119165,
+        "FID": 232.10120191003224,
+        "Rave": 0.46913279116279116,
+        "Rc": 0.7986647681406358,
+        "Rp": 0.1396008141849465
+      },
+      "quality_off": {
+        "SSIM": 0.010126003186271096,
+        "PSNR": 6.893174578072984,
+        "FID": 234.2310556044839,
+        "Rave": 0.43430591905522853,
+        "Rc": 0.7979992030301425,
+        "Rp": 0.07061263508031453
+      },
+      "delta_on_minus_off": {
+        "SSIM": 0.00043679875413301684,
+        "PSNR": 0.10806569804618071,
+        "FID": -2.1298536944516684,
+        "Rave": 0.034826872107562634,
+        "Rc": 0.0006655651104933158,
+        "Rp": 0.06898817910463197
+      },
+      "tissue_white_on": 0.508376837566096,
+      "tissue_white_off": 0.48759633663676566,
+      "tissue_white_delta": 0.020780500929330314,
+      "gates": {
+        "Rave_gain": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": true,
+        "Rc": true,
+        "Rp": true,
+        "tissue_white": false
+      },
+      "passed": false,
+      "checkpoint_sha256": "1d49b6fde7bb3ed10319423de253acd3312d85c6bd249894d8c819c7c11b7d2c",
+      "same_checkpoint": true,
+      "noise_seed": 1234
+    }
+  },
+  "case_ids_hmac_sha256": true,
+  "overall_passed": false
+}

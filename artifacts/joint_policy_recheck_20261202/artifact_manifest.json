@@ -1,0 +1,24 @@
+{
+  "files": {
+    "fiji_coverage.json": {
+      "sha256": "1e11f59bfae836fdd96c2eb93d1d0ace06caaee52dd1b2ebd33aee574dcc7677",
+      "bytes": 745
+    },
+    "paired_metrics_pseudonymized.csv": {
+      "sha256": "4a0b93fde439caed85ccf2ca549a4ce84785e269975a8451ad29ff158cea4cfc",
+      "bytes": 77661
+    },
+    "RESULTS.md": {
+      "sha256": "b21d3cf04ed94d8a84b42ac6f48b1988d7c115793062a4a8007756a8765d681e",
+      "bytes": 2568
+    },
+    "screening_results.json": {
+      "sha256": "f51fe4caa668df17bb5235e73af1b35f521d3ba12f2f13a99069312386b5d241",
+      "bytes": 4061
+    },
+    "screening_rules.md": {
+      "sha256": "99fc2e2a8668d75f2b27def3e6ca4a7074c6298b4b856dbdfa4c24b4c9dc7dff",
+      "bytes": 444
+    }
+  }
+}

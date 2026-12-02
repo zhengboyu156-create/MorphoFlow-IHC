@@ -1,0 +1,25 @@
+{
+  "reference_values_identical_across_seeds": true,
+  "conditions": {
+    "1234/reference": {
+      "rows": 123,
+      "sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+      "done_marker": false
+    },
+    "1234/generated": {
+      "rows": 123,
+      "sha256": "1e38b2bedf92b2f5b279061457f016671f304ccda8742a86cae79c2d0ab21802",
+      "done_marker": false
+    },
+    "5678/reference": {
+      "rows": 123,
+      "sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+      "done_marker": false
+    },
+    "5678/generated": {
+      "rows": 123,
+      "sha256": "1f0924e25f219576c9605631b5e9222301f608a3c8ec24fd2da1882717dc8266",
+      "done_marker": false
+    }
+  }
+}
