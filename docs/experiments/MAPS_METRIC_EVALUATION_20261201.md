@@ -33,7 +33,7 @@ python -m morphoflow_ihc train-joint --maps-protocol --cache "$Cache" --config "
 | FID ↓ | 预测与同一批真实 IHC 的 `pytorch-fid 0.3.0` InceptionV3 2,048 维特征，记录权重 SHA-256 |
 | Rave ↑ | `(Rc + Rp) / 2`。Rc 是生成 IHC 灰度与输入 H&E 灰度逐图 Pearson 相关的均值。Rp 是生成 IHC 与配对 IHC 跨图的 Fiji H-DAB `Colour_2` 全图 8-bit、`Uncalibrated OD` 校准后的 IntDen 的 Pearson 相关。测量不限阈值 |
 
-与 StainNFT 的多维染色评估思路对照，本实现另外在每张图上报告 DAB 全局含量误差、固定范围 DAB 光密度直方图 Wasserstein 距离，以及 4×4、8×8、16×16 网格的块均值误差、表达量加权误差和阳性比例误差。这些指标进入逐图 CSV 和 `summary.json` 的 `stain_distribution_metrics`，不改变 MAPS 主表四指标或模型选择阈值。这里采用本项目定义的诊断公式，**不是 StainNFT 奖励的逐项复刻**：DAB 从 RGB 用当前配置的 H/DAB 光密度分解得到；组织掩膜取参考 IHC 的 `max(OD) >= tissue_od`；直方图 EMD 用 256 bins 和固定 OD 浓度范围 `[0, 4]`；网格在图像上等分，只统计包含参考组织的块；表达量加权块误差按 `w = 1 + reference_block_mean / HER2_threshold` 加权；所有逐图汇总均为病例等权平均。
+与 StainNFT 的多维染色评估思路对照，本实现另外在每张图上报告 DAB 全局含量误差、固定范围 DAB 光密度直方图 Wasserstein 距离，以及 4×4、8×8、16×16 网格的块均值误差、表达量加权误差和阳性比例误差。这些指标只进入逐图 CSV 和 `summary.json` 的 `stain_distribution_metrics`，不参与反向传播、不作为 PPO 奖励、不改变 MAPS 主表四指标或模型选择阈值，也不属于 MorphoFlow 的方法贡献。这里只借用评估维度作比较，**不是 StainNFT 奖励或方法的复刻**：DAB 从 RGB 用当前配置的 H/DAB 光密度分解得到；组织掩膜取参考 IHC 的 `max(OD) >= tissue_od`；直方图 EMD 用 256 bins 和固定 OD 浓度范围 `[0, 4]`；网格在图像上等分，只统计包含参考组织的块；表达量加权块误差按 `w = 1 + reference_block_mean / HER2_threshold` 加权；所有逐图汇总均为病例等权平均。
 
 **适用范围：**这些是配对图像的染色分布诊断。网格池化会降低对小位移的敏感度，但不能消除配准误差。当前 MIST 配对数据没有已审核的 HER2 膜像素标注，因此不报告 HER2 膜定位 Dice/IoU；颜色阈值分割的 DAB mask IoU 也不应被解释为膜定位。UNI2 特征分数需要固定、可追溯的编码器权重和预处理，本仓库当前没有该依赖与权重，因此未伪造该指标。要复现 StainNFT 的全部评分，应先补入该评估后端和权重哈希，并在确认性测试上预注册使用方式。
 
