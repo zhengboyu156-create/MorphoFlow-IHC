@@ -180,6 +180,27 @@ def paired_expression_reward_components(model, generated, reference, marker, *, 
     return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, components=True)
 
 
+def tissue_white_fraction(generated, reference, cfg):
+    """Measure saturated generated pixels inside the paired reference tissue mask."""
+    with torch.autocast(generated.device.type, enabled=False):
+        reference_rgb = ((reference.float() + 1) / 2).clamp(0, 1)
+        reference_od = -torch.log((reference_rgb * 255 + 1) / 256)
+        tissue = reference_od.amax(dim=1, keepdim=True) >= cfg.tissue_od
+        # Match the uint8 evaluator's round-to-nearest conversion to white.
+        white_threshold = 1 - 1 / 255
+        saturated = (generated.float() >= white_threshold).any(dim=1, keepdim=True)
+        count = tissue.flatten(1).sum(1).clamp_min(1)
+        return (saturated & tissue).flatten(1).sum(1).float() / count
+
+
+def policy_reward_with_white_guard(reward, generated, zero_action, reference, cfg):
+    """Penalize policy candidates that exceed zero-action tissue clipping tolerance."""
+    candidate_white = tissue_white_fraction(generated, reference, cfg)
+    baseline_white = tissue_white_fraction(zero_action, reference, cfg)
+    violation = (candidate_white - baseline_white - cfg.policy_white_tolerance).clamp_min(0)
+    return reward - violation / max(cfg.policy_white_tolerance, 1e-6)
+
+
 @torch.no_grad()
 def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
     """Compare deployment and zero actions at the same state on the same batch."""
@@ -191,6 +212,7 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
     prepared = reward_reference(reference, model.cfg, marker)
     guided_reward = paired_expression_reward(model, guided, reference, marker, prepared=prepared)
     baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
+    guarded_reward = policy_reward_with_white_guard(guided_reward, guided, baseline, reference, model.cfg)
     fine = reward_reference(reference, model.cfg, marker, window=model.cfg.region)
     guided_support = paired_expression_reward_components(model, guided, reference, marker, prepared=fine)["support_score"]
     baseline_support = paired_expression_reward_components(model, baseline, reference, marker, prepared=fine)["support_score"]
@@ -200,6 +222,9 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
         "mean_minus_zero_reward": (guided_reward - baseline_reward).mean().item(),
         "mean_minus_zero_fine_support_score": (guided_support - baseline_support).mean().item(),
         "mean_vs_zero_rgb01_mae": ((guided.float() - baseline.float()).abs().mean() / 2).item(),
+        "mean_minus_zero_tissue_white_fraction": (tissue_white_fraction(guided, reference, model.cfg)
+                                                   - tissue_white_fraction(baseline, reference, model.cfg)).mean().item(),
+        "mean_minus_zero_guarded_reward": (guarded_reward - baseline_reward).mean().item(),
     }
 
 
@@ -213,10 +238,12 @@ def collect(model, policy, he, reference, marker, *, direct=False):
     actions = dist.rsample((cfg.trajectory_candidates,)) if direct else dist.sample((cfg.trajectory_candidates,))
     log_prob = dist.log_prob(actions)
     prepared = reward_reference(reference, cfg, marker)
+    zero_action = finish_action(model, he, marker, times, state, base, torch.zeros_like(mean))
     rewards = []
     for action in actions:
         rgb = finish_action(model, he, marker, times, state, base, action)
-        rewards.append(paired_expression_reward(model, rgb, reference, marker, prepared=prepared))
+        reward = paired_expression_reward(model, rgb, reference, marker, prepared=prepared)
+        rewards.append(policy_reward_with_white_guard(reward, rgb, zero_action, reference, cfg))
     return observation, mean, actions, log_prob, torch.stack(rewards)
 
 

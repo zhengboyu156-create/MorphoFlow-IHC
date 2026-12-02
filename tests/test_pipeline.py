@@ -597,6 +597,26 @@ def test_paired_reward_prefers_reference_and_stays_bounded():
     torch.testing.assert_close(good, torch.ones_like(good))
 
 
+def test_policy_reward_penalizes_tissue_white_increase_beyond_tolerance():
+    from morphoflow_ihc.trajectory import policy_reward_with_white_guard
+
+    cfg = Config(markers={"HER2": 0.35}, crop=32, region=8, context=16,
+                 overlap=8, channel_mult=(1, 1), policy_white_tolerance=0.01)
+    reference = torch.full((1, 3, 32, 32), 0.0)
+    zero_action = torch.zeros_like(reference)
+    generated = zero_action.clone()
+    # The reference has tissue over the full image. Saturate 2% of its pixels.
+    generated[:, :, :1, :30] = 0.997
+    reward = torch.tensor([0.8])
+    adjusted = policy_reward_with_white_guard(reward, generated, zero_action, reference, cfg)
+    assert adjusted.item() < 0
+
+    within_tolerance = zero_action.clone()
+    within_tolerance[:, :, :1, :10] = 0.997
+    unchanged = policy_reward_with_white_guard(reward, within_tolerance, zero_action, reference, cfg)
+    torch.testing.assert_close(unchanged, reward)
+
+
 def test_candidate_zero_win_rate_is_measured_not_constant():
     from morphoflow_ihc.trajectory import reward_group_stats
     rewards = torch.tensor([[0.9, 0.8], [0.5, 0.8], [0.1, 0.0], [0.2, 0.1]])
