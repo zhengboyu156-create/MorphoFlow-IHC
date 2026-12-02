@@ -1,0 +1,377 @@
+{
+  "schema_version": 1,
+  "title": "PPO tissue-white guard matched retest",
+  "training_code_commit": "a4ece555dae9e04dae21b6518d7a66f5629fa455",
+  "evaluation_code_commit": "38074ab423a69401a4f4aa8885b01d6250b1a054",
+  "torch": "2.7.1+cu128",
+  "cuda": "12.8",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti",
+  "training_amp": "bfloat16",
+  "evaluation_precision": "FP32_no_TF32",
+  "training_cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+  "development_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+  "development_pairs": 123,
+  "seed_policy": "inference noise seed 1234 shared across both training seeds and arms",
+  "arms": [
+    {
+      "seed": 1234,
+      "training_arm": "guard",
+      "white_guard_tolerance": 0.01,
+      "policy_enabled": true,
+      "n_pairs": 123,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "checkpoint_sha256": "3e0cbf14adac7eb3cbf8df766403e04276849117a1295ddece85a6dfbf28a6f5",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 2000,
+      "metrics": {
+        "SSIM": 0.013907308969110637,
+        "PSNR": 6.814137864039863,
+        "FID": 322.71102675589844,
+        "Rave": 0.3217617428950342
+      },
+      "Rc": 0.7540976659711551,
+      "Rp": -0.11057418018108679,
+      "tissue_white_mean": 0.37281357298630013,
+      "prediction_provenance_sha256": "19339d3aee42f09525bfbbb514da976a9b1d29597ac92e4d87280a68972b5237",
+      "row_counts": {
+        "per_image_metrics.csv": 123,
+        "generated_fiji.csv": 123,
+        "reference_fiji.csv": 123
+      },
+      "fiji_exit_codes": [
+        0,
+        1
+      ],
+      "fiji_rows_verified": true,
+      "delta_policy_on_minus_off": {
+        "SSIM": 7.526334944097518e-05,
+        "PSNR": 0.04671445995756596,
+        "FID": 0.3521670305700013,
+        "Rave": 0.017752012754812307,
+        "Rc": 0.0008818010185303038,
+        "Rp": 0.034622224491094325,
+        "tissue_white_pp": 0.8511833588620121
+      }
+    },
+    {
+      "seed": 1234,
+      "training_arm": "guard",
+      "white_guard_tolerance": 0.01,
+      "policy_enabled": false,
+      "n_pairs": 123,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "checkpoint_sha256": "3e0cbf14adac7eb3cbf8df766403e04276849117a1295ddece85a6dfbf28a6f5",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 2000,
+      "metrics": {
+        "SSIM": 0.013832045619669662,
+        "PSNR": 6.767423404082297,
+        "FID": 322.35885972532844,
+        "Rave": 0.30400973014022187
+      },
+      "Rc": 0.7532158649526248,
+      "Rp": -0.14519640467218112,
+      "tissue_white_mean": 0.36430173939768,
+      "prediction_provenance_sha256": "bf05af70dea30b5343de865a9bdbda01f2527bc3f9b515945daab262db356593",
+      "row_counts": {
+        "per_image_metrics.csv": 123,
+        "generated_fiji.csv": 123,
+        "reference_fiji.csv": 123
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_rows_verified": true
+    },
+    {
+      "seed": 1234,
+      "training_arm": "guard",
+      "comparison": "policy_on_minus_policy_off",
+      "delta": {
+        "SSIM": 7.526334944097518e-05,
+        "PSNR": 0.04671445995756596,
+        "FID": 0.3521670305700013,
+        "Rave": 0.017752012754812307,
+        "Rc": 0.0008818010185303038,
+        "Rp": 0.034622224491094325,
+        "tissue_white_pp": 0.8511833588620121
+      }
+    },
+    {
+      "seed": 1234,
+      "training_arm": "no_guard",
+      "white_guard_tolerance": 0.999999,
+      "policy_enabled": true,
+      "n_pairs": 123,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "checkpoint_sha256": "eb9c2ebfbbf994117fec3ee819add2733981194d928954e82d11ce6422070f3d",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 2000,
+      "metrics": {
+        "SSIM": 0.01750363658615096,
+        "PSNR": 7.405646191647582,
+        "FID": 352.55523727213244,
+        "Rave": 0.3204686476151276
+      },
+      "Rc": 0.7410892588006365,
+      "Rp": -0.1001519635703812,
+      "tissue_white_mean": 0.4350418780672942,
+      "prediction_provenance_sha256": "39aaa3893430f6342da2493ba58cd4032c6747160751067089ff8f2e4d744798",
+      "row_counts": {
+        "per_image_metrics.csv": 123,
+        "generated_fiji.csv": 123,
+        "reference_fiji.csv": 123
+      },
+      "fiji_exit_codes": [
+        0,
+        1
+      ],
+      "fiji_rows_verified": true,
+      "delta_policy_on_minus_off": {
+        "SSIM": 0.0024471617179405783,
+        "PSNR": 0.5514683213135267,
+        "FID": 6.437517314565866,
+        "Rave": 0.061847591791887424,
+        "Rc": 0.013171488215902638,
+        "Rp": 0.11052369536787227,
+        "tissue_white_pp": 10.918041411090307
+      }
+    },
+    {
+      "seed": 1234,
+      "training_arm": "no_guard",
+      "white_guard_tolerance": 0.999999,
+      "policy_enabled": false,
+      "n_pairs": 123,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "checkpoint_sha256": "eb9c2ebfbbf994117fec3ee819add2733981194d928954e82d11ce6422070f3d",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 2000,
+      "metrics": {
+        "SSIM": 0.015056474868210382,
+        "PSNR": 6.8541778703340555,
+        "FID": 346.1177199575666,
+        "Rave": 0.2586210558232402
+      },
+      "Rc": 0.7279177705847338,
+      "Rp": -0.21067565893825346,
+      "tissue_white_mean": 0.32586146395639115,
+      "prediction_provenance_sha256": "2fe730f5a76adabf8b3aa551574c778c6e1767f792e1bcc06d2d9fde46f72a7a",
+      "row_counts": {
+        "per_image_metrics.csv": 123,
+        "generated_fiji.csv": 123,
+        "reference_fiji.csv": 123
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_rows_verified": true
+    },
+    {
+      "seed": 1234,
+      "training_arm": "no_guard",
+      "comparison": "policy_on_minus_policy_off",
+      "delta": {
+        "SSIM": 0.0024471617179405783,
+        "PSNR": 0.5514683213135267,
+        "FID": 6.437517314565866,
+        "Rave": 0.061847591791887424,
+        "Rc": 0.013171488215902638,
+        "Rp": 0.11052369536787227,
+        "tissue_white_pp": 10.918041411090307
+      }
+    },
+    {
+      "seed": 5678,
+      "training_arm": "guard",
+      "white_guard_tolerance": 0.01,
+      "policy_enabled": true,
+      "n_pairs": 123,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "checkpoint_sha256": "16e9eda68811a5bcdcb1593497ecf1806bfba5a74efb9710d70fa25f88c7c453",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 2000,
+      "metrics": {
+        "SSIM": 0.017641888084168937,
+        "PSNR": 6.53015059394232,
+        "FID": 320.99920093263825,
+        "Rave": 0.2118854008409886
+      },
+      "Rc": 0.7497531676167393,
+      "Rp": -0.32598236593476204,
+      "tissue_white_mean": 0.5076699018479525,
+      "prediction_provenance_sha256": "cc228c73d4636eb036a71586222cae0b2f3740b8d3a2d736788ed4fbe9801789",
+      "row_counts": {
+        "per_image_metrics.csv": 123,
+        "generated_fiji.csv": 123,
+        "reference_fiji.csv": 123
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_rows_verified": true,
+      "delta_policy_on_minus_off": {
+        "SSIM": 0.00034958965708915477,
+        "PSNR": 0.09341032908975144,
+        "FID": -7.9952848307323165,
+        "Rave": 0.008094907952198305,
+        "Rc": -0.0011602612012369118,
+        "Rp": 0.01735007710563352,
+        "tissue_white_pp": 0.7097282240140501
+      }
+    },
+    {
+      "seed": 5678,
+      "training_arm": "guard",
+      "white_guard_tolerance": 0.01,
+      "policy_enabled": false,
+      "n_pairs": 123,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "checkpoint_sha256": "16e9eda68811a5bcdcb1593497ecf1806bfba5a74efb9710d70fa25f88c7c453",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 2000,
+      "metrics": {
+        "SSIM": 0.017292298427079782,
+        "PSNR": 6.436740264852569,
+        "FID": 328.99448576337056,
+        "Rave": 0.2037904928887903
+      },
+      "Rc": 0.7509134288179762,
+      "Rp": -0.34333244304039556,
+      "tissue_white_mean": 0.500572619607812,
+      "prediction_provenance_sha256": "44f4da5865ed9101de163d57fa8146449c48865b45b932ef468afe89a0c73a55",
+      "row_counts": {
+        "per_image_metrics.csv": 123,
+        "generated_fiji.csv": 123,
+        "reference_fiji.csv": 123
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_rows_verified": true
+    },
+    {
+      "seed": 5678,
+      "training_arm": "guard",
+      "comparison": "policy_on_minus_policy_off",
+      "delta": {
+        "SSIM": 0.00034958965708915477,
+        "PSNR": 0.09341032908975144,
+        "FID": -7.9952848307323165,
+        "Rave": 0.008094907952198305,
+        "Rc": -0.0011602612012369118,
+        "Rp": 0.01735007710563352,
+        "tissue_white_pp": 0.7097282240140501
+      }
+    },
+    {
+      "seed": 5678,
+      "training_arm": "no_guard",
+      "white_guard_tolerance": 0.999999,
+      "policy_enabled": true,
+      "n_pairs": 123,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "checkpoint_sha256": "3e1802a14a0a0f7e13359ec4b700e627c6d1043605040ecb664a3ab1b46b655f",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 2000,
+      "metrics": {
+        "SSIM": 0.01974924352982355,
+        "PSNR": 7.036013669946604,
+        "FID": 325.9171715199046,
+        "Rave": 0.23065497064332457
+      },
+      "Rc": 0.728998549733486,
+      "Rp": -0.26768860844683684,
+      "tissue_white_mean": 0.6325815216351067,
+      "prediction_provenance_sha256": "c16f09c829ec84cf6a3947b06f165b2e41447211053c4cfbf28e33c567057e3b",
+      "row_counts": {
+        "per_image_metrics.csv": 123,
+        "generated_fiji.csv": 123,
+        "reference_fiji.csv": 123
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_rows_verified": true,
+      "delta_policy_on_minus_off": {
+        "SSIM": 0.004339742715070373,
+        "PSNR": 0.5722297103213103,
+        "FID": -4.741853248285111,
+        "Rave": 0.02988097521633029,
+        "Rc": 0.012913228819636746,
+        "Rp": 0.046848721613023836,
+        "tissue_white_pp": 14.131062641561536
+      }
+    },
+    {
+      "seed": 5678,
+      "training_arm": "no_guard",
+      "white_guard_tolerance": 0.999999,
+      "policy_enabled": false,
+      "n_pairs": 123,
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "checkpoint_sha256": "3e1802a14a0a0f7e13359ec4b700e627c6d1043605040ecb664a3ab1b46b655f",
+      "checkpoint_stage": "rl",
+      "checkpoint_step": 2000,
+      "metrics": {
+        "SSIM": 0.015409500814753176,
+        "PSNR": 6.463783959625293,
+        "FID": 330.65902476818974,
+        "Rave": 0.20077399542699428
+      },
+      "Rc": 0.7160853209138492,
+      "Rp": -0.3145373300598607,
+      "tissue_white_mean": 0.49127089521949135,
+      "prediction_provenance_sha256": "d5824089e0e4dbcede90ec7f5c0d81916d87d4d8584edfba4d055b656fd0788c",
+      "row_counts": {
+        "per_image_metrics.csv": 123,
+        "generated_fiji.csv": 123,
+        "reference_fiji.csv": 123
+      },
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_rows_verified": true
+    },
+    {
+      "seed": 5678,
+      "training_arm": "no_guard",
+      "comparison": "policy_on_minus_policy_off",
+      "delta": {
+        "SSIM": 0.004339742715070373,
+        "PSNR": 0.5722297103213103,
+        "FID": -4.741853248285111,
+        "Rave": 0.02988097521633029,
+        "Rc": 0.012913228819636746,
+        "Rp": 0.046848721613023836,
+        "tissue_white_pp": 14.131062641561536
+      }
+    }
+  ],
+  "interpretation": {
+    "guarded_policy_white_delta_pp": [
+      0.8511833588620146,
+      0.7097282240140501
+    ],
+    "no_guard_policy_white_delta_pp": [
+      10.918041411090307,
+      14.131062641561536
+    ],
+    "guarded_minus_no_guard_policy_on_white_pp": [
+      -6.222830508099408,
+      -12.491161978715425
+    ],
+    "frozen_rave_minimum_gain": 0.01,
+    "rave_gains_guarded_vs_policy_off": [
+      0.017752012754812307,
+      0.008094907952198305
+    ],
+    "progression": "not passed: seed 5678 is below the frozen Rave minimum; the absolute tissue-white fraction also remains high"
+  }
+}
