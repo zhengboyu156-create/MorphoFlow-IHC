@@ -171,6 +171,8 @@ def main():
     if args.output.exists():
         raise FileExistsError(f"Refusing to overwrite existing diagnostic results: {args.output}")
     cfg = read_config(args.config)
+    if cfg.policy_trajectory_mode != "single_step":
+        raise ValueError("This candidate-action diagnostic only implements single_step trajectories")
     device = torch.device(args.device)
     if device.type != "cuda" or not torch.cuda.is_available():
         raise ValueError("Candidate diagnostic requires the configured CUDA device")

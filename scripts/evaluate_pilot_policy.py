@@ -20,6 +20,7 @@ from morphoflow_ihc.trajectory import (
     corrected_velocity,
     grid,
     policy_state,
+    policy_mean_diagnostics,
     regional_average,
     rgb_to_dab,
     sample_rgb,
@@ -186,17 +187,34 @@ def main():
                 per_model[name] = metrics
                 rows.append({"pair_id": pair_id, "source_prefix": pair_id.split("/", 1)[0],
                              "crop_seed": sample_seed, "model": name, **metrics})
-            times = grid(ppo_model, noise)
-            _, base_velocity, observation = policy_state(ppo_model, ppo_policy, he, marker_id, noise, times)
-            policy_mean = ppo_policy(observation)
-            policy_correction = corrected_velocity(ppo_model, base_velocity, policy_mean) - base_velocity
-            policy_diagnostics = {
-                "policy_action_mean_rms": policy_mean.square().mean().sqrt().item(),
-                "policy_action_mean_abs": policy_mean.abs().mean().item(),
-                "policy_velocity_correction_rms": policy_correction.square().mean().sqrt().item(),
-                "policy_correction_to_base_rms": (policy_correction.square().mean().sqrt()
-                                                   / base_velocity.square().mean().sqrt().clamp_min(1e-12)).item(),
-            }
+            if cfg.policy_trajectory_mode == "counterfactual_time":
+                trajectory_diagnostics = policy_mean_diagnostics(
+                    ppo_model, ppo_policy, he, target_image, marker_id, noise
+                )
+                policy_diagnostics = {
+                    "policy_trajectory_reward_delta": trajectory_diagnostics["mean_minus_zero_reward"],
+                    "policy_trajectory_rgb01_mae": trajectory_diagnostics["mean_vs_zero_rgb01_mae"],
+                    "policy_trajectory_fine_support_delta": trajectory_diagnostics[
+                        "mean_minus_zero_fine_support_score"
+                    ],
+                }
+            else:
+                times = grid(ppo_model, noise)
+                flow_state, base_velocity, observation = policy_state(
+                    ppo_model, ppo_policy, he, marker_id, noise, times
+                )
+                policy_mean = ppo_policy(observation)
+                dt = times[cfg.action_step + 1] - times[cfg.action_step]
+                policy_correction = corrected_velocity(
+                    ppo_model, base_velocity, policy_mean, state=flow_state, dt=dt
+                ) - base_velocity
+                policy_diagnostics = {
+                    "policy_action_mean_rms": policy_mean.square().mean().sqrt().item(),
+                    "policy_action_mean_abs": policy_mean.abs().mean().item(),
+                    "policy_velocity_correction_rms": policy_correction.square().mean().sqrt().item(),
+                    "policy_correction_to_base_rms": (policy_correction.square().mean().sqrt()
+                                                       / base_velocity.square().mean().sqrt().clamp_min(1e-12)).item(),
+                }
             per_model["ppo_policy_on"].update(policy_diagnostics)
             for row in rows[-len(models):]:
                 if row["pair_id"] == pair_id and row["model"] == "ppo_policy_on":

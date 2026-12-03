@@ -1,5 +1,6 @@
 import csv
 import json
+import math
 from dataclasses import asdict
 
 import numpy as np
@@ -272,6 +273,9 @@ def test_cli_pipeline(tmp_path):
     temporal_values = json.loads(config.read_text()) | {
         "ode_steps": 2, "nce_weight": 0, "adversarial_weight": 0,
         "policy_trajectory_mode": "counterfactual_time",
+        "flow_space": "stain",
+        "policy_total_correction_budget": True,
+        "policy_stain_gamut_guard": True,
     }
     temporal_config = tmp_path / "temporal.json"
     temporal_config.write_text(json.dumps(temporal_values))
@@ -738,7 +742,8 @@ def test_counterfactual_time_sampling_compares_each_step_to_same_trajectory_noop
     cfg = Config(crop=32, region=8, reward_region=16, flow_region=16,
                  context=16, overlap=8, channel_mult=(1, 1), ode_steps=2,
                  policy_trajectory_mode="counterfactual_time", nce_weight=0,
-                 adversarial_weight=0)
+                 adversarial_weight=0, flow_space="stain",
+                 policy_total_correction_budget=True, policy_stain_gamut_guard=True)
     model = StainFlow(cfg).eval()
     policy = VelocityPolicy(cfg).eval()
     he = torch.rand(1, 3, 32, 32).mul(2).sub(1)
@@ -760,6 +765,52 @@ def test_counterfactual_time_sampling_compares_each_step_to_same_trajectory_noop
         baseline = sample_rgb(model, he, marker, noise, None)
     # Zero-initialized policy means deployment must initially match the base flow.
     torch.testing.assert_close(guided, baseline, rtol=0, atol=0)
+
+
+def test_policy_trajectory_budget_matches_single_step_integrated_limit():
+    from types import SimpleNamespace
+    from morphoflow_ihc.trajectory import corrected_velocity
+
+    base = torch.full((1, 3, 8, 8), 0.2)
+    action = torch.full((1, 3, 2, 2), 0.7)
+    single = SimpleNamespace(cfg=Config(crop=32, region=8, context=16, overlap=8,
+                                        channel_mult=(1, 1), velocity_limit=1.0,
+                                        ode_steps=4, policy_total_correction_budget=False))
+    temporal = SimpleNamespace(cfg=Config(crop=32, region=8, context=16, overlap=8,
+                                           channel_mult=(1, 1), velocity_limit=1.0,
+                                           ode_steps=4, policy_trajectory_mode="counterfactual_time",
+                                           policy_total_correction_budget=True))
+    one_step_delta = corrected_velocity(single, base, action) - base
+    each_temporal_step_delta = corrected_velocity(temporal, base, action) - base
+    torch.testing.assert_close(each_temporal_step_delta * temporal.cfg.ode_steps, one_step_delta)
+
+
+def test_policy_stain_gamut_guard_cannot_add_out_of_gamut_od_at_euler_step():
+    from morphoflow_ihc.model import StainFlow
+    from morphoflow_ihc.trajectory import corrected_velocity
+
+    torch.manual_seed(23)
+    cfg = Config(crop=32, region=8, context=16, overlap=8, channel_mult=(1, 1),
+                 flow_space="stain", ode_steps=4, policy_trajectory_mode="counterfactual_time",
+                 policy_total_correction_budget=True,
+                 policy_stain_gamut_guard=True)
+    model = StainFlow(cfg).eval()
+    # Construct coefficient states from valid per-RGB optical densities, then
+    # assert the policy intervention stays within the uncorrected step's gamut.
+    rgb_od = torch.rand(1, 3, 8, 8) * 2.0
+    state = torch.einsum("ij,bjhw->bihw", torch.linalg.inv(model.stain_basis), rgb_od)
+    base = torch.randn_like(state) * 0.1
+    action = torch.randn(1, 3, 2, 2)
+    dt = 0.25
+    guided_velocity = corrected_velocity(model, base, action, state=state, dt=dt)
+    guided_od = torch.einsum("ij,bjhw->bihw", model.stain_basis, state + dt * guided_velocity)
+    base_od = torch.einsum("ij,bjhw->bihw", model.stain_basis, state + dt * base)
+    guided_outside = (-guided_od).clamp_min(0) + (guided_od - math.log(256)).clamp_min(0)
+    base_outside = (-base_od).clamp_min(0) + (base_od - math.log(256)).clamp_min(0)
+    assert torch.all(guided_outside <= base_outside + 1e-6)
+    base_white = (256 * torch.exp(-base_od) - 1).round() >= 255
+    guided_white = (256 * torch.exp(-guided_od) - 1).round() >= 255
+    assert torch.all(guided_white.sum(dim=1) <= base_white.sum(dim=1))
 
 
 def test_legacy_policy_checkpoint_pads_time_channel_without_changing_old_function(tmp_path):

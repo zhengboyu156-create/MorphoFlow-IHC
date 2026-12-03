@@ -56,6 +56,8 @@ def main():
     if state.get("format") != CHECKPOINT_FORMAT or state.get("stage") != "rl" or policy is None:
         raise ValueError("Expected a current-format joint PPO checkpoint")
     cfg = model.cfg
+    if cfg.policy_trajectory_mode != "single_step":
+        raise ValueError("This velocity-limit sweep only implements single_step trajectories")
     dataset = IHCCrops(args.cache, cfg)
     split = json.loads(args.split.read_text(encoding="utf-8"))
     index_by_id = {entry["pair_id"]: index for index, entry in enumerate(dataset.entries)}

@@ -76,12 +76,39 @@ def integrate(model, h, marker, state, times):
     )[-1]
 
 
-def corrected_velocity(model, base, action):
+def corrected_velocity(model, base, action, *, state=None, dt=None):
     # Keep policy control alive when a cold-start flow has near-zero velocity.
     # Positive bilinear weights preserve an L-infinity bound at each pixel.
     rms = torch.linalg.vector_norm(base, dim=(1, 2, 3), keepdim=True) / math.sqrt(base[0].numel())
     scale = rms.clamp_min(model.cfg.velocity_rms_floor)
     residual = model.cfg.velocity_limit * scale * F.interpolate(action.tanh(), size=base.shape[-2:], mode="bilinear", align_corners=False)
+    if model.cfg.policy_total_correction_budget:
+        # The old single-step controller spends its whole budget over one Euler
+        # interval. A time-conditioned controller acts K times, so divide each
+        # velocity correction by K to keep the maximum integrated budget equal.
+        residual = residual / model.cfg.ode_steps
+    if model.cfg.policy_stain_gamut_guard:
+        if state is None or dt is None:
+            raise ValueError("The stain-gamut guard needs the current state and Euler step size")
+        base_next = state + dt * base
+        base_od = torch.einsum("ij,bjhw->bihw", model.stain_basis.float(), base_next.float())
+        delta_od = torch.einsum("ij,bjhw->bihw", model.stain_basis.float(), (dt * residual).float())
+        upper = math.log(256.0)
+        # PNG export rounds `256 * exp(-OD) - 1`; this is the OD boundary at
+        # which a channel first rounds to 255. Preserve an already-white base
+        # channel, but do not let the policy push a non-white one over it.
+        white_floor = -math.log(255.49 / 256.0)
+        # Allow a correction only inside the set whose white/black clipping
+        # is no worse than the uncorrected Euler step.
+        lower_bound = torch.where(base_od > white_floor, torch.full_like(base_od, white_floor), base_od)
+        upper_bound = torch.maximum(base_od, torch.full_like(base_od, upper))
+        eps = torch.finfo(delta_od.dtype).eps
+        positive_cap = (upper_bound - base_od) / delta_od.clamp_min(eps)
+        negative_cap = (lower_bound - base_od) / delta_od.clamp_max(-eps)
+        cap = torch.where(delta_od > 0, positive_cap,
+                          torch.where(delta_od < 0, negative_cap, torch.ones_like(delta_od)))
+        cap = cap.amin(dim=1, keepdim=True).clamp(0, 1).detach()
+        residual = residual * cap
     return base + residual
 
 
@@ -97,7 +124,8 @@ def policy_state(model, policy, h, marker, noise, times, action_step=None):
 
 def finish_action(model, h, marker, times, state, base, action, action_step=None):
     k = model.cfg.action_step if action_step is None else action_step
-    initial = state + (times[k + 1] - times[k]) * corrected_velocity(model, base, action)
+    dt = times[k + 1] - times[k]
+    initial = state + dt * corrected_velocity(model, base, action, state=state, dt=dt)
     return model.render_state(integrate(model, h, marker, initial, times[k + 1:]))
 
 
@@ -107,7 +135,8 @@ def _policy_step(model, policy, h, marker, state, time, next_time, structure, ac
     target = tuple((side + 3) // 4 for side in structure.shape[-2:])
     observation = policy.observation(h, state, base, morphology_weights(structure, target), time)
     applied = policy(observation) if action is None else action
-    next_state = state + (next_time - time) * corrected_velocity(model, base, applied)
+    dt = next_time - time
+    next_state = state + dt * corrected_velocity(model, base, applied, state=state, dt=dt)
     return next_state, base, observation
 
 
@@ -136,7 +165,9 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
     actions = dist.sample((cfg.trajectory_candidates,))
     log_prob = dist.log_prob(actions)
     dt = times[action_step + 1] - times[action_step]
-    baseline_state = selected_state + dt * corrected_velocity(model, base, torch.zeros_like(mean))
+    baseline_state = selected_state + dt * corrected_velocity(
+        model, base, torch.zeros_like(mean), state=selected_state, dt=dt
+    )
 
     def finish_tail(next_state):
         for index in range(action_step + 1, cfg.ode_steps):
@@ -150,7 +181,9 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
     baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
     rewards = []
     for action in actions:
-        next_state = selected_state + dt * corrected_velocity(model, base, action)
+        next_state = selected_state + dt * corrected_velocity(
+            model, base, action, state=selected_state, dt=dt
+        )
         rendered = finish_tail(next_state)
         rewards.append(paired_expression_reward(model, rendered, reference, marker, prepared=prepared))
     return observation, mean, actions, log_prob, torch.stack(rewards), baseline_reward, action_step
