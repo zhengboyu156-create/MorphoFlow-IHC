@@ -1,0 +1,256 @@
+{
+  "conditions": [
+    {
+      "condition": "soft_full_path_s1234_policy_off",
+      "batches": [
+        {
+          "kind": "reference",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        },
+        {
+          "kind": "generated",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "999ab9de910a844347a0db5a1bfd6c1e6435104c9e6e8e20548d047b56b88ace",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        }
+      ]
+    },
+    {
+      "condition": "soft_full_path_s1234_policy_on",
+      "batches": [
+        {
+          "kind": "reference",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        },
+        {
+          "kind": "generated",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "c3d7bf8da82679bb3cd4bea253a8ef555db61fff5773dc1ed61824ee74163433",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        }
+      ]
+    },
+    {
+      "condition": "soft_full_path_s5678_policy_off",
+      "batches": [
+        {
+          "kind": "reference",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        },
+        {
+          "kind": "generated",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "678cdd657aab6184e1f7f3d8c3b3e2fa4e8464ddd98178ef7f36a7efe1b76cfc",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        }
+      ]
+    },
+    {
+      "condition": "soft_full_path_s5678_policy_on",
+      "batches": [
+        {
+          "kind": "reference",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        },
+        {
+          "kind": "generated",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "f10d5ddf0a8f314a6c19368c63d4c04ccca08e511f53d52ed261fa0aa047a27e",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        }
+      ]
+    },
+    {
+      "condition": "soft_time_s1234_policy_off",
+      "batches": [
+        {
+          "kind": "reference",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        },
+        {
+          "kind": "generated",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "7d86c9e1996fe8dc08e46e4a01366387028a88f89373c714caf157803b0b9bfb",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        }
+      ]
+    },
+    {
+      "condition": "soft_time_s1234_policy_on",
+      "batches": [
+        {
+          "kind": "reference",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        },
+        {
+          "kind": "generated",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "a8e8db8fb8fa7b8c9e89e4a5d5c5f1db5c9db849240da373a1cf81c5a1f2fece",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        }
+      ]
+    },
+    {
+      "condition": "soft_time_s5678_policy_off",
+      "batches": [
+        {
+          "kind": "reference",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        },
+        {
+          "kind": "generated",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "5414167f883ef3ce6ba71a67666b5fd09f2a56e72162297020ab420e32943f63",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        }
+      ]
+    },
+    {
+      "condition": "soft_time_s5678_policy_on",
+      "batches": [
+        {
+          "kind": "reference",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        },
+        {
+          "kind": "generated",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "f25b524422ec49725b1deccffc2be92bffc475e46dfb848cc0c7e4bab4d59c9c",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        }
+      ]
+    },
+    {
+      "condition": "zero_action_s1234_policy_off",
+      "batches": [
+        {
+          "kind": "reference",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        },
+        {
+          "kind": "generated",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "a27ae309dd67ff7cdb52800054e045c5d460f43adc64286341e7cd16ee78d14c",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        }
+      ]
+    },
+    {
+      "condition": "zero_action_s5678_policy_off",
+      "batches": [
+        {
+          "kind": "reference",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "2b1801c0e48545dd7cbb7b29b0219683b50fa52c0a02db51f151fe6da06f73ba",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        },
+        {
+          "kind": "generated",
+          "completion_count": 123,
+          "rows": 123,
+          "unique_stems": true,
+          "all_1024x1024_8bit": true,
+          "stem_set_sha256": "2eef147c1bf521e036e07a46cbef3a4bf093ba048bd32a71b4bdc0561847c77e",
+          "table_sha256": "4e537cb751224262fe01642cef0aa950aceb1416b207e3532bb44a9af8f28c82",
+          "done_sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b"
+        }
+      ]
+    }
+  ],
+  "total_batches": 20,
+  "all_passed": true
+}

@@ -1,0 +1,867 @@
+{
+  "frozen_rules": {
+    "Rave": 0.01,
+    "Rc": -0.01,
+    "Rp": -0.01,
+    "SSIM": -0.005,
+    "PSNR": -0.2,
+    "FID": 2.0,
+    "tissue_white_fraction": 0.01,
+    "he_edge_cosine": -0.005
+  },
+  "all_contrasts_passed": false,
+  "contrasts": [
+    {
+      "seed": 1234,
+      "treated": "soft_time_s1234_policy_off",
+      "control": "zero_action_s1234_policy_off",
+      "contrast": "soft_time training effect vs zero-action, policy off",
+      "deltas": {
+        "Rave": -0.13853076622532245,
+        "Rc": -0.021801595504853125,
+        "Rp": -0.25525993694579185,
+        "SSIM": 0.0002918740794817373,
+        "PSNR": 0.049684903987120776,
+        "FID": 29.70317379538011,
+        "tissue_white_fraction": 0.03087343766178008,
+        "he_edge_cosine": 0.0002451165904844288
+      },
+      "gates": {
+        "Rave": false,
+        "Rc": false,
+        "Rp": false,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": false,
+        "tissue_white_fraction": false,
+        "he_edge_cosine": true
+      },
+      "passed": false,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": 0.0002918740794817375,
+          "ci95_percentile": [
+            0.0002452474649351063,
+            0.00033653693320606935
+          ]
+        },
+        "PSNR": {
+          "mean_difference": 0.049684903987121214,
+          "ci95_percentile": [
+            0.022993388113130467,
+            0.07514460834742615
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": 0.030873437661780113,
+          "ci95_percentile": [
+            0.030092771355515878,
+            0.031741614962044556
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": 0.000245116590484371,
+          "ci95_percentile": [
+            9.376048072566832e-05,
+            0.0003887672007568483
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": -0.02502242736215514,
+          "ci95_percentile": [
+            -0.031110060178652043,
+            -0.018564053370458324
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": -0.019201783145346294,
+          "ci95_percentile": [
+            -0.02405913331644322,
+            -0.01373184944798307
+          ]
+        }
+      }
+    },
+    {
+      "seed": 1234,
+      "treated": "soft_full_path_s1234_policy_off",
+      "control": "zero_action_s1234_policy_off",
+      "contrast": "soft_full_path training effect vs zero-action, policy off",
+      "deltas": {
+        "Rave": 0.07978370637079368,
+        "Rc": 0.09050103752595048,
+        "Rp": 0.06906637521563685,
+        "SSIM": 0.0017449096534326355,
+        "PSNR": 0.3644513030243406,
+        "FID": 12.718297373800397,
+        "tissue_white_fraction": -0.24172455552502903,
+        "he_edge_cosine": -0.0038258942162118226
+      },
+      "gates": {
+        "Rave": true,
+        "Rc": true,
+        "Rp": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": false,
+        "tissue_white_fraction": true,
+        "he_edge_cosine": true
+      },
+      "passed": false,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": 0.001744909653432636,
+          "ci95_percentile": [
+            0.0016765497486171278,
+            0.001813866140685765
+          ]
+        },
+        "PSNR": {
+          "mean_difference": 0.364451303024342,
+          "ci95_percentile": [
+            0.2809278469992933,
+            0.4490342729838531
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": -0.2417245555250291,
+          "ci95_percentile": [
+            -0.2424703717463923,
+            -0.24091144563915873
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": -0.003825894216211831,
+          "ci95_percentile": [
+            -0.004073267205943906,
+            -0.003582171465807814
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": 0.046034486555471654,
+          "ci95_percentile": [
+            0.036489395349006346,
+            0.05506935780489348
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": -0.022171312715949083,
+          "ci95_percentile": [
+            -0.028234069812588573,
+            -0.01577233673959244
+          ]
+        }
+      }
+    },
+    {
+      "seed": 1234,
+      "treated": "soft_time_s1234_policy_on",
+      "control": "soft_time_s1234_policy_off",
+      "contrast": "soft_time inference policy on vs off",
+      "deltas": {
+        "Rave": 0.11683962135965202,
+        "Rc": 0.042476418875498065,
+        "Rp": 0.19120282384380596,
+        "SSIM": 0.0006459692584211332,
+        "PSNR": 0.4771601886085932,
+        "FID": 0.7141204976650215,
+        "tissue_white_fraction": 0.07802660673147044,
+        "he_edge_cosine": 0.0005022423054144021
+      },
+      "gates": {
+        "Rave": true,
+        "Rc": true,
+        "Rp": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": true,
+        "tissue_white_fraction": false,
+        "he_edge_cosine": true
+      },
+      "passed": false,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": 0.000645969258421134,
+          "ci95_percentile": [
+            0.0006151845400448106,
+            0.0006767243470980823
+          ]
+        },
+        "PSNR": {
+          "mean_difference": 0.4771601886085924,
+          "ci95_percentile": [
+            0.4114583910411528,
+            0.5425589033258875
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": 0.07802660673147026,
+          "ci95_percentile": [
+            0.07763277434992873,
+            0.07844110997111158
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": 0.0005022423054144634,
+          "ci95_percentile": [
+            0.00041797782589749594,
+            0.0005943772027163001
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": -0.02085935003389188,
+          "ci95_percentile": [
+            -0.026878312239196244,
+            -0.014502790879185608
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": -0.1701269013489165,
+          "ci95_percentile": [
+            -0.1950332935596627,
+            -0.14324634971203118
+          ]
+        }
+      }
+    },
+    {
+      "seed": 1234,
+      "treated": "soft_full_path_s1234_policy_on",
+      "control": "soft_full_path_s1234_policy_off",
+      "contrast": "soft_full_path inference policy on vs off",
+      "deltas": {
+        "Rave": 0.011469762892430097,
+        "Rc": 0.0038154773643161444,
+        "Rp": 0.01912404842054405,
+        "SSIM": 6.553762710226688e-05,
+        "PSNR": 0.09315417421141081,
+        "FID": -0.1805206641197401,
+        "tissue_white_fraction": 0.016844763217366165,
+        "he_edge_cosine": -5.520795418956226e-05
+      },
+      "gates": {
+        "Rave": true,
+        "Rc": true,
+        "Rp": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": true,
+        "tissue_white_fraction": false,
+        "he_edge_cosine": true
+      },
+      "passed": false,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": 6.553762710226596e-05,
+          "ci95_percentile": [
+            5.907681725566502e-05,
+            7.188287986032459e-05
+          ]
+        },
+        "PSNR": {
+          "mean_difference": 0.09315417421140941,
+          "ci95_percentile": [
+            0.08065189323716247,
+            0.10528727993641245
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": 0.01684476321736623,
+          "ci95_percentile": [
+            0.01674783048690133,
+            0.01694193807386076
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": -5.520795418964169e-05,
+          "ci95_percentile": [
+            -7.39171495282553e-05,
+            -3.730281581723593e-05
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": -0.010567126719932245,
+          "ci95_percentile": [
+            -0.012540081122178373,
+            -0.008428063279971844
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": -0.03481073047572035,
+          "ci95_percentile": [
+            -0.039335041581009464,
+            -0.030067346317739024
+          ]
+        }
+      }
+    },
+    {
+      "seed": 1234,
+      "treated": "soft_full_path_s1234_policy_off",
+      "control": "soft_time_s1234_policy_off",
+      "contrast": "Full-path vs soft-time credit, policy off",
+      "deltas": {
+        "Rave": 0.21831447259611614,
+        "Rc": 0.11230263303080361,
+        "Rp": 0.3243263121614287,
+        "SSIM": 0.0014530355739508982,
+        "PSNR": 0.3147663990372198,
+        "FID": -16.984876421579713,
+        "tissue_white_fraction": -0.2725979931868091,
+        "he_edge_cosine": -0.004071010806696251
+      },
+      "gates": {
+        "Rave": true,
+        "Rc": true,
+        "Rp": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": true,
+        "tissue_white_fraction": true,
+        "he_edge_cosine": true
+      },
+      "passed": true,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": 0.0014530355739508986,
+          "ci95_percentile": [
+            0.001391135787312709,
+            0.0015138712936207323
+          ]
+        },
+        "PSNR": {
+          "mean_difference": 0.3147663990372208,
+          "ci95_percentile": [
+            0.21596401199242327,
+            0.41352337754266416
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": -0.2725979931868092,
+          "ci95_percentile": [
+            -0.2733073438078087,
+            -0.27186163398753743
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": -0.004071010806696202,
+          "ci95_percentile": [
+            -0.004344616430561717,
+            -0.0037942079388029208
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": 0.0710569139176268,
+          "ci95_percentile": [
+            0.05521850269742128,
+            0.08633171119765051
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": -0.0029695295706027892,
+          "ci95_percentile": [
+            -0.005417671018257374,
+            -0.0005606285864260148
+          ]
+        }
+      }
+    },
+    {
+      "seed": 1234,
+      "treated": "soft_full_path_s1234_policy_on",
+      "control": "soft_time_s1234_policy_on",
+      "contrast": "Full-path vs soft-time credit, policy on",
+      "deltas": {
+        "Rave": 0.11294461412889423,
+        "Rc": 0.07364169151962169,
+        "Rp": 0.15224753673816677,
+        "SSIM": 0.0008726039426320319,
+        "PSNR": -0.06923961535996259,
+        "FID": -17.879517583364475,
+        "tissue_white_fraction": -0.3337798367009134,
+        "he_edge_cosine": -0.004628461066300216
+      },
+      "gates": {
+        "Rave": true,
+        "Rc": true,
+        "Rp": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": true,
+        "tissue_white_fraction": true,
+        "he_edge_cosine": true
+      },
+      "passed": true,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": 0.0008726039426320303,
+          "ci95_percentile": [
+            0.0008054022166578359,
+            0.0009404642249707059
+          ]
+        },
+        "PSNR": {
+          "mean_difference": -0.06923961535996229,
+          "ci95_percentile": [
+            -0.21725877270285504,
+            0.08361047330493328
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": -0.33377983670091327,
+          "ci95_percentile": [
+            -0.3342889026752396,
+            -0.3332666737358611
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": -0.004628461066300307,
+          "ci95_percentile": [
+            -0.0048587012218266005,
+            -0.004401409238334594
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": 0.08134913723158642,
+          "ci95_percentile": [
+            0.06151890447893278,
+            0.1005698559942042
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": 0.13234664130259335,
+          "ci95_percentile": [
+            0.112118698617186,
+            0.15102193640408718
+          ]
+        }
+      }
+    },
+    {
+      "seed": 5678,
+      "treated": "soft_time_s5678_policy_off",
+      "control": "zero_action_s5678_policy_off",
+      "contrast": "soft_time training effect vs zero-action, policy off",
+      "deltas": {
+        "Rave": 0.08957484727797169,
+        "Rc": 0.18028588825974495,
+        "Rp": -0.0011361937038015801,
+        "SSIM": -2.2343618603515823e-05,
+        "PSNR": -0.20019678850582245,
+        "FID": -106.57806775172355,
+        "tissue_white_fraction": -0.07500392745237439,
+        "he_edge_cosine": -0.01087266594413816
+      },
+      "gates": {
+        "Rave": true,
+        "Rc": true,
+        "Rp": true,
+        "SSIM": true,
+        "PSNR": false,
+        "FID": true,
+        "tissue_white_fraction": true,
+        "he_edge_cosine": false
+      },
+      "passed": false,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": -2.234361860351724e-05,
+          "ci95_percentile": [
+            -0.00011024977040111208,
+            6.595813136739539e-05
+          ]
+        },
+        "PSNR": {
+          "mean_difference": -0.20019678850582265,
+          "ci95_percentile": [
+            -0.22405951343696068,
+            -0.17480022791947306
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": -0.0750039274523741,
+          "ci95_percentile": [
+            -0.07587332026187871,
+            -0.07419549437582909
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": -0.010872665944138193,
+          "ci95_percentile": [
+            -0.011515768635563734,
+            -0.010257041720840021
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": -0.010218098638503531,
+          "ci95_percentile": [
+            -0.012688198422149913,
+            -0.007682095271179347
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": 0.06609906777133787,
+          "ci95_percentile": [
+            0.05696814079594806,
+            0.07480638004173107
+          ]
+        }
+      }
+    },
+    {
+      "seed": 5678,
+      "treated": "soft_full_path_s5678_policy_off",
+      "control": "zero_action_s5678_policy_off",
+      "contrast": "soft_full_path training effect vs zero-action, policy off",
+      "deltas": {
+        "Rave": -0.0844606727679783,
+        "Rc": 0.06339529889523332,
+        "Rp": -0.23231664443118993,
+        "SSIM": -1.7953065871510743e-05,
+        "PSNR": -0.019075480659624056,
+        "FID": -50.99071963206637,
+        "tissue_white_fraction": -0.06040931590169352,
+        "he_edge_cosine": -0.0010231757551674159
+      },
+      "gates": {
+        "Rave": false,
+        "Rc": true,
+        "Rp": false,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": true,
+        "tissue_white_fraction": true,
+        "he_edge_cosine": true
+      },
+      "passed": false,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": -1.7953065871511166e-05,
+          "ci95_percentile": [
+            -8.532272932868007e-05,
+            5.103307105453757e-05
+          ]
+        },
+        "PSNR": {
+          "mean_difference": -0.01907548065962439,
+          "ci95_percentile": [
+            -0.02497909918998722,
+            -0.012955928985670532
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": -0.0604093159016935,
+          "ci95_percentile": [
+            -0.06105230280301636,
+            -0.059736928051500465
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": -0.001023175755167395,
+          "ci95_percentile": [
+            -0.0012847169627988242,
+            -0.0007571331732641392
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": -0.028606183160611285,
+          "ci95_percentile": [
+            -0.03488240494900118,
+            -0.022279559372644114
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": 0.055895904336518386,
+          "ci95_percentile": [
+            0.048910313032991516,
+            0.0625223133743294
+          ]
+        }
+      }
+    },
+    {
+      "seed": 5678,
+      "treated": "soft_time_s5678_policy_on",
+      "control": "soft_time_s5678_policy_off",
+      "contrast": "soft_time inference policy on vs off",
+      "deltas": {
+        "Rave": 0.00770025295075677,
+        "Rc": 0.02175307697637452,
+        "Rp": -0.00635257107486098,
+        "SSIM": 0.0010912382899059582,
+        "PSNR": 0.5313191565716915,
+        "FID": 20.38853157919243,
+        "tissue_white_fraction": 0.13155215521761954,
+        "he_edge_cosine": -0.004807597253380758
+      },
+      "gates": {
+        "Rave": false,
+        "Rc": true,
+        "Rp": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": false,
+        "tissue_white_fraction": false,
+        "he_edge_cosine": true
+      },
+      "passed": false,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": 0.0010912382899059604,
+          "ci95_percentile": [
+            0.001033484652603702,
+            0.001147731425735833
+          ]
+        },
+        "PSNR": {
+          "mean_difference": 0.5313191565716908,
+          "ci95_percentile": [
+            0.4352993407986385,
+            0.6220040429410808
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": 0.13155215521761934,
+          "ci95_percentile": [
+            0.130484509679793,
+            0.13266241097986137
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": -0.004807597253380752,
+          "ci95_percentile": [
+            -0.0051983218367506814,
+            -0.004424881184004187
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": -0.055925523483656286,
+          "ci95_percentile": [
+            -0.06938801658286796,
+            -0.04234334155917168
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": -0.19354017284827504,
+          "ci95_percentile": [
+            -0.22041927351336169,
+            -0.16451916176734901
+          ]
+        }
+      }
+    },
+    {
+      "seed": 5678,
+      "treated": "soft_full_path_s5678_policy_on",
+      "control": "soft_full_path_s5678_policy_off",
+      "contrast": "soft_full_path inference policy on vs off",
+      "deltas": {
+        "Rave": 0.034803858572833773,
+        "Rc": 0.002799700486957213,
+        "Rp": 0.0668080166587103,
+        "SSIM": 8.653889840465074e-05,
+        "PSNR": 0.06562912188026804,
+        "FID": -2.183587456774717,
+        "tissue_white_fraction": 0.01672861669208081,
+        "he_edge_cosine": -0.00036226830831387336
+      },
+      "gates": {
+        "Rave": true,
+        "Rc": true,
+        "Rp": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": true,
+        "tissue_white_fraction": false,
+        "he_edge_cosine": true
+      },
+      "passed": false,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": 8.653889840465131e-05,
+          "ci95_percentile": [
+            7.935463923030036e-05,
+            9.354547418894505e-05
+          ]
+        },
+        "PSNR": {
+          "mean_difference": 0.06562912188026926,
+          "ci95_percentile": [
+            0.052806290948939884,
+            0.07806482606825765
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": 0.01672861669208095,
+          "ci95_percentile": [
+            0.016517854790725123,
+            0.01693296954283586
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": -0.0003622683083138815,
+          "ci95_percentile": [
+            -0.00039416258412648024,
+            -0.00033130437377991716
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": -0.010887673472970481,
+          "ci95_percentile": [
+            -0.013432855392253496,
+            -0.008283667517750245
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": -0.03796303926444635,
+          "ci95_percentile": [
+            -0.042700797095289074,
+            -0.032966484311150346
+          ]
+        }
+      }
+    },
+    {
+      "seed": 5678,
+      "treated": "soft_full_path_s5678_policy_off",
+      "control": "soft_time_s5678_policy_off",
+      "contrast": "Full-path vs soft-time credit, policy off",
+      "deltas": {
+        "Rave": -0.17403552004595,
+        "Rc": -0.11689058936451163,
+        "Rp": -0.23118045072738835,
+        "SSIM": 4.3905527320050805e-06,
+        "PSNR": 0.1811213078461984,
+        "FID": 55.58734811965718,
+        "tissue_white_fraction": 0.01459461155068087,
+        "he_edge_cosine": 0.009849490188970744
+      },
+      "gates": {
+        "Rave": false,
+        "Rc": false,
+        "Rp": false,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": false,
+        "tissue_white_fraction": false,
+        "he_edge_cosine": true
+      },
+      "passed": false,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": 4.390552732006075e-06,
+          "ci95_percentile": [
+            -8.44169532446626e-05,
+            9.224249433693018e-05
+          ]
+        },
+        "PSNR": {
+          "mean_difference": 0.18112130784619826,
+          "ci95_percentile": [
+            0.15927209853868218,
+            0.20248863709865556
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": 0.0145946115506806,
+          "ci95_percentile": [
+            0.013991865330434122,
+            0.015235565588647484
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": 0.009849490188970798,
+          "ci95_percentile": [
+            0.009392517877788078,
+            0.010340634315479094
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": -0.018388084522107752,
+          "ci95_percentile": [
+            -0.022403405334164458,
+            -0.014269009717111666
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": -0.010203163434819477,
+          "ci95_percentile": [
+            -0.012820110812298651,
+            -0.0074441874990376035
+          ]
+        }
+      }
+    },
+    {
+      "seed": 5678,
+      "treated": "soft_full_path_s5678_policy_on",
+      "control": "soft_time_s5678_policy_on",
+      "contrast": "Full-path vs soft-time credit, policy on",
+      "deltas": {
+        "Rave": -0.146931914423873,
+        "Rc": -0.13584396585392894,
+        "Rp": -0.15801986299381704,
+        "SSIM": -0.0010003088387693024,
+        "PSNR": -0.28456872684522505,
+        "FID": 33.01522908369003,
+        "tissue_white_fraction": -0.10022892697485786,
+        "he_edge_cosine": 0.014294819134037628
+      },
+      "gates": {
+        "Rave": false,
+        "Rc": false,
+        "Rp": false,
+        "SSIM": true,
+        "PSNR": false,
+        "FID": false,
+        "tissue_white_fraction": true,
+        "he_edge_cosine": true
+      },
+      "passed": false,
+      "paired_bootstrap": {
+        "SSIM": {
+          "mean_difference": -0.0010003088387693028,
+          "ci95_percentile": [
+            -0.0011032083213409563,
+            -0.0008962439974437015
+          ]
+        },
+        "PSNR": {
+          "mean_difference": -0.2845687268452233,
+          "ci95_percentile": [
+            -0.34329832530501714,
+            -0.22273635445692766
+          ]
+        },
+        "tissue_white_fraction": {
+          "mean_difference": -0.1002289269748578,
+          "ci95_percentile": [
+            -0.10106092484719517,
+            -0.09931808297963268
+          ]
+        },
+        "he_edge_cosine": {
+          "mean_difference": 0.014294819134037668,
+          "ci95_percentile": [
+            0.0135244149139257,
+            0.015117932831853385
+          ]
+        },
+        "support_mae_32": {
+          "mean_difference": 0.026649765488578052,
+          "ci95_percentile": [
+            0.019144249086578687,
+            0.03372634463012218
+          ]
+        },
+        "amount_mae_32": {
+          "mean_difference": 0.1453739701490092,
+          "ci95_percentile": [
+            0.1243093846714109,
+            0.16478489336322963
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1105 @@
+{
+  "tested_commit": "b4563148e44c5237b8806df49e661baafe711f82",
+  "base_commit": "db5fcbef172265596a21d6a90d984f37ff9a7208",
+  "branch": "run/soft-ppo-local-validation-20261204",
+  "train_cache": {
+    "pairs": 3424,
+    "source_prefix_count": 0,
+    "index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb"
+  },
+  "dev_cache": {
+    "pairs": 123,
+    "source_prefix_count": 16,
+    "index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+    "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3"
+  },
+  "dev_train_pair_overlap": 0,
+  "dev_train_prefix_overlap": 0,
+  "patient_independence_verified": false,
+  "source_prefixes_are_patient_ids": false,
+  "configs_sha256": {
+    "mist_her2_counterfactual_gamut_guard.json": "d9479ef489ee58d7c13234210028fe00fdfc92c0ef6f3c0a54ce9eba386e9432",
+    "mist_her2_full_path_counterfactual.json": "54d0c6978a6736e52211070fe5f8526cb46ce81681de1711db7f8a90cc24b768"
+  },
+  "training": {
+    "zero_action_s1234": {
+      "checkpoint_sha256": "8079af874553427162918dd80e29077fe51befee5bd221a79a577ffc8d4960a3",
+      "checkpoint_bytes": 49725608,
+      "checkpoint_step": 3424,
+      "target_groups": 3424,
+      "seed": 1234,
+      "zero_action": true,
+      "amp": "torch.float32",
+      "batch": 1,
+      "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+      "policy_weight_decay": 0.0,
+      "ppo_cumulative": {
+        "scope": "since_process_start",
+        "groups_observed": 0,
+        "groups_with_any_signal": 0,
+        "fraction_groups_with_any_signal": 0.0,
+        "mean_informative_fraction": 0.0,
+        "groups_with_accepted_pass": 0,
+        "accepted_optimizer_passes": 0,
+        "kl_rollback_passes": 0,
+        "mean_reported_kl_on_signal_groups": 0.0,
+        "mean_soft_quality_weight": null,
+        "mean_abs_loo_advantage": null
+      },
+      "peak_cuda_allocated_bytes": 2033922048,
+      "peak_cuda_reserved_bytes": 2384461824,
+      "training_log_source_sha256": "6e067f4a09a42979bb671e09504dce3677a7849aab7a05b178fc4e2b22407339",
+      "approx_elapsed_minutes": 25.13,
+      "training_log_sha256": "c5c2a1536b71898e84d9050f6ed258b5aa86f984bf033b0486f2c219e650b748"
+    },
+    "soft_time_s1234": {
+      "checkpoint_sha256": "9899fe1a1ca92aa8b72bd5efaf108744eb358582a17ac0fc0a26b2dd38228b7f",
+      "checkpoint_bytes": 49795350,
+      "checkpoint_step": 3424,
+      "target_groups": 3424,
+      "seed": 1234,
+      "zero_action": false,
+      "amp": "torch.float32",
+      "batch": 1,
+      "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+      "policy_weight_decay": 0.0,
+      "ppo_cumulative": {
+        "scope": "since_process_start",
+        "groups_observed": 3424,
+        "groups_with_any_signal": 3423,
+        "fraction_groups_with_any_signal": 0.9997079439252337,
+        "mean_informative_fraction": 0.9997079439252337,
+        "groups_with_accepted_pass": 3424,
+        "accepted_optimizer_passes": 6848,
+        "kl_rollback_passes": 0,
+        "mean_reported_kl_on_signal_groups": 0.0018911939623127794,
+        "mean_soft_quality_weight": 0.38467941186869536,
+        "mean_abs_loo_advantage": null
+      },
+      "peak_cuda_allocated_bytes": 2063457280,
+      "peak_cuda_reserved_bytes": 2422210560,
+      "training_log_source_sha256": "f4a5e2e40fde4a4222628b660ec174108bf5e3d8c00dc3a0f769d7a1c85f3210",
+      "approx_elapsed_minutes": 38.77,
+      "training_log_sha256": "4d71384801d4a0d947e9ba36585007bc53c7b5303ae14073b666fc1a4738a458"
+    },
+    "soft_full_path_s1234": {
+      "checkpoint_sha256": "e8bf9f22399e30841eec6525f8c40d161dba153a015dd99715c26ee225b78893",
+      "checkpoint_bytes": 49795350,
+      "checkpoint_step": 3424,
+      "target_groups": 3424,
+      "seed": 1234,
+      "zero_action": false,
+      "amp": "torch.float32",
+      "batch": 1,
+      "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+      "policy_weight_decay": 0.0,
+      "ppo_cumulative": {
+        "scope": "since_process_start",
+        "groups_observed": 3424,
+        "groups_with_any_signal": 3424,
+        "fraction_groups_with_any_signal": 1.0,
+        "mean_informative_fraction": 0.991311331775701,
+        "groups_with_accepted_pass": 3424,
+        "accepted_optimizer_passes": 6848,
+        "kl_rollback_passes": 0,
+        "mean_reported_kl_on_signal_groups": 6.178606989304599e-05,
+        "mean_soft_quality_weight": 0.387310170368335,
+        "mean_abs_loo_advantage": 0.001963035636537961
+      },
+      "peak_cuda_allocated_bytes": 2063506432,
+      "peak_cuda_reserved_bytes": 2422210560,
+      "training_log_source_sha256": "ca7519f86e6f7def004d8ad7969e7de75cef0b0c55434f40b32ec3bbd09fd919",
+      "approx_elapsed_minutes": 40.77,
+      "training_log_sha256": "12e32cf099a02d40be94349b26d273ee02a80117a6cf8d33db6283763bfdc9d2"
+    },
+    "zero_action_s5678": {
+      "checkpoint_sha256": "af550b7e283666b095800d0626bf9286a83ec5af767787204509828e90e86fbb",
+      "checkpoint_bytes": 49725608,
+      "checkpoint_step": 3424,
+      "target_groups": 3424,
+      "seed": 5678,
+      "zero_action": true,
+      "amp": "torch.float32",
+      "batch": 1,
+      "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+      "policy_weight_decay": 0.0,
+      "ppo_cumulative": {
+        "scope": "since_process_start",
+        "groups_observed": 0,
+        "groups_with_any_signal": 0,
+        "fraction_groups_with_any_signal": 0.0,
+        "mean_informative_fraction": 0.0,
+        "groups_with_accepted_pass": 0,
+        "accepted_optimizer_passes": 0,
+        "kl_rollback_passes": 0,
+        "mean_reported_kl_on_signal_groups": 0.0,
+        "mean_soft_quality_weight": null,
+        "mean_abs_loo_advantage": null
+      },
+      "peak_cuda_allocated_bytes": 2033922048,
+      "peak_cuda_reserved_bytes": 2384461824,
+      "training_log_source_sha256": "21cb225ad780ea8f6023309b3fa11b2669f0583d40bc5e49fda14fcfa96650a2",
+      "approx_elapsed_minutes": 24.06,
+      "training_log_sha256": "185dfd711fd4b2b69d14cf3c2c6cbc1be9aad76052f51e4ee0f0a3a52302a092"
+    },
+    "soft_time_s5678": {
+      "checkpoint_sha256": "f1cf0bd93d61d2d81348182e8c59a5f1e0d910153dcb3c4957a927e506f1070e",
+      "checkpoint_bytes": 49795350,
+      "checkpoint_step": 3424,
+      "target_groups": 3424,
+      "seed": 5678,
+      "zero_action": false,
+      "amp": "torch.float32",
+      "batch": 1,
+      "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+      "policy_weight_decay": 0.0,
+      "ppo_cumulative": {
+        "scope": "since_process_start",
+        "groups_observed": 3424,
+        "groups_with_any_signal": 3424,
+        "fraction_groups_with_any_signal": 1.0,
+        "mean_informative_fraction": 1.0,
+        "groups_with_accepted_pass": 3424,
+        "accepted_optimizer_passes": 6848,
+        "kl_rollback_passes": 0,
+        "mean_reported_kl_on_signal_groups": 0.0023312539506350305,
+        "mean_soft_quality_weight": 0.38624863627706174,
+        "mean_abs_loo_advantage": null
+      },
+      "peak_cuda_allocated_bytes": 2063457280,
+      "peak_cuda_reserved_bytes": 2420113408,
+      "training_log_source_sha256": "6a42bc529cff98b03cde30a57b2f42bd257d1a315c92a28aa2049f0ec524905d",
+      "approx_elapsed_minutes": 37.45,
+      "training_log_sha256": "dd3f98960c99e419bf85616da8632d68612a34c23b6f11e1bd79dcc0cf01cc71"
+    },
+    "soft_full_path_s5678": {
+      "checkpoint_sha256": "703af4c99fb1777b49372fdacb9c22711a94a7ccf0ea1d826d8ff8ea6a245be8",
+      "checkpoint_bytes": 49795350,
+      "checkpoint_step": 3424,
+      "target_groups": 3424,
+      "seed": 5678,
+      "zero_action": false,
+      "amp": "torch.float32",
+      "batch": 1,
+      "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+      "policy_weight_decay": 0.0,
+      "ppo_cumulative": {
+        "scope": "since_process_start",
+        "groups_observed": 3424,
+        "groups_with_any_signal": 3423,
+        "fraction_groups_with_any_signal": 0.9997079439252337,
+        "mean_informative_fraction": 0.9914573598130841,
+        "groups_with_accepted_pass": 3424,
+        "accepted_optimizer_passes": 6848,
+        "kl_rollback_passes": 0,
+        "mean_reported_kl_on_signal_groups": 8.346496179410752e-05,
+        "mean_soft_quality_weight": 0.3833409557206051,
+        "mean_abs_loo_advantage": 0.001787573869435865
+      },
+      "peak_cuda_allocated_bytes": 2063506432,
+      "peak_cuda_reserved_bytes": 2422210560,
+      "training_log_source_sha256": "a1b49b1a1888dff977f181bbbcca42c4dce0053ef69d6e2223ab06b6d622f050",
+      "approx_elapsed_minutes": 40.69,
+      "training_log_sha256": "81beaca40a4ee1189ad28f9ee1f2d2b106b72537b968de3abe2d84e43e64823f"
+    }
+  },
+  "evaluations": {
+    "soft_full_path_s1234_policy_off": {
+      "metrics": {
+        "SSIM": 0.006635999840480054,
+        "PSNR": 6.990554978348188,
+        "FID": 463.29748456122815,
+        "Rave": 0.23559319140924434
+      },
+      "Rave_components": {
+        "Rc": 0.21801197106095915,
+        "Rp": 0.2531744117575295
+      },
+      "diagnostics": {
+        "tissue_white_fraction": 0.6114297064206498,
+        "tissue_white_evaluable_pairs": 123,
+        "tissue_od": 0.1
+      },
+      "stain_distribution_metrics": {
+        "dab_global_mean_abs_error": 0.5018993998283167,
+        "dab_global_mean_signed_error": 0.34779399563321817,
+        "dab_histogram_wasserstein": 0.5674337772184846,
+        "dab_block_mean_mae_4x4": 0.5492740514900202,
+        "dab_expression_weighted_mae_4x4": 0.5503285993616858,
+        "dab_block_positive_fraction_mae_4x4": 0.35474324028254295,
+        "dab_block_mean_mae_8x8": 0.5753660507338506,
+        "dab_expression_weighted_mae_8x8": 0.5836318897281892,
+        "dab_block_positive_fraction_mae_8x8": 0.374361918928548,
+        "dab_block_mean_mae_16x16": 0.5992907233207521,
+        "dab_expression_weighted_mae_16x16": 0.615692424134305,
+        "dab_block_positive_fraction_mae_16x16": 0.3944938075126777,
+        "dab_reference_tissue_pixels_total": 116308210
+      },
+      "checkpoint_sha256": "e8bf9f22399e30841eec6525f8c40d161dba153a015dd99715c26ee225b78893",
+      "checkpoint_step": 3424,
+      "policy_enabled": false,
+      "training_run": {
+        "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+        "seed": 1234,
+        "batch": 1,
+        "amp": "torch.float32",
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": 50,
+        "decay_epochs": 10,
+        "objective": "ppo",
+        "policy_weight_decay": 0.0
+      },
+      "prediction_provenance_sha256": "78dd6133dd8e1c409f34ccd93d62ce38854343c578fb11743114dec714a18e2c",
+      "per_image_metrics_sha256": "165650ae6c786790529b75332e86e4a7203620a29394cdd1c4186ba774d4a436",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "edge_cosine": {
+        "n_pairs": 123,
+        "mean": 0.9852386126673318,
+        "std": 0.002198217087469501,
+        "median": 0.9857774972915649,
+        "p10": 0.9814438819885254,
+        "p90": 0.9874581575393677,
+        "formula": "reused scripts.verify_joint_local.expression_metrics: avg_pool2d(hematoxylin_map(normalize(rgb), cfg, domain),8), concatenate spatial differences, cosine between prediction/IHC and input HE edges",
+        "checkpoint_sha256": "e8bf9f22399e30841eec6525f8c40d161dba153a015dd99715c26ee225b78893",
+        "prediction_provenance_sha256": "78dd6133dd8e1c409f34ccd93d62ce38854343c578fb11743114dec714a18e2c"
+      },
+      "regional_support": {
+        "n_pairs": 123,
+        "support_mae_32_mean": 0.4139495911152382,
+        "support_mae_32_sd": 0.0925313487191736,
+        "amount_mae_32_mean": 0.615557497473267,
+        "amount_mae_32_sd": 0.1321091984325654,
+        "definition": "evaluation script regional CFM diagnostic: HER2 support threshold and continuous DAB amount errors, tissue-masked regional_average at 32 px; not used for training"
+      },
+      "n_pairs": 123,
+      "inference_seed": 1234,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "torch": "2.7.1+cu128",
+      "device": "NVIDIA GeForce RTX 5070 Ti",
+      "source_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "dev_cache_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4"
+    },
+    "soft_full_path_s1234_policy_on": {
+      "metrics": {
+        "SSIM": 0.0067015374675823206,
+        "PSNR": 7.0837091525595985,
+        "FID": 463.1169638971084,
+        "Rave": 0.24706295430167444
+      },
+      "Rave_components": {
+        "Rc": 0.2218274484252753,
+        "Rp": 0.2722984601780736
+      },
+      "diagnostics": {
+        "tissue_white_fraction": 0.6282744696380159,
+        "tissue_white_evaluable_pairs": 123,
+        "tissue_od": 0.1
+      },
+      "stain_distribution_metrics": {
+        "dab_global_mean_abs_error": 0.470882303955247,
+        "dab_global_mean_signed_error": 0.29674105064053863,
+        "dab_histogram_wasserstein": 0.5392008297513717,
+        "dab_block_mean_mae_4x4": 0.5171680894483456,
+        "dab_expression_weighted_mae_4x4": 0.5212265437305073,
+        "dab_block_positive_fraction_mae_4x4": 0.34336355007772773,
+        "dab_block_mean_mae_8x8": 0.542075747689173,
+        "dab_expression_weighted_mae_8x8": 0.5547807831360633,
+        "dab_block_positive_fraction_mae_8x8": 0.36326411898617555,
+        "dab_block_mean_mae_16x16": 0.5647370149858221,
+        "dab_expression_weighted_mae_16x16": 0.5868425972065633,
+        "dab_block_positive_fraction_mae_16x16": 0.3835824820453846,
+        "dab_reference_tissue_pixels_total": 116308210
+      },
+      "checkpoint_sha256": "e8bf9f22399e30841eec6525f8c40d161dba153a015dd99715c26ee225b78893",
+      "checkpoint_step": 3424,
+      "policy_enabled": true,
+      "training_run": {
+        "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+        "seed": 1234,
+        "batch": 1,
+        "amp": "torch.float32",
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": 50,
+        "decay_epochs": 10,
+        "objective": "ppo",
+        "policy_weight_decay": 0.0
+      },
+      "prediction_provenance_sha256": "fd2c19a58a91e8232d7e6c0921511e7f59093b18f0b6a00df87c4ae67c641bcc",
+      "per_image_metrics_sha256": "0b2bf8794e22ff1107c854fc15de26ccb6e0139e67d3650af2e90e40bdd79d34",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "edge_cosine": {
+        "n_pairs": 123,
+        "mean": 0.9851834047131423,
+        "std": 0.002245118705612711,
+        "median": 0.9857690334320068,
+        "p10": 0.9813608646392822,
+        "p90": 0.9875111222267151,
+        "formula": "reused scripts.verify_joint_local.expression_metrics: avg_pool2d(hematoxylin_map(normalize(rgb), cfg, domain),8), concatenate spatial differences, cosine between prediction/IHC and input HE edges",
+        "checkpoint_sha256": "e8bf9f22399e30841eec6525f8c40d161dba153a015dd99715c26ee225b78893",
+        "prediction_provenance_sha256": "fd2c19a58a91e8232d7e6c0921511e7f59093b18f0b6a00df87c4ae67c641bcc"
+      },
+      "regional_support": {
+        "n_pairs": 123,
+        "support_mae_32_mean": 0.40338246439530595,
+        "support_mae_32_sd": 0.08708295165420758,
+        "amount_mae_32_mean": 0.5807467669975467,
+        "amount_mae_32_sd": 0.1440657891135419,
+        "definition": "evaluation script regional CFM diagnostic: HER2 support threshold and continuous DAB amount errors, tissue-masked regional_average at 32 px; not used for training"
+      },
+      "n_pairs": 123,
+      "inference_seed": 1234,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "torch": "2.7.1+cu128",
+      "device": "NVIDIA GeForce RTX 5070 Ti",
+      "source_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "dev_cache_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4"
+    },
+    "soft_full_path_s5678_policy_off": {
+      "metrics": {
+        "SSIM": 0.006458312586959668,
+        "PSNR": 7.160957320214173,
+        "FID": 486.44973957072733,
+        "Rave": 0.15053407618297596
+      },
+      "Rave_components": {
+        "Rc": 0.2548200556166322,
+        "Rp": 0.04624809674931974
+      },
+      "diagnostics": {
+        "tissue_white_fraction": 0.712639987214772,
+        "tissue_white_evaluable_pairs": 123,
+        "tissue_od": 0.1
+      },
+      "stain_distribution_metrics": {
+        "dab_global_mean_abs_error": 0.5430845062543794,
+        "dab_global_mean_signed_error": 0.4080007045628618,
+        "dab_histogram_wasserstein": 0.576224439090249,
+        "dab_block_mean_mae_4x4": 0.5917006145625155,
+        "dab_expression_weighted_mae_4x4": 0.589072095950155,
+        "dab_block_positive_fraction_mae_4x4": 0.30921454833908063,
+        "dab_block_mean_mae_8x8": 0.620117192845903,
+        "dab_expression_weighted_mae_8x8": 0.6231331036475832,
+        "dab_block_positive_fraction_mae_8x8": 0.3298450277325892,
+        "dab_block_mean_mae_16x16": 0.6444578374148503,
+        "dab_expression_weighted_mae_16x16": 0.6544981716817242,
+        "dab_block_positive_fraction_mae_16x16": 0.3504290843584181,
+        "dab_reference_tissue_pixels_total": 116308210
+      },
+      "checkpoint_sha256": "703af4c99fb1777b49372fdacb9c22711a94a7ccf0ea1d826d8ff8ea6a245be8",
+      "checkpoint_step": 3424,
+      "policy_enabled": false,
+      "training_run": {
+        "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+        "seed": 5678,
+        "batch": 1,
+        "amp": "torch.float32",
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": 50,
+        "decay_epochs": 10,
+        "objective": "ppo",
+        "policy_weight_decay": 0.0
+      },
+      "prediction_provenance_sha256": "77ca285730d418f281ee536f8b4d3de17daa9b2a5cc2b527b12a5b39370221ca",
+      "per_image_metrics_sha256": "5a24fa8b73caf415e5aa2832aa43238af24aafa65e863fc516170c441435e406",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "edge_cosine": {
+        "n_pairs": 123,
+        "mean": 0.9837985518502026,
+        "std": 0.004048397682606838,
+        "median": 0.9847322106361389,
+        "p10": 0.9775745153427124,
+        "p90": 0.9880518555641175,
+        "formula": "reused scripts.verify_joint_local.expression_metrics: avg_pool2d(hematoxylin_map(normalize(rgb), cfg, domain),8), concatenate spatial differences, cosine between prediction/IHC and input HE edges",
+        "checkpoint_sha256": "703af4c99fb1777b49372fdacb9c22711a94a7ccf0ea1d826d8ff8ea6a245be8",
+        "prediction_provenance_sha256": "77ca285730d418f281ee536f8b4d3de17daa9b2a5cc2b527b12a5b39370221ca"
+      },
+      "regional_support": {
+        "n_pairs": 123,
+        "support_mae_32_mean": 0.37110071223441177,
+        "support_mae_32_sd": 0.07611571946452796,
+        "amount_mae_32_mean": 0.659531639601157,
+        "amount_mae_32_sd": 0.12035374791740185,
+        "definition": "evaluation script regional CFM diagnostic: HER2 support threshold and continuous DAB amount errors, tissue-masked regional_average at 32 px; not used for training"
+      },
+      "n_pairs": 123,
+      "inference_seed": 1234,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "torch": "2.7.1+cu128",
+      "device": "NVIDIA GeForce RTX 5070 Ti",
+      "source_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "dev_cache_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4"
+    },
+    "soft_full_path_s5678_policy_on": {
+      "metrics": {
+        "SSIM": 0.006544851485364319,
+        "PSNR": 7.226586442094441,
+        "FID": 484.2661521139526,
+        "Rave": 0.18533793475580973
+      },
+      "Rave_components": {
+        "Rc": 0.2576197561035894,
+        "Rp": 0.11305611340803005
+      },
+      "diagnostics": {
+        "tissue_white_fraction": 0.7293686039068528,
+        "tissue_white_evaluable_pairs": 123,
+        "tissue_od": 0.1
+      },
+      "stain_distribution_metrics": {
+        "dab_global_mean_abs_error": 0.5069545548184372,
+        "dab_global_mean_signed_error": 0.35337404638670467,
+        "dab_histogram_wasserstein": 0.5592214295684691,
+        "dab_block_mean_mae_4x4": 0.5563529516964,
+        "dab_expression_weighted_mae_4x4": 0.5569342229661403,
+        "dab_block_positive_fraction_mae_4x4": 0.29798862756279676,
+        "dab_block_mean_mae_8x8": 0.5836499901185854,
+        "dab_expression_weighted_mae_8x8": 0.5914003473033239,
+        "dab_block_positive_fraction_mae_8x8": 0.3189450722454447,
+        "dab_block_mean_mae_16x16": 0.6067994903047573,
+        "dab_expression_weighted_mae_16x16": 0.6228661334871212,
+        "dab_block_positive_fraction_mae_16x16": 0.33953523018352094,
+        "dab_reference_tissue_pixels_total": 116308210
+      },
+      "checkpoint_sha256": "703af4c99fb1777b49372fdacb9c22711a94a7ccf0ea1d826d8ff8ea6a245be8",
+      "checkpoint_step": 3424,
+      "policy_enabled": true,
+      "training_run": {
+        "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+        "seed": 5678,
+        "batch": 1,
+        "amp": "torch.float32",
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": 50,
+        "decay_epochs": 10,
+        "objective": "ppo",
+        "policy_weight_decay": 0.0
+      },
+      "prediction_provenance_sha256": "2df3251d1aecd274096562b6f69dc65adc836a38c49a249d92ff34e015820c72",
+      "per_image_metrics_sha256": "c54927177dd73edf2d051f3baac769d9eea7d84d75f87063a30d8ce04d3b9b84",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "edge_cosine": {
+        "n_pairs": 123,
+        "mean": 0.9834362835418887,
+        "std": 0.004149987046759735,
+        "median": 0.9843670725822449,
+        "p10": 0.9768306493759156,
+        "p90": 0.9878969550132751,
+        "formula": "reused scripts.verify_joint_local.expression_metrics: avg_pool2d(hematoxylin_map(normalize(rgb), cfg, domain),8), concatenate spatial differences, cosine between prediction/IHC and input HE edges",
+        "checkpoint_sha256": "703af4c99fb1777b49372fdacb9c22711a94a7ccf0ea1d826d8ff8ea6a245be8",
+        "prediction_provenance_sha256": "2df3251d1aecd274096562b6f69dc65adc836a38c49a249d92ff34e015820c72"
+      },
+      "regional_support": {
+        "n_pairs": 123,
+        "support_mae_32_mean": 0.3602130387614413,
+        "support_mae_32_sd": 0.07687998649653577,
+        "amount_mae_32_mean": 0.6215686003367106,
+        "amount_mae_32_sd": 0.12901574015636663,
+        "definition": "evaluation script regional CFM diagnostic: HER2 support threshold and continuous DAB amount errors, tissue-masked regional_average at 32 px; not used for training"
+      },
+      "n_pairs": 123,
+      "inference_seed": 1234,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "torch": "2.7.1+cu128",
+      "device": "NVIDIA GeForce RTX 5070 Ti",
+      "source_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "dev_cache_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4"
+    },
+    "soft_time_s1234_policy_off": {
+      "metrics": {
+        "SSIM": 0.0051829642665291555,
+        "PSNR": 6.675788579310968,
+        "FID": 480.28236098280786,
+        "Rave": 0.017278718813128188
+      },
+      "Rave_components": {
+        "Rc": 0.10570933803015554,
+        "Rp": -0.07115190040389917
+      },
+      "diagnostics": {
+        "tissue_white_fraction": 0.8840276996074589,
+        "tissue_white_evaluable_pairs": 123,
+        "tissue_od": 0.1
+      },
+      "stain_distribution_metrics": {
+        "dab_global_mean_abs_error": 0.5066773229754696,
+        "dab_global_mean_signed_error": 0.353955006012712,
+        "dab_histogram_wasserstein": 0.5964152886742656,
+        "dab_block_mean_mae_4x4": 0.553714523656006,
+        "dab_expression_weighted_mae_4x4": 0.5545086614256187,
+        "dab_block_positive_fraction_mae_4x4": 0.28181352013809663,
+        "dab_block_mean_mae_8x8": 0.5796153950366069,
+        "dab_expression_weighted_mae_8x8": 0.5875296757833847,
+        "dab_block_positive_fraction_mae_8x8": 0.30249267460414525,
+        "dab_block_mean_mae_16x16": 0.6021087893829804,
+        "dab_expression_weighted_mae_16x16": 0.6182132415938643,
+        "dab_block_positive_fraction_mae_16x16": 0.3228084745758562,
+        "dab_reference_tissue_pixels_total": 116308210
+      },
+      "checkpoint_sha256": "9899fe1a1ca92aa8b72bd5efaf108744eb358582a17ac0fc0a26b2dd38228b7f",
+      "checkpoint_step": 3424,
+      "policy_enabled": false,
+      "training_run": {
+        "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+        "seed": 1234,
+        "batch": 1,
+        "amp": "torch.float32",
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": 50,
+        "decay_epochs": 10,
+        "objective": "ppo",
+        "policy_weight_decay": 0.0
+      },
+      "prediction_provenance_sha256": "8cb8af66f8c95f9ec729d569af4e01d5df5ccf753287f7e5ccf6a9dd26e5b3f1",
+      "per_image_metrics_sha256": "2696da53a531981ccdc80a84e823e4a6f3226a7a53ebe38eb47d27c7dac7f0dd",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "edge_cosine": {
+        "n_pairs": 123,
+        "mean": 0.9893096234740281,
+        "std": 0.0028756529549953196,
+        "median": 0.9900708794593811,
+        "p10": 0.9851922750473022,
+        "p90": 0.9922408103942871,
+        "formula": "reused scripts.verify_joint_local.expression_metrics: avg_pool2d(hematoxylin_map(normalize(rgb), cfg, domain),8), concatenate spatial differences, cosine between prediction/IHC and input HE edges",
+        "checkpoint_sha256": "9899fe1a1ca92aa8b72bd5efaf108744eb358582a17ac0fc0a26b2dd38228b7f",
+        "prediction_provenance_sha256": "8cb8af66f8c95f9ec729d569af4e01d5df5ccf753287f7e5ccf6a9dd26e5b3f1"
+      },
+      "regional_support": {
+        "n_pairs": 123,
+        "support_mae_32_mean": 0.3428926771976114,
+        "support_mae_32_sd": 0.08284120086004078,
+        "amount_mae_32_mean": 0.6185270270438699,
+        "amount_mae_32_sd": 0.1286905564489931,
+        "definition": "evaluation script regional CFM diagnostic: HER2 support threshold and continuous DAB amount errors, tissue-masked regional_average at 32 px; not used for training"
+      },
+      "n_pairs": 123,
+      "inference_seed": 1234,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "torch": "2.7.1+cu128",
+      "device": "NVIDIA GeForce RTX 5070 Ti",
+      "source_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "dev_cache_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4"
+    },
+    "soft_time_s1234_policy_on": {
+      "metrics": {
+        "SSIM": 0.005828933524950289,
+        "PSNR": 7.152948767919561,
+        "FID": 480.9964814804729,
+        "Rave": 0.1341183401727802
+      },
+      "Rave_components": {
+        "Rc": 0.1481857569056536,
+        "Rp": 0.1200509234399068
+      },
+      "diagnostics": {
+        "tissue_white_fraction": 0.9620543063389293,
+        "tissue_white_evaluable_pairs": 123,
+        "tissue_od": 0.1
+      },
+      "stain_distribution_metrics": {
+        "dab_global_mean_abs_error": 0.36697522786440273,
+        "dab_global_mean_signed_error": 0.09249953026259457,
+        "dab_histogram_wasserstein": 0.48784683876767276,
+        "dab_block_mean_mae_4x4": 0.4006265136261842,
+        "dab_expression_weighted_mae_4x4": 0.41631461638319817,
+        "dab_block_positive_fraction_mae_4x4": 0.2625732465513573,
+        "dab_block_mean_mae_8x8": 0.41947371600750155,
+        "dab_expression_weighted_mae_8x8": 0.4496312571046479,
+        "dab_block_positive_fraction_mae_8x8": 0.2832533774539899,
+        "dab_block_mean_mae_16x16": 0.43562245408118283,
+        "dab_expression_weighted_mae_16x16": 0.48096480115235074,
+        "dab_block_positive_fraction_mae_16x16": 0.3030854943931559,
+        "dab_reference_tissue_pixels_total": 116308210
+      },
+      "checkpoint_sha256": "9899fe1a1ca92aa8b72bd5efaf108744eb358582a17ac0fc0a26b2dd38228b7f",
+      "checkpoint_step": 3424,
+      "policy_enabled": true,
+      "training_run": {
+        "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+        "seed": 1234,
+        "batch": 1,
+        "amp": "torch.float32",
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": 50,
+        "decay_epochs": 10,
+        "objective": "ppo",
+        "policy_weight_decay": 0.0
+      },
+      "prediction_provenance_sha256": "0c8ec9c833ea0a8d7f60c6138e7de52fe376601125bc3099f396dc4c6dc74e88",
+      "per_image_metrics_sha256": "2401055f87de54caf99fdd3835f92dd6dc2799245e46994036d23b24f66bad78",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "edge_cosine": {
+        "n_pairs": 123,
+        "mean": 0.9898118657794425,
+        "std": 0.002562717847319641,
+        "median": 0.9905000925064087,
+        "p10": 0.9865736484527587,
+        "p90": 0.9923421621322632,
+        "formula": "reused scripts.verify_joint_local.expression_metrics: avg_pool2d(hematoxylin_map(normalize(rgb), cfg, domain),8), concatenate spatial differences, cosine between prediction/IHC and input HE edges",
+        "checkpoint_sha256": "9899fe1a1ca92aa8b72bd5efaf108744eb358582a17ac0fc0a26b2dd38228b7f",
+        "prediction_provenance_sha256": "0c8ec9c833ea0a8d7f60c6138e7de52fe376601125bc3099f396dc4c6dc74e88"
+      },
+      "regional_support": {
+        "n_pairs": 123,
+        "support_mae_32_mean": 0.3220333271637196,
+        "support_mae_32_sd": 0.09943709063025186,
+        "amount_mae_32_mean": 0.44840012569495336,
+        "amount_mae_32_sd": 0.22140291812395727,
+        "definition": "evaluation script regional CFM diagnostic: HER2 support threshold and continuous DAB amount errors, tissue-masked regional_average at 32 px; not used for training"
+      },
+      "n_pairs": 123,
+      "inference_seed": 1234,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "torch": "2.7.1+cu128",
+      "device": "NVIDIA GeForce RTX 5070 Ti",
+      "source_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "dev_cache_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4"
+    },
+    "soft_time_s5678_policy_off": {
+      "metrics": {
+        "SSIM": 0.006453922034227663,
+        "PSNR": 6.979836012367975,
+        "FID": 430.86239145107015,
+        "Rave": 0.32456959622892595
+      },
+      "Rave_components": {
+        "Rc": 0.3717106449811438,
+        "Rp": 0.2774285474767081
+      },
+      "diagnostics": {
+        "tissue_white_fraction": 0.6980453756640911,
+        "tissue_white_evaluable_pairs": 123,
+        "tissue_od": 0.1
+      },
+      "stain_distribution_metrics": {
+        "dab_global_mean_abs_error": 0.5568467237839901,
+        "dab_global_mean_signed_error": 0.4302253469752738,
+        "dab_histogram_wasserstein": 0.5872117492518992,
+        "dab_block_mean_mae_4x4": 0.6032618592584097,
+        "dab_expression_weighted_mae_4x4": 0.5993837390870462,
+        "dab_block_positive_fraction_mae_4x4": 0.32945704392252667,
+        "dab_block_mean_mae_8x8": 0.6312895645673139,
+        "dab_expression_weighted_mae_8x8": 0.6323020549563227,
+        "dab_block_positive_fraction_mae_8x8": 0.3497652785987757,
+        "dab_block_mean_mae_16x16": 0.6562984102586734,
+        "dab_expression_weighted_mae_16x16": 0.6636114109805372,
+        "dab_block_positive_fraction_mae_16x16": 0.37012279008893956,
+        "dab_reference_tissue_pixels_total": 116308210
+      },
+      "checkpoint_sha256": "f1cf0bd93d61d2d81348182e8c59a5f1e0d910153dcb3c4957a927e506f1070e",
+      "checkpoint_step": 3424,
+      "policy_enabled": false,
+      "training_run": {
+        "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+        "seed": 5678,
+        "batch": 1,
+        "amp": "torch.float32",
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": 50,
+        "decay_epochs": 10,
+        "objective": "ppo",
+        "policy_weight_decay": 0.0
+      },
+      "prediction_provenance_sha256": "937bd1d764f49c42e6590c2e613457c332f0155f1ba1006de609d6af904db699",
+      "per_image_metrics_sha256": "65c0e0e122b39794b1e1c8658766d4f55783dc17a1f5de3e62566c41e33c4642",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "edge_cosine": {
+        "n_pairs": 123,
+        "mean": 0.9739490616612319,
+        "std": 0.006173561388505949,
+        "median": 0.975193977355957,
+        "p10": 0.9659680247306823,
+        "p90": 0.9796727418899536,
+        "formula": "reused scripts.verify_joint_local.expression_metrics: avg_pool2d(hematoxylin_map(normalize(rgb), cfg, domain),8), concatenate spatial differences, cosine between prediction/IHC and input HE edges",
+        "checkpoint_sha256": "f1cf0bd93d61d2d81348182e8c59a5f1e0d910153dcb3c4957a927e506f1070e",
+        "prediction_provenance_sha256": "937bd1d764f49c42e6590c2e613457c332f0155f1ba1006de609d6af904db699"
+      },
+      "regional_support": {
+        "n_pairs": 123,
+        "support_mae_32_mean": 0.38948879675651954,
+        "support_mae_32_sd": 0.0791824528503267,
+        "amount_mae_32_mean": 0.6697348030359764,
+        "amount_mae_32_sd": 0.1172820388740523,
+        "definition": "evaluation script regional CFM diagnostic: HER2 support threshold and continuous DAB amount errors, tissue-masked regional_average at 32 px; not used for training"
+      },
+      "n_pairs": 123,
+      "inference_seed": 1234,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "torch": "2.7.1+cu128",
+      "device": "NVIDIA GeForce RTX 5070 Ti",
+      "source_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "dev_cache_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4"
+    },
+    "soft_time_s5678_policy_on": {
+      "metrics": {
+        "SSIM": 0.007545160324133621,
+        "PSNR": 7.511155168939666,
+        "FID": 451.2509230302626,
+        "Rave": 0.3322698491796827
+      },
+      "Rave_components": {
+        "Rc": 0.39346372195751833,
+        "Rp": 0.2710759764018471
+      },
+      "diagnostics": {
+        "tissue_white_fraction": 0.8295975308817106,
+        "tissue_white_evaluable_pairs": 123,
+        "tissue_od": 0.1
+      },
+      "stain_distribution_metrics": {
+        "dab_global_mean_abs_error": 0.38672734210165216,
+        "dab_global_mean_signed_error": 0.13655406853963115,
+        "dab_histogram_wasserstein": 0.4804873061743133,
+        "dab_block_mean_mae_4x4": 0.4252406815937682,
+        "dab_expression_weighted_mae_4x4": 0.4382968269937471,
+        "dab_block_positive_fraction_mae_4x4": 0.27312072999726716,
+        "dab_block_mean_mae_8x8": 0.4459656847169878,
+        "dab_expression_weighted_mae_8x8": 0.47220254682528656,
+        "dab_block_positive_fraction_mae_8x8": 0.2941208048313109,
+        "dab_block_mean_mae_16x16": 0.46387442826345965,
+        "dab_expression_weighted_mae_16x16": 0.5040732910307247,
+        "dab_block_positive_fraction_mae_16x16": 0.3145143048456341,
+        "dab_reference_tissue_pixels_total": 116308210
+      },
+      "checkpoint_sha256": "f1cf0bd93d61d2d81348182e8c59a5f1e0d910153dcb3c4957a927e506f1070e",
+      "checkpoint_step": 3424,
+      "policy_enabled": true,
+      "training_run": {
+        "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+        "seed": 5678,
+        "batch": 1,
+        "amp": "torch.float32",
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": 50,
+        "decay_epochs": 10,
+        "objective": "ppo",
+        "policy_weight_decay": 0.0
+      },
+      "prediction_provenance_sha256": "ed9e9614d74e9809025e4b29ca7309aec20e5ffdaa1e943f7da5c8ad1447b5b0",
+      "per_image_metrics_sha256": "4257f9e34c24e917c635fbdcbb4ae8010d5c8dc1f9b57f98e11bc1c76a3a17e5",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "edge_cosine": {
+        "n_pairs": 123,
+        "mean": 0.9691414644078511,
+        "std": 0.007968118269990358,
+        "median": 0.9706239700317383,
+        "p10": 0.9582932114601135,
+        "p90": 0.9767871618270874,
+        "formula": "reused scripts.verify_joint_local.expression_metrics: avg_pool2d(hematoxylin_map(normalize(rgb), cfg, domain),8), concatenate spatial differences, cosine between prediction/IHC and input HE edges",
+        "checkpoint_sha256": "f1cf0bd93d61d2d81348182e8c59a5f1e0d910153dcb3c4957a927e506f1070e",
+        "prediction_provenance_sha256": "ed9e9614d74e9809025e4b29ca7309aec20e5ffdaa1e943f7da5c8ad1447b5b0"
+      },
+      "regional_support": {
+        "n_pairs": 123,
+        "support_mae_32_mean": 0.3335632732728632,
+        "support_mae_32_sd": 0.09037016245530742,
+        "amount_mae_32_mean": 0.4761946301877014,
+        "amount_mae_32_sd": 0.2018897353064715,
+        "definition": "evaluation script regional CFM diagnostic: HER2 support threshold and continuous DAB amount errors, tissue-masked regional_average at 32 px; not used for training"
+      },
+      "n_pairs": 123,
+      "inference_seed": 1234,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "torch": "2.7.1+cu128",
+      "device": "NVIDIA GeForce RTX 5070 Ti",
+      "source_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "dev_cache_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4"
+    },
+    "zero_action_s1234_policy_off": {
+      "metrics": {
+        "SSIM": 0.004891090187047418,
+        "PSNR": 6.626103675323847,
+        "FID": 450.57918718742775,
+        "Rave": 0.15580948503845066
+      },
+      "Rave_components": {
+        "Rc": 0.12751093353500867,
+        "Rp": 0.18410803654189267
+      },
+      "diagnostics": {
+        "tissue_white_fraction": 0.8531542619456788,
+        "tissue_white_evaluable_pairs": 123,
+        "tissue_od": 0.1
+      },
+      "stain_distribution_metrics": {
+        "dab_global_mean_abs_error": 0.5232415569412487,
+        "dab_global_mean_signed_error": 0.38309299106896955,
+        "dab_histogram_wasserstein": 0.5817738212445474,
+        "dab_block_mean_mae_4x4": 0.5702211848702433,
+        "dab_expression_weighted_mae_4x4": 0.5690988671708471,
+        "dab_block_positive_fraction_mae_4x4": 0.3069481543343703,
+        "dab_block_mean_mae_8x8": 0.5969274630724642,
+        "dab_expression_weighted_mae_8x8": 0.6017898407962368,
+        "dab_block_positive_fraction_mae_8x8": 0.327325144426256,
+        "dab_block_mean_mae_16x16": 0.6206778677130108,
+        "dab_expression_weighted_mae_16x16": 0.6327515299042051,
+        "dab_block_positive_fraction_mae_16x16": 0.3477784549804658,
+        "dab_reference_tissue_pixels_total": 116308210
+      },
+      "checkpoint_sha256": "8079af874553427162918dd80e29077fe51befee5bd221a79a577ffc8d4960a3",
+      "checkpoint_step": 3424,
+      "policy_enabled": false,
+      "training_run": {
+        "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+        "seed": 1234,
+        "batch": 1,
+        "amp": "torch.float32",
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": 50,
+        "decay_epochs": 10,
+        "objective": "ppo",
+        "policy_weight_decay": 0.0,
+        "zero_action": true
+      },
+      "prediction_provenance_sha256": "7b6423610cc70044c0c8a7ea3600ad986cdf9740d2a9a85b18aacacfb2435cc9",
+      "per_image_metrics_sha256": "bac7088fba19887bac6b9c38c5342aaf4335ce94862bdf6745a8c9e05727dc97",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "edge_cosine": {
+        "n_pairs": 123,
+        "mean": 0.9890645068835436,
+        "std": 0.0024457217031469657,
+        "median": 0.9897699952125549,
+        "p10": 0.985574746131897,
+        "p90": 0.9914744853973388,
+        "formula": "reused scripts.verify_joint_local.expression_metrics: avg_pool2d(hematoxylin_map(normalize(rgb), cfg, domain),8), concatenate spatial differences, cosine between prediction/IHC and input HE edges",
+        "checkpoint_sha256": "8079af874553427162918dd80e29077fe51befee5bd221a79a577ffc8d4960a3",
+        "prediction_provenance_sha256": "7b6423610cc70044c0c8a7ea3600ad986cdf9740d2a9a85b18aacacfb2435cc9"
+      },
+      "regional_support": {
+        "n_pairs": 123,
+        "support_mae_32_mean": 0.36791510455976656,
+        "support_mae_32_sd": 0.07697519307614324,
+        "amount_mae_32_mean": 0.6377288101892161,
+        "amount_mae_32_sd": 0.12347713937938358,
+        "definition": "evaluation script regional CFM diagnostic: HER2 support threshold and continuous DAB amount errors, tissue-masked regional_average at 32 px; not used for training"
+      },
+      "n_pairs": 123,
+      "inference_seed": 1234,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "torch": "2.7.1+cu128",
+      "device": "NVIDIA GeForce RTX 5070 Ti",
+      "source_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "dev_cache_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4"
+    },
+    "zero_action_s5678_policy_off": {
+      "metrics": {
+        "SSIM": 0.006476265652831179,
+        "PSNR": 7.180032800873797,
+        "FID": 537.4404592027937,
+        "Rave": 0.23499474895095426
+      },
+      "Rave_components": {
+        "Rc": 0.19142475672139886,
+        "Rp": 0.27856474118050967
+      },
+      "diagnostics": {
+        "tissue_white_fraction": 0.7730493031164655,
+        "tissue_white_evaluable_pairs": 123,
+        "tissue_od": 0.1
+      },
+      "stain_distribution_metrics": {
+        "dab_global_mean_abs_error": 0.49415503414278195,
+        "dab_global_mean_signed_error": 0.33292632938542077,
+        "dab_histogram_wasserstein": 0.5833757211668075,
+        "dab_block_mean_mae_4x4": 0.5417887543373536,
+        "dab_expression_weighted_mae_4x4": 0.5436196126267979,
+        "dab_block_positive_fraction_mae_4x4": 0.3413042339059857,
+        "dab_block_mean_mae_8x8": 0.5673292764506143,
+        "dab_expression_weighted_mae_8x8": 0.5769132551175695,
+        "dab_block_positive_fraction_mae_8x8": 0.36101148234717395,
+        "dab_block_mean_mae_16x16": 0.5899867618649379,
+        "dab_expression_weighted_mae_16x16": 0.608360160601775,
+        "dab_block_positive_fraction_mae_16x16": 0.38072224876187166,
+        "dab_reference_tissue_pixels_total": 116308210
+      },
+      "checkpoint_sha256": "af550b7e283666b095800d0626bf9286a83ec5af767787204509828e90e86fbb",
+      "checkpoint_step": 3424,
+      "policy_enabled": false,
+      "training_run": {
+        "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+        "seed": 5678,
+        "batch": 1,
+        "amp": "torch.float32",
+        "schedule": "joint_flow_ppo_each_batch_v1",
+        "epochs": 50,
+        "decay_epochs": 10,
+        "objective": "ppo",
+        "policy_weight_decay": 0.0,
+        "zero_action": true
+      },
+      "prediction_provenance_sha256": "94ebbf8cbd9a9eb712df8598679929f4bc1393c9a3df3db85392e714099caa9b",
+      "per_image_metrics_sha256": "fbf3c3a92ce860ca372b6a7165c444147506c9d8a40c5206a82bdd05eb7d3329",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "edge_cosine": {
+        "n_pairs": 123,
+        "mean": 0.98482172760537,
+        "std": 0.0038804130000410905,
+        "median": 0.9858078360557556,
+        "p10": 0.9793429613113404,
+        "p90": 0.9887568593025208,
+        "formula": "reused scripts.verify_joint_local.expression_metrics: avg_pool2d(hematoxylin_map(normalize(rgb), cfg, domain),8), concatenate spatial differences, cosine between prediction/IHC and input HE edges",
+        "checkpoint_sha256": "af550b7e283666b095800d0626bf9286a83ec5af767787204509828e90e86fbb",
+        "prediction_provenance_sha256": "94ebbf8cbd9a9eb712df8598679929f4bc1393c9a3df3db85392e714099caa9b"
+      },
+      "regional_support": {
+        "n_pairs": 123,
+        "support_mae_32_mean": 0.3997068953950231,
+        "support_mae_32_sd": 0.08318864195041703,
+        "amount_mae_32_mean": 0.6036357352646385,
+        "amount_mae_32_sd": 0.13496303564649625,
+        "definition": "evaluation script regional CFM diagnostic: HER2 support threshold and continuous DAB amount errors, tissue-masked regional_average at 32 px; not used for training"
+      },
+      "n_pairs": 123,
+      "inference_seed": 1234,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "torch": "2.7.1+cu128",
+      "device": "NVIDIA GeForce RTX 5070 Ti",
+      "source_split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "dev_cache_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4"
+    }
+  },
+  "evaluation_elapsed_approx": {
+    "soft_full_path_s1234_policy_off": {
+      "output_directory_created_local": "2026-12-04 04:23:05",
+      "summary_written_local": "2026-12-04 04:26:37",
+      "elapsed_minutes_approx": 3.54
+    },
+    "soft_full_path_s1234_policy_on": {
+      "output_directory_created_local": "2026-12-04 04:19:30",
+      "summary_written_local": "2026-12-04 04:23:01",
+      "elapsed_minutes_approx": 3.52
+    },
+    "soft_full_path_s5678_policy_off": {
+      "output_directory_created_local": "2026-12-04 04:41:12",
+      "summary_written_local": "2026-12-04 04:44:46",
+      "elapsed_minutes_approx": 3.57
+    },
+    "soft_full_path_s5678_policy_on": {
+      "output_directory_created_local": "2026-12-04 04:37:35",
+      "summary_written_local": "2026-12-04 04:41:08",
+      "elapsed_minutes_approx": 3.56
+    },
+    "soft_time_s1234_policy_off": {
+      "output_directory_created_local": "2026-12-04 04:15:56",
+      "summary_written_local": "2026-12-04 04:19:26",
+      "elapsed_minutes_approx": 3.51
+    },
+    "soft_time_s1234_policy_on": {
+      "output_directory_created_local": "2026-12-04 04:12:23",
+      "summary_written_local": "2026-12-04 04:15:52",
+      "elapsed_minutes_approx": 3.49
+    },
+    "soft_time_s5678_policy_off": {
+      "output_directory_created_local": "2026-12-04 04:33:56",
+      "summary_written_local": "2026-12-04 04:37:31",
+      "elapsed_minutes_approx": 3.59
+    },
+    "soft_time_s5678_policy_on": {
+      "output_directory_created_local": "2026-12-04 04:30:18",
+      "summary_written_local": "2026-12-04 04:33:52",
+      "elapsed_minutes_approx": 3.57
+    },
+    "zero_action_s1234_policy_off": {
+      "output_directory_created_local": "2026-12-04 04:08:07",
+      "summary_written_local": "2026-12-04 04:12:02",
+      "elapsed_minutes_approx": 3.91
+    },
+    "zero_action_s5678_policy_off": {
+      "output_directory_created_local": "2026-12-04 04:26:41",
+      "summary_written_local": "2026-12-04 04:30:14",
+      "elapsed_minutes_approx": 3.55
+    }
+  },
+  "dependencies": {
+    "python": "3.12.4",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "pytorch_fid": "0.3.0",
+    "torchvision": "0.22.1+cu128",
+    "scikit_image": "0.26.0",
+    "scipy": "1.17.1",
+    "opencv": "4.13.0.92"
+  },
+  "code_tests": {
+    "pytest": "72 passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "training_gpu_probe": "3 groups per arm, all reached target, no OOM"
+  },
+  "fid_warning": "pytorch-fid emitted scipy LinAlgWarning: covariance product singular on 123-pair cohort; FID values are finite but should be treated as unstable exploratory estimates.",
+  "fiji_return_codes": [
+    1,
+    1
+  ],
+  "fiji_integrity": "all 20 reference/generated batches have 123/123 unique rows, exact done marker, 1024x1024, 8-bit; nonzero Fiji process exit retained as an execution anomaly."
+}
