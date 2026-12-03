@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from scripts.build_multisource_pilot import make_caches
+from scripts.diagnose_policy_step_interactions import print_completion
 from scripts.verify_joint_local import compare_rows, membrane_scores, ordered_pairs, stripe_modes
 
 
@@ -68,3 +69,12 @@ def test_stripe_probe_is_sensitive_to_axis_and_period():
     assert modes["rows_8"] > 0
     assert modes["rows_2"] == 0
     assert modes["columns_8"] == 0
+
+
+def test_policy_interaction_diagnostic_completion_is_valid_json(capsys):
+    print_completion("diagnostic-output", -0.125)
+
+    assert json.loads(capsys.readouterr().out) == {
+        "output": "diagnostic-output",
+        "interaction_residual_mean": -0.125,
+    }

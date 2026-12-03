@@ -1,0 +1,738 @@
+{
+  "source_commit": "93e8a09034383111e76b7221cdaa434e4b1af8f6",
+  "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+  "train_cache_index_sha256": "e4fd43d224a3fd721794bcbfe8349191c730213bdf5a7db24d2a972fb389c1a4",
+  "dev_cache_index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+  "pair_count": 123,
+  "source_prefix_count": 16,
+  "train_pair_count": 3424,
+  "train_prefix_count": 45,
+  "official_test_used": false,
+  "config_only_difference": "policy_trajectory_mode",
+  "diagnostic_script_sha256": "b47ab6c8dad0de22b202d4ac82a9781c16952345bf659b0727564c9680b094da",
+  "regression_test_file_sha256": "693b21bed37b1a65cc6d1a9417defe28ba71bd129a1f28ac493b844212a47c3c",
+  "training": {
+    "guarded_time_seed1234": {
+      "completed_groups": 1000,
+      "target_groups": 1000,
+      "stop_reason": "target_reached",
+      "checkpoint_sha256": "865a1fef05de435836b5622a8b7edf89eb34e71b580dfc47ef7e26c38023ab22",
+      "checkpoint_bytes": 49795350,
+      "log_sha256": "051c6262f9499bfb37e13aed58f6a1e46cae8c5427be7bcfda10d7f36741bc1c",
+      "nonfinite_log_records": 0,
+      "logged_samples": [
+        {
+          "groups": 1,
+          "signal_fraction": 1.0,
+          "accepted": 2,
+          "feasibility_rejection_fraction": 0.5
+        },
+        {
+          "groups": 500,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 1000,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        }
+      ],
+      "config_sha256": "5185923e4a52651208f4f6ccefc1a123d7abb04b8c2e3582dcf8aab46f0a02e5",
+      "elapsed_minutes_estimate": 11.41
+    },
+    "full_path_seed1234": {
+      "completed_groups": 1000,
+      "target_groups": 1000,
+      "stop_reason": "target_reached",
+      "checkpoint_sha256": "ffc7c045ca39c9e432bab948c4a0c8f38d31f2b075b045863125137b29df250b",
+      "checkpoint_bytes": 49795350,
+      "log_sha256": "ca09f5a50726204327deebb54d6d20d918b3d0db6602e7e546642285b237d420",
+      "nonfinite_log_records": 0,
+      "logged_samples": [
+        {
+          "groups": 1,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 500,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 1000,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        }
+      ],
+      "config_sha256": "c935c1bc2d8aab4755a42b929f40701e52db3ed635d1cf4b5cdb5dcb544e87ba",
+      "elapsed_minutes_estimate": 10.86
+    },
+    "guarded_time_seed5678": {
+      "completed_groups": 1000,
+      "target_groups": 1000,
+      "stop_reason": "target_reached",
+      "checkpoint_sha256": "6644734e83f8dda5e7ce8f8df85cb0c2cf4b7c89cb9aa9aef91d661d0eaed3ea",
+      "checkpoint_bytes": 49795350,
+      "log_sha256": "bd10817503001d5bd9a6388081a8c545eaf97394427fbc2be0fbf525d005d7ec",
+      "nonfinite_log_records": 0,
+      "logged_samples": [
+        {
+          "groups": 1,
+          "signal_fraction": 1.0,
+          "accepted": 2,
+          "feasibility_rejection_fraction": 0.75
+        },
+        {
+          "groups": 100,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 200,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 300,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 400,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 500,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 600,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 700,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 800,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 900,
+          "signal_fraction": 1.0,
+          "accepted": 2,
+          "feasibility_rejection_fraction": 0.75
+        },
+        {
+          "groups": 1000,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        }
+      ],
+      "config_sha256": "5185923e4a52651208f4f6ccefc1a123d7abb04b8c2e3582dcf8aab46f0a02e5",
+      "elapsed_minutes_estimate": 10.98
+    },
+    "full_path_seed5678": {
+      "completed_groups": 1000,
+      "target_groups": 1000,
+      "stop_reason": "target_reached",
+      "checkpoint_sha256": "bad233793942b845715ad708ecdeb73563a62a80721db00f7f1dd959a7a91c97",
+      "checkpoint_bytes": 49795350,
+      "log_sha256": "9f77f190be81424a0a915acaa5a11f929f1af89e8d2bd033f7278a06d454cf5e",
+      "nonfinite_log_records": 0,
+      "logged_samples": [
+        {
+          "groups": 1,
+          "signal_fraction": 0.5,
+          "accepted": 2,
+          "feasibility_rejection_fraction": 0.5
+        },
+        {
+          "groups": 100,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 200,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 300,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 400,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 500,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 600,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 700,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 800,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        },
+        {
+          "groups": 900,
+          "signal_fraction": 0.5,
+          "accepted": 2,
+          "feasibility_rejection_fraction": 0.5
+        },
+        {
+          "groups": 1000,
+          "signal_fraction": 0.0,
+          "accepted": 0,
+          "feasibility_rejection_fraction": 1.0
+        }
+      ],
+      "config_sha256": "c935c1bc2d8aab4755a42b929f40701e52db3ed635d1cf4b5cdb5dcb544e87ba",
+      "elapsed_minutes_estimate": 10.9
+    }
+  },
+  "evaluation": {
+    "guarded_time_seed1234_policy_on": {
+      "metrics": {
+        "SSIM": 0.008290525348763511,
+        "PSNR": 7.744683477871872,
+        "FID": 329.7155413671461,
+        "Rave": 0.29137014393501987
+      },
+      "Rc": 0.460593856286145,
+      "Rp": 0.12214643158389475,
+      "tissue_white_fraction": 0.5422923143954511,
+      "he_edge_cosine": 0.9800342742989703,
+      "n_pairs": 123,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "cache_index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+      "checkpoint_sha256": "865a1fef05de435836b5622a8b7edf89eb34e71b580dfc47ef7e26c38023ab22",
+      "per_image_csv_sha256": "9e0564035d6fe05610fa5c5a5d8f6b6e9c5732028c4c9c66574cffe7aa8fd105",
+      "prediction_provenance_sha256": "3d866d1fe00b041f8f5edd50f4bd9228ef69503775a6c818218ac07844f4e7d1",
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+      "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+      "fiji_calibration": "Uncalibrated OD",
+      "evaluate_maps_sha256": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+      "local_edge_csv_sha256": "d5bb0b061ab1e2e0b6b8e5948f79b27eaf91e659f636c4c7a3795dd796c68dde",
+      "fiji_coverage": [
+        {
+          "side": "reference",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        },
+        {
+          "side": "generated",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        }
+      ],
+      "prediction_files": 123,
+      "elapsed_minutes_estimate": 3.3,
+      "summary_sha256": "5618c5ba7d0dbb26723b08eee55ae1aa7eab110165b1a611b32e0e3360f61547"
+    },
+    "guarded_time_seed1234_policy_off": {
+      "metrics": {
+        "SSIM": 0.008290275151907047,
+        "PSNR": 7.744550621961358,
+        "FID": 329.70849825284694,
+        "Rave": 0.2912980420252123
+      },
+      "Rc": 0.46058574349663545,
+      "Rp": 0.12201034055378916,
+      "tissue_white_fraction": 0.5422885098273447,
+      "he_edge_cosine": 0.9800339927518271,
+      "n_pairs": 123,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "cache_index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+      "checkpoint_sha256": "865a1fef05de435836b5622a8b7edf89eb34e71b580dfc47ef7e26c38023ab22",
+      "per_image_csv_sha256": "f784cc45b794f0299a5bf0ac2647fa7f6de45957020e8143565e4e4d8c97259c",
+      "prediction_provenance_sha256": "0937e11afbd7bcb0e0a22978c3b63cc9849daf8aa079c26b17e8b3a5dad77c73",
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+      "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+      "fiji_calibration": "Uncalibrated OD",
+      "evaluate_maps_sha256": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+      "local_edge_csv_sha256": "8e65ac787631a0d3d0150f58f44c7213deffd67b584319e5ee488b0f41eedcca",
+      "fiji_coverage": [
+        {
+          "side": "reference",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        },
+        {
+          "side": "generated",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        }
+      ],
+      "prediction_files": 123,
+      "elapsed_minutes_estimate": 3.1,
+      "summary_sha256": "31b7c7ddd79100f6ecfaaf47bf8f9758ca461bfd2446670e6c1186af0f0d1811"
+    },
+    "full_path_seed1234_policy_on": {
+      "metrics": {
+        "SSIM": 0.008244945808431083,
+        "PSNR": 7.85240768654989,
+        "FID": 335.08314728625834,
+        "Rave": 0.2797778783955401
+      },
+      "Rc": 0.43716240337357376,
+      "Rp": 0.12239335341750644,
+      "tissue_white_fraction": 0.5573048953875678,
+      "he_edge_cosine": 0.980748055427055,
+      "n_pairs": 123,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "cache_index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+      "checkpoint_sha256": "ffc7c045ca39c9e432bab948c4a0c8f38d31f2b075b045863125137b29df250b",
+      "per_image_csv_sha256": "b2fac604aeec944970fb188a29934860474d50ec61fb604ddf036c26905d3295",
+      "prediction_provenance_sha256": "9f2540d063b5200d3f2cecf8befc4fad7e4dc89ea2c6446b3093f1ffa2e4fe54",
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+      "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+      "fiji_calibration": "Uncalibrated OD",
+      "evaluate_maps_sha256": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+      "local_edge_csv_sha256": "27279001a485eb5aadbef3022c129f9f96546899c7884ae2e0e6a8b0096fcbc3",
+      "fiji_coverage": [
+        {
+          "side": "reference",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        },
+        {
+          "side": "generated",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        }
+      ],
+      "prediction_files": 123,
+      "elapsed_minutes_estimate": 3.07,
+      "summary_sha256": "5d8b8ad85082514880b6fb5f605b85f41acabe0e3e38824ed2f76a382f977196"
+    },
+    "full_path_seed1234_policy_off": {
+      "metrics": {
+        "SSIM": 0.008244361196819261,
+        "PSNR": 7.852123986799423,
+        "FID": 335.08733707720353,
+        "Rave": 0.2796918278570212
+      },
+      "Rc": 0.43714798060875387,
+      "Rp": 0.12223567510528847,
+      "tissue_white_fraction": 0.5572941116431062,
+      "he_edge_cosine": 0.9807477021605019,
+      "n_pairs": 123,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "cache_index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+      "checkpoint_sha256": "ffc7c045ca39c9e432bab948c4a0c8f38d31f2b075b045863125137b29df250b",
+      "per_image_csv_sha256": "23fa29c702a62a556256dfd3bfe8846f54e034c10a085392d148de65a8803cff",
+      "prediction_provenance_sha256": "be486bd729d0110ba715548de1c0ab53c036ea7ebda37b811214460f906b1dbc",
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+      "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+      "fiji_calibration": "Uncalibrated OD",
+      "evaluate_maps_sha256": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+      "local_edge_csv_sha256": "06ef83391d7955bb27c021e88fae9fd5dcef85a9a483f2ae39e9ed4d42f06d8d",
+      "fiji_coverage": [
+        {
+          "side": "reference",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        },
+        {
+          "side": "generated",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        }
+      ],
+      "prediction_files": 123,
+      "elapsed_minutes_estimate": 3.05,
+      "summary_sha256": "85e7d0ebf9606406130620cbe6e275569ab5342c3dd7012cafbc6dc94645ba28"
+    },
+    "guarded_time_seed5678_policy_on": {
+      "metrics": {
+        "SSIM": 0.008170256530755366,
+        "PSNR": 7.947755522908892,
+        "FID": 325.5496118213085,
+        "Rave": 0.32644817029265977
+      },
+      "Rc": 0.43943816415523757,
+      "Rp": 0.213458176430082,
+      "tissue_white_fraction": 0.5495347660617906,
+      "he_edge_cosine": 0.982622760098155,
+      "n_pairs": 123,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "cache_index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+      "checkpoint_sha256": "6644734e83f8dda5e7ce8f8df85cb0c2cf4b7c89cb9aa9aef91d661d0eaed3ea",
+      "per_image_csv_sha256": "127dc706aac26463213e1d70651e28a3e70809899c420a922a99121d4d0febd8",
+      "prediction_provenance_sha256": "ac2a67351f582988458ced7c71946d6215f6215bdd7fe2a576c519ea48fac360",
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+      "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+      "fiji_calibration": "Uncalibrated OD",
+      "evaluate_maps_sha256": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+      "local_edge_csv_sha256": "4da5d4582cc0db51becf6775bcb7e4fd38a335f6e939cd7af5515a184e64a05a",
+      "fiji_coverage": [
+        {
+          "side": "reference",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        },
+        {
+          "side": "generated",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        }
+      ],
+      "prediction_files": 123,
+      "elapsed_minutes_estimate": 3.08,
+      "summary_sha256": "e831f80f8e780a2c5e1043420456b0aee98db230f796f17e8e1497e059c02688"
+    },
+    "guarded_time_seed5678_policy_off": {
+      "metrics": {
+        "SSIM": 0.008169925976766152,
+        "PSNR": 7.947583346153418,
+        "FID": 325.5585437944188,
+        "Rave": 0.3264186253204162
+      },
+      "Rc": 0.43942859860723216,
+      "Rp": 0.2134086520336002,
+      "tissue_white_fraction": 0.5495295939404866,
+      "he_edge_cosine": 0.9826224465680317,
+      "n_pairs": 123,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "cache_index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+      "checkpoint_sha256": "6644734e83f8dda5e7ce8f8df85cb0c2cf4b7c89cb9aa9aef91d661d0eaed3ea",
+      "per_image_csv_sha256": "cd6d31c18207de02013f189e88ce0797ca0e7ee82a8b4ee9f2eb79fd0c6ecdca",
+      "prediction_provenance_sha256": "0f0fd138066b1c817754fa1f19a5dbf957d4730ca2c3f094a280daf62069d544",
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+      "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+      "fiji_calibration": "Uncalibrated OD",
+      "evaluate_maps_sha256": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+      "local_edge_csv_sha256": "bf248538a9095c64d69d9cfc5571bce5b81c31a5c790d484c448753e9a9cb2fb",
+      "fiji_coverage": [
+        {
+          "side": "reference",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        },
+        {
+          "side": "generated",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        }
+      ],
+      "prediction_files": 123,
+      "elapsed_minutes_estimate": 2.89,
+      "summary_sha256": "a376f16764a2dc0774fb0c807a8e952a24ff6179acf183c00880a32c91f286ce"
+    },
+    "full_path_seed5678_policy_on": {
+      "metrics": {
+        "SSIM": 0.008143631600343686,
+        "PSNR": 7.912206441073456,
+        "FID": 322.5284710533542,
+        "Rave": 0.32089305959325
+      },
+      "Rc": 0.43437758941046706,
+      "Rp": 0.20740852977603286,
+      "tissue_white_fraction": 0.5489482557652,
+      "he_edge_cosine": 0.9827104264158544,
+      "n_pairs": 123,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "cache_index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+      "checkpoint_sha256": "bad233793942b845715ad708ecdeb73563a62a80721db00f7f1dd959a7a91c97",
+      "per_image_csv_sha256": "8bf01461320ba651a08bb19cd33db37e6f14dad9388c961507341065ff0d0813",
+      "prediction_provenance_sha256": "26790386afa0486e75838d67dc4aab68e3484b14df5597b0b41d4d57f063317a",
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+      "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+      "fiji_calibration": "Uncalibrated OD",
+      "evaluate_maps_sha256": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+      "local_edge_csv_sha256": "4ed7e7d1b4ae4cbe1d99db4e93e780041189d92bb5d28bc81f5cc4c280e81529",
+      "fiji_coverage": [
+        {
+          "side": "reference",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        },
+        {
+          "side": "generated",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        }
+      ],
+      "prediction_files": 123,
+      "elapsed_minutes_estimate": 2.99,
+      "summary_sha256": "39eb3aff07ef218c9a79ee1440b3cb1bc357a1d7b327d7ae5179f6bbcb8ea5a4"
+    },
+    "full_path_seed5678_policy_off": {
+      "metrics": {
+        "SSIM": 0.008143468839580234,
+        "PSNR": 7.912128332003992,
+        "FID": 322.5355063833323,
+        "Rave": 0.32089155018200527
+      },
+      "Rc": 0.4343729519184766,
+      "Rp": 0.20741014844553396,
+      "tissue_white_fraction": 0.5489458610206563,
+      "he_edge_cosine": 0.9827101109473686,
+      "n_pairs": 123,
+      "native_size_px": [
+        1024,
+        1024
+      ],
+      "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+      "cache_index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+      "checkpoint_sha256": "bad233793942b845715ad708ecdeb73563a62a80721db00f7f1dd959a7a91c97",
+      "per_image_csv_sha256": "843ae9eb15cc468cbc320bec34c494ed2acae693e5ebf19d3229d2c68a760f14",
+      "prediction_provenance_sha256": "4784172b6a24830c3db1195ba5570c1115383e1f6004148f98dee1142dbe0616",
+      "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+      "fiji_exit_codes": [
+        1,
+        1
+      ],
+      "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+      "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+      "fiji_calibration": "Uncalibrated OD",
+      "evaluate_maps_sha256": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+      "local_edge_csv_sha256": "549d7d73b254ddf91618075f3611cf4402616e1360ec5564500db53e90c90613",
+      "fiji_coverage": [
+        {
+          "side": "reference",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        },
+        {
+          "side": "generated",
+          "rows": 123,
+          "unique_stems": 123,
+          "done_marker": "123",
+          "done": true
+        }
+      ],
+      "prediction_files": 123,
+      "elapsed_minutes_estimate": 2.98,
+      "summary_sha256": "6ab7a248d6b36155920b71b524e888b8fb086adfd4b948b094b582444f1dc740"
+    }
+  },
+  "primary_seed_comparisons": {
+    "1234": {
+      "delta_fullpath_on_vs_guarded_on": {
+        "SSIM": -4.557954033242856e-05,
+        "PSNR": 0.10772420867801813,
+        "FID": 5.367605919112236,
+        "Rave": -0.011592265539479785,
+        "Rc": -0.02343145291257126,
+        "Rp": 0.00024692183361169073,
+        "tissue_white_fraction": 0.015012580992116664,
+        "he_edge_cosine": 0.0007137811280847339
+      },
+      "criterion_pass": {
+        "Rave": false,
+        "Rc": false,
+        "Rp": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": false,
+        "tissue_white_fraction": false,
+        "he_edge_cosine": true
+      },
+      "seed_pass": false
+    },
+    "5678": {
+      "delta_fullpath_on_vs_guarded_on": {
+        "SSIM": -2.662493041167939e-05,
+        "PSNR": -0.035549081835435814,
+        "FID": -3.0211407679542504,
+        "Rave": -0.005555110699409782,
+        "Rc": -0.005060574744770507,
+        "Rp": -0.00604964665404914,
+        "tissue_white_fraction": -0.0005865102965906255,
+        "he_edge_cosine": 8.766631769940858e-05
+      },
+      "criterion_pass": {
+        "Rave": false,
+        "Rc": true,
+        "Rp": true,
+        "SSIM": true,
+        "PSNR": true,
+        "FID": true,
+        "tissue_white_fraction": true,
+        "he_edge_cosine": true
+      },
+      "seed_pass": false
+    }
+  },
+  "same_checkpoint_policy_on_minus_off": {
+    "guarded_time_seed1234": {
+      "SSIM": 2.5019685646367196e-07,
+      "PSNR": 0.0001328559105138183,
+      "FID": 0.007043114299165154,
+      "Rave": 7.210190980755371e-05,
+      "Rc": 8.112789509573393e-06,
+      "Rp": 0.00013609103010558954,
+      "tissue_white_fraction": 3.804568106446915e-06,
+      "he_edge_cosine": 2.8154714315498097e-07
+    },
+    "full_path_seed1234": {
+      "SSIM": 5.84611611821606e-07,
+      "PSNR": 0.00028369975046693696,
+      "FID": -0.0041897909451904525,
+      "Rave": 8.605053851890032e-05,
+      "Rc": 1.4422764819888023e-05,
+      "Rp": 0.00015767831221796813,
+      "tissue_white_fraction": 1.0783744461617673e-05,
+      "he_edge_cosine": 3.5326655312140076e-07
+    },
+    "guarded_time_seed5678": {
+      "SSIM": 3.3055398921365275e-07,
+      "PSNR": 0.0001721767554743181,
+      "FID": -0.0089319731103501,
+      "Rave": 2.95449722435559e-05,
+      "Rc": 9.565548005407987e-06,
+      "Rp": 4.952439648178708e-05,
+      "tissue_white_fraction": 5.172121304020116e-06,
+      "he_edge_cosine": 3.135301233081478e-07
+    },
+    "full_path_seed5678": {
+      "SSIM": 1.6276076345196622e-07,
+      "PSNR": 7.810906946392748e-05,
+      "FID": -0.007035329978066329,
+      "Rave": 1.5094112447155972e-06,
+      "Rc": 4.6374919904779155e-06,
+      "Rp": -1.6186695011022323e-06,
+      "tissue_white_fraction": 2.3947445436656167e-06,
+      "he_edge_cosine": 3.154684857786805e-07
+    }
+  },
+  "all_seeds_pass": false,
+  "decision": "do_not_advance_full_path_candidate"
+}

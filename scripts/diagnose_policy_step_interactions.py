@@ -31,6 +31,13 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def print_completion(output, interaction_residual_mean):
+    print(json.dumps({
+        "output": str(output),
+        "interaction_residual_mean": interaction_residual_mean,
+    }), flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, required=True)
@@ -158,8 +165,7 @@ def main():
         "full_reward_interaction_residual_abs_mean": statistics.fmean(abs(value) for value in residuals),
     }
     (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"output": str(args.output), "interaction_residual_mean": summary[
-        "full_reward_interaction_residual_mean"]}, flush=True))
+    print_completion(args.output, summary["full_reward_interaction_residual_mean"])
 
 
 if __name__ == "__main__":

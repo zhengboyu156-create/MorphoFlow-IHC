@@ -1,0 +1,100 @@
+{
+  "cohort": "development",
+  "split_sha256": "b0ef81524ef92bcde827bc98946d68a96142e2a140a4057664f3a13996f622a3",
+  "cache_index_sha256": "df186c7adc72afe2223df168f6359491c730213bdf5a7db24d2a972fb389c1a4",
+  "excluded_pairs": [],
+  "checkpoint_sha256": "ffc7c045ca39c9e432bab948c4a0c8f38d31f2b075b045863125137b29df250b",
+  "checkpoint_stage": "rl",
+  "checkpoint_step": 1000,
+  "training_run": {
+    "cache_index_sha256": "e4fd43d224a3fd721794bcbfe834919a79bd57a48acd9dbafec2260f05bce1cb",
+    "seed": 1234,
+    "batch": 1,
+    "amp": "torch.float32",
+    "schedule": "joint_flow_ppo_each_batch_v1",
+    "epochs": 50,
+    "decay_epochs": 10,
+    "objective": "ppo"
+  },
+  "policy_enabled": false,
+  "protect_policy_white": false,
+  "comparison_protocol": null,
+  "maps_source_commit": "38074ab423a69401a4f4aa8885b01d6250b1a054",
+  "inference_precision": "FP32_no_TF32",
+  "seed": 1234,
+  "noise_seed_policy": "shared development seed",
+  "torch": "2.7.1+cu128",
+  "cuda": "12.8",
+  "device": "NVIDIA GeForce RTX 5070 Ti",
+  "inference_code_sha256": {
+    "scripts\\evaluate_maps.py": "d1bf5c358c1d6965eb482eef990742c676d44f10e485a28b6e9670f2f950dbef",
+    "morphoflow_ihc\\__init__.py": "8264e4fa34a4a501f85ecf394713fac74164da4d7a4f8f2e423c377cbbae2b4a",
+    "morphoflow_ihc\\__main__.py": "87542982f474f2d3ba4df407bb248a2a04224155d522841128b131e6c561b7f3",
+    "morphoflow_ihc\\cli.py": "f3bea5d1f86ea06c4b488ed46fb19e63d62135b86504b5044079886128f4d713",
+    "morphoflow_ihc\\config.py": "235713196fa122928bcce2e56889120837a9b41e4f90b81d4994c8896fd14418",
+    "morphoflow_ihc\\data.py": "d10b3b074e118c0aafc8d7205432f63ece584aeb13d2b3490648bfe320cf7689",
+    "morphoflow_ihc\\engine.py": "52a1a44edb8aabb41222bebba86aee7f675765ab6bd0ed1a3f2e5c63f25f3e3a",
+    "morphoflow_ihc\\maps_protocol.py": "317e6cc847d11048d3a42096686bb3fa954813b5154f323b2dff9a82aac60cc7",
+    "morphoflow_ihc\\model.py": "0d8b4c1afe8ae1676db61831e01a10ad905f109c987290f74621216d0a127d52",
+    "morphoflow_ihc\\morphology.py": "c75f71a342fbb5f3c3badf80c4b7979b3a3b5bee135c464196838f8eb6268987",
+    "morphoflow_ihc\\patchnce.py": "4a10048afd7b4391136c90774b5ec71052e4b5d7c12c57256a6a844f76aa0d6d",
+    "morphoflow_ihc\\quality.py": "23e0d51d9442355c33dd2308917e98e7bea4b297107eed9bb6cb5440f10d8d5c",
+    "morphoflow_ihc\\stain_metrics.py": "4218aa0269713f11649c0e3523e30375fe867da35e0c0975f82fc1ba1fcb3912",
+    "morphoflow_ihc\\stains.py": "7e385e1915cec0551f4fa21606dd63cc12be5e6b4772fcc0925d5526858f37d1",
+    "morphoflow_ihc\\trajectory.py": "564d3d1e79d94122d9add20279e4784037bdbe854f6a0b87c35a0ab5bf4cb684"
+  },
+  "n_pairs": 123,
+  "native_size_px": [
+    1024,
+    1024
+  ],
+  "metrics": {
+    "SSIM": 0.008244361196819261,
+    "PSNR": 7.852123986799423,
+    "FID": 335.08733707720353,
+    "Rave": 0.2796918278570212
+  },
+  "stain_distribution_metrics": {
+    "dab_global_mean_abs_error": 0.40365094290506864,
+    "dab_global_mean_signed_error": 0.16937840286766198,
+    "dab_histogram_wasserstein": 0.4784765434816574,
+    "dab_block_mean_mae_4x4": 0.4457409828333411,
+    "dab_expression_weighted_mae_4x4": 0.4566450676552912,
+    "dab_block_positive_fraction_mae_4x4": 0.31852041510740686,
+    "dab_block_mean_mae_8x8": 0.4680466926432141,
+    "dab_expression_weighted_mae_8x8": 0.4910655323201636,
+    "dab_block_positive_fraction_mae_8x8": 0.33892170199178484,
+    "dab_block_mean_mae_16x16": 0.48771672233549107,
+    "dab_expression_weighted_mae_16x16": 0.5236324808688694,
+    "dab_block_positive_fraction_mae_16x16": 0.35970494681386456,
+    "dab_reference_tissue_pixels_total": 116308210
+  },
+  "stain_metric_scope": "Paired-image diagnostics: DAB amount/histogram and coarse blocks; not cell-level or membrane localization. Serial-section registration can affect scores.",
+  "Rave_components": {
+    "Rc": 0.43714798060875387,
+    "Rp": 0.12223567510528847
+  },
+  "diagnostics": {
+    "tissue_white_fraction": 0.5572941116431062,
+    "tissue_white_evaluable_pairs": 123,
+    "tissue_od": 0.1
+  },
+  "backend": {
+    "pytorch-fid": "0.3.0",
+    "FID_dimensions": 2048,
+    "torchvision": "0.22.1+cu128",
+    "scikit-image": "0.26.0",
+    "scipy": "1.17.1",
+    "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+    "opencv": "5.0.0",
+    "fiji_calibration": "Uncalibrated OD",
+    "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+    "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+    "fiji_exit_codes": [
+      1,
+      1
+    ]
+  },
+  "prediction_provenance_sha256": "be486bd729d0110ba715548de1c0ab53c036ea7ebda37b811214460f906b1dbc",
+  "per_image_metrics_sha256": "23fa29c702a62a556256dfd3bfe8846f54e034c10a085392d148de65a8803cff"
+}
