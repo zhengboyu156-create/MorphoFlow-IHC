@@ -187,7 +187,7 @@ def main():
                 per_model[name] = metrics
                 rows.append({"pair_id": pair_id, "source_prefix": pair_id.split("/", 1)[0],
                              "crop_seed": sample_seed, "model": name, **metrics})
-            if cfg.policy_trajectory_mode == "counterfactual_time":
+            if cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}:
                 trajectory_diagnostics = policy_mean_diagnostics(
                     ppo_model, ppo_policy, he, target_image, marker_id, noise
                 )

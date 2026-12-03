@@ -209,11 +209,124 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
             action_step, rejection_fraction)
 
 
+def sample_policy_step_mask(model, policy, h, marker, noise, active_steps):
+    """Render a deterministic policy-on/off mask over the flow solver steps."""
+    cfg = model.cfg
+    if (len(active_steps) != cfg.ode_steps
+            or any(type(active) is not bool for active in active_steps)):
+        raise ValueError("A policy step mask must have one entry per Euler interval")
+    times = grid(model, noise)
+    structure = morphology_channels(h, cfg, "HE")
+    state = noise
+    for index, active in enumerate(active_steps):
+        base = model.velocity(times[index], state, h, marker)
+        target = tuple((side + 3) // 4 for side in structure.shape[-2:])
+        observation = policy.observation(
+            h, state, base, morphology_weights(structure, target), times[index]
+        )
+        action = (policy(observation) if active else
+                  base.new_zeros((base.shape[0], 3, *observation.shape[-2:])))
+        dt = times[index + 1] - times[index]
+        state = state + dt * corrected_velocity(model, base, action, state=state, dt=dt)
+    return model.render_state(state)
+
+
+@torch.no_grad()
+def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
+    """Collect one stochastic full-policy path and leave-one-time-step-out returns.
+
+    Each counterfactual shares the full path's prefix and per-step Gaussian
+    exploration noise. At the ablated step its action is zero; later policy
+    means are recomputed on the counterfactual state. The returned advantage
+    for step k is the paired terminal reward difference R(full)-R(path without k).
+    """
+    cfg = model.cfg
+    times = grid(model, noise)
+    structure = morphology_channels(h, cfg, "HE")
+    state = noise
+    states, observations, means, actions, log_probs, epsilons = [], [], [], [], [], []
+    for index in range(cfg.ode_steps):
+        states.append(state)
+        base = model.velocity(times[index], state, h, marker)
+        target = tuple((side + 3) // 4 for side in structure.shape[-2:])
+        observation = policy.observation(
+            h, state, base, morphology_weights(structure, target), times[index]
+        )
+        mean = policy(observation)
+        epsilon = torch.randn_like(mean)
+        action = mean + cfg.action_std * epsilon
+        log_prob = action_distribution(mean, cfg.action_std).log_prob(action)
+        dt = times[index + 1] - times[index]
+        state = state + dt * corrected_velocity(
+            model, base, action, state=state, dt=dt
+        )
+        observations.append(observation)
+        means.append(mean)
+        actions.append(action)
+        log_probs.append(log_prob)
+        epsilons.append(epsilon)
+
+    full_rgb = model.render_state(state)
+    prepared = reward_reference(reference, cfg, marker)
+    full_reward = paired_expression_reward(
+        model, full_rgb, reference, marker, prepared=prepared
+    )
+    fine_prepared = None
+    if cfg.policy_counterfactual_feasibility_gate:
+        fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region)
+        full_support = paired_expression_reward_components(
+            model, full_rgb, reference, marker, prepared=fine_prepared
+        )["support_score"]
+        full_white = paired_tissue_white_fraction(full_rgb, reference, cfg)
+
+    baselines, advantages, rejected = [], [], []
+    for ablated_step in range(cfg.ode_steps):
+        counterfactual_state = states[ablated_step]
+        for index in range(ablated_step, cfg.ode_steps):
+            base = model.velocity(times[index], counterfactual_state, h, marker)
+            if index == ablated_step:
+                action = torch.zeros_like(means[index])
+            else:
+                target = tuple((side + 3) // 4 for side in structure.shape[-2:])
+                observation = policy.observation(
+                    h, counterfactual_state, base,
+                    morphology_weights(structure, target), times[index]
+                )
+                action = policy(observation) + cfg.action_std * epsilons[index]
+            dt = times[index + 1] - times[index]
+            counterfactual_state = counterfactual_state + dt * corrected_velocity(
+                model, base, action, state=counterfactual_state, dt=dt
+            )
+        counterfactual_rgb = model.render_state(counterfactual_state)
+        baseline_reward = paired_expression_reward(
+            model, counterfactual_rgb, reference, marker, prepared=prepared
+        )
+        advantage = full_reward - baseline_reward
+        is_rejected = torch.zeros_like(advantage, dtype=torch.bool)
+        if cfg.policy_counterfactual_feasibility_gate:
+            baseline_support = paired_expression_reward_components(
+                model, counterfactual_rgb, reference, marker, prepared=fine_prepared
+            )["support_score"]
+            baseline_white = paired_tissue_white_fraction(counterfactual_rgb, reference, cfg)
+            is_rejected = ((full_support < baseline_support - 1e-6)
+                           | (full_white > baseline_white + 1e-6))
+            advantage = torch.where(is_rejected, torch.zeros_like(advantage), advantage)
+        baselines.append(baseline_reward)
+        advantages.append(advantage)
+        rejected.append(is_rejected.float())
+
+    return (
+        torch.stack(observations), torch.stack(means), torch.stack(actions),
+        torch.stack(log_probs), torch.stack(advantages), torch.stack(baselines),
+        torch.stack(rejected).mean(),
+    )
+
+
 def sample_rgb(model, h, marker, noise, policy=None):
     times = grid(model, noise)
     if policy is None:
         return model.render_state(integrate(model, h, marker, noise, times))
-    if model.cfg.policy_trajectory_mode == "counterfactual_time":
+    if model.cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}:
         structure = morphology_channels(h, model.cfg, "HE")
         state = noise
         for index in range(model.cfg.ode_steps):
@@ -227,7 +340,7 @@ def sample_rgb(model, h, marker, noise, policy=None):
 
 def sample_policy_pair(model, h, marker, noise, policy):
     """Render the policy and its zero-correction control with a shared Euler prefix."""
-    if model.cfg.policy_trajectory_mode == "counterfactual_time":
+    if model.cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}:
         return sample_rgb(model, h, marker, noise, policy), sample_rgb(model, h, marker, noise, None)
     times = grid(model, noise)
     state, base, observation = policy_state(model, policy, h, marker, noise, times)
@@ -342,7 +455,7 @@ def counterfactual_feasibility_gate(rewards, support_scores, white_fractions,
 @torch.no_grad()
 def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
     """Compare deployment and zero actions at the same state on the same batch."""
-    if model.cfg.policy_trajectory_mode == "counterfactual_time":
+    if model.cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}:
         guided, baseline = sample_policy_pair(model, he, marker, noise, policy)
         prepared = reward_reference(reference, model.cfg, marker)
         guided_reward = paired_expression_reward(model, guided, reference, marker, prepared=prepared)
@@ -382,6 +495,12 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
 
 
 def collect(model, policy, he, reference, marker, *, direct=False):
+    if model.cfg.policy_trajectory_mode == "full_path_counterfactual":
+        if direct:
+            raise ValueError("full_path_counterfactual currently uses the PPO objective")
+        return sample_full_path_counterfactual(
+            model, policy, he, marker, torch.randn_like(he), reference
+        )
     if model.cfg.policy_trajectory_mode == "counterfactual_time":
         if direct:
             raise ValueError("counterfactual_time currently uses the PPO objective")
@@ -467,6 +586,8 @@ def direct_policy_update(policy, optimizer, experience, cfg, scaler=None):
 
 
 def policy_update(policy, optimizer, experience, cfg, passes=2):
+    if cfg.policy_trajectory_mode == "full_path_counterfactual":
+        return _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, passes)
     observation, old_mean, actions, old_log_prob, rewards = experience[:5]
     baseline_reward = experience[5] if len(experience) > 5 else None
     sampled_step = experience[6] if len(experience) > 6 else None
@@ -506,6 +627,65 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
         torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
         optimizer.step()
         kl = action_kl(policy, observation[informative], old_mean[informative], cfg)
+        stats["policy_loss"], stats["kl"] = loss.item(), kl.item()
+        if not torch.isfinite(kl) or kl > cfg.kl_limit:
+            policy.load_state_dict(before[0])
+            optimizer.load_state_dict(before[1])
+            break
+        stats["accepted"] += 1
+    return stats
+
+
+def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, passes):
+    observations, old_means, actions, old_log_prob, advantages, baselines, rejection = experience
+    if (observations.ndim != 5 or observations.shape[0] != cfg.ode_steps
+            or old_means.shape[:2] != observations.shape[:2]
+            or actions.shape[:2] != observations.shape[:2]
+            or old_log_prob.shape != advantages.shape
+            or advantages.shape != baselines.shape
+            or advantages.shape != observations.shape[:2]):
+        raise ValueError("Full-path PPO experience must have matching [steps, batch, ...] tensors")
+    if not torch.isfinite(advantages).all() or not torch.isfinite(baselines).all():
+        raise FloatingPointError("Nonfinite leave-one-step-out return")
+    informative = advantages.abs() >= cfg.min_reward_spread
+    stats = {
+        "reward": baselines.mean().item(),
+        "spread": advantages.abs().mean().item(),
+        "spread_median": advantages.abs().median().item(),
+        "signal_fraction": informative.float().mean().item(),
+        "candidate0_win_rate": (advantages > 0).float().mean().item(),
+        "counterfactual_loo_advantage": advantages.mean().item(),
+        "feasibility_rejection_fraction": float(rejection),
+        "accepted": 0,
+        "policy_loss": 0.0,
+        "kl": 0.0,
+    }
+    if not informative.any():
+        return stats
+    flat_obs = observations.reshape(-1, *observations.shape[2:])
+    flat_means = old_means.reshape(-1, *old_means.shape[2:]).detach()
+    flat_actions = actions.reshape(-1, *actions.shape[2:])
+    flat_log_prob = old_log_prob.reshape(-1)
+    flat_advantages = advantages.reshape(-1)
+    flat_informative = informative.reshape(-1)
+    for _ in range(passes):
+        before = deepcopy(policy.state_dict()), deepcopy(optimizer.state_dict())
+        optimizer.zero_grad(set_to_none=True)
+        dist = action_distribution(policy(flat_obs[flat_informative]), cfg.action_std)
+        ratio = (dist.log_prob(flat_actions[flat_informative])
+                 - flat_log_prob[flat_informative]).clamp(-30, 30).exp()
+        selected_advantage = flat_advantages[flat_informative]
+        surrogate = torch.minimum(
+            ratio * selected_advantage,
+            ratio.clamp(1 - cfg.ppo_clip, 1 + cfg.ppo_clip) * selected_advantage,
+        )
+        loss = -surrogate.mean()
+        if not torch.isfinite(loss):
+            raise FloatingPointError("Nonfinite leave-one-step-out PPO loss")
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
+        optimizer.step()
+        kl = action_kl(policy, flat_obs[flat_informative], flat_means[flat_informative], cfg)
         stats["policy_loss"], stats["kl"] = loss.item(), kl.item()
         if not torch.isfinite(kl) or kl > cfg.kl_limit:
             policy.load_state_dict(before[0])

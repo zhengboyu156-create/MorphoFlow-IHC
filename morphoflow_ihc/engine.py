@@ -447,8 +447,9 @@ def train_policy(args):
     optimizer = torch.optim.AdamW(policy.parameters(), lr=policy_lr)
     groups = 0
     objective = args.objective
-    if cfg.policy_trajectory_mode == "counterfactual_time" and objective != "ppo":
-        raise ValueError("counterfactual_time currently requires the PPO policy objective")
+    if (cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}
+            and objective != "ppo"):
+        raise ValueError(f"{cfg.policy_trajectory_mode} currently requires the PPO policy objective")
     if state["stage"] == "rl":
         if (state.get("policy_objective") or "ppo") != objective:
             raise ValueError("Start both objectives from the same base flow checkpoint")

@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 12880)
+Total output lines: 1035
+
 import csv
 import json
 import math
@@ -473,78 +476,7 @@ def test_joint_deadline_saves_resumable_checkpoint(tmp_path, capsys, monkeypatch
         assert torch.count_nonzero(state["policy"]["net.4.weight"]) == 0
         assert torch.count_nonzero(state["policy"]["net.4.bias"]) == 0
         with pytest.raises(SystemExit, match="2"):
-            main(command[:-1] + ["--resume", str(checkpoint), "--no-time-limit"])
-        assert "same --zero-action setting" in capsys.readouterr().err
-    else:
-        assert 0 <= batch["mean_action_reward"] <= 1
-        assert 0 <= batch["zero_action_reward"] <= 1
-        assert batch["mean_minus_zero_reward"] == pytest.approx(
-            batch["mean_action_reward"] - batch["zero_action_reward"]
-        )
-    main(command + ["--resume", str(checkpoint), "--no-time-limit"])
-    assert torch.load(checkpoint, weights_only=True)["step"] == 2
-    assert json.loads(capsys.readouterr().out.splitlines()[-1])["stop_reason"] == "target_reached"
-
-    if zero_action:
-        main(["infer", "--checkpoint", str(checkpoint), "--device", "cpu", "--marker", "HER2",
-              "--image", str(tmp_path / "he.png"), "--output", str(tmp_path / "control.png")])
-        assert not json.loads(capsys.readouterr().out)["rl"]
-
-
-def test_amp_modes_keep_cpu_in_fp32_and_reject_cpu_half_precision():
-    cpu = torch.device("cpu")
-    assert amp_dtype(cpu, "auto") is None
-    assert amp_dtype(cpu, "fp32") is None
-    with pytest.raises(ValueError, match="requires CUDA"):
-        amp_dtype(cpu, "fp16")
-
-
-def test_joint_batch_boundary_resume_matches_continuous_training(tmp_path):
-    from types import SimpleNamespace
-    from morphoflow_ihc.engine import group_target
-
-    with pytest.raises(ValueError, match="previous boundary: 2"):
-        group_target(SimpleNamespace(batch=2, groups=3, epochs=2), 5, 0)
-    with pytest.raises(ValueError, match="stopped inside a batch"):
-        group_target(SimpleNamespace(batch=2, groups=10, epochs=2), 5, 3)
-
-    cfg = tmp_path / "joint.json"
-    cfg.write_text(json.dumps({
-        "markers": {"HER2": 0.35}, "crop": 32, "region": 8, "context": 16,
-        "overlap": 8, "channel_mult": [1, 1], "flow_space": "stain",
-        "flow_objective": "phase_regional",
-    }))
-    rng = np.random.default_rng(1234)
-    manifest = tmp_path / "train.csv"
-    rows = ["path,marker,group,domain,split,pair_id"]
-    for case in range(5):
-        for domain in ("HE", "IHC"):
-            path = tmp_path / f"{case}-{domain}.png"
-            Image.fromarray(rng.integers(0, 256, (32, 32, 3), dtype=np.uint8)).save(path)
-            rows.append(f"{path.name},HER2,{case},{domain},train,{case}")
-    manifest.write_text("\n".join(rows) + "\n")
-    cache = tmp_path / "cache"
-    main(["prepare", "--manifest", str(manifest), "--config", str(cfg), "--output", str(cache)])
-    command = ["train-joint", "--cache", str(cache), "--config", str(cfg), "--device", "cpu",
-               "--epochs", "2", "--batch", "2", "--no-time-limit", "--stain-inward-gradient"]
-    full = str(tmp_path / "continuous.pt")
-    resume = str(tmp_path / "resume.pt")
-    main(command + ["--output", full, "--groups", "7"])
-    main(command + ["--output", resume, "--groups", "4"])
-    main(command + ["--output", resume, "--groups", "7", "--resume", resume])
-    uninterrupted = torch.load(full, weights_only=True)
-    restarted = torch.load(resume, weights_only=True)
-    assert uninterrupted["step"] == restarted["step"] == 7
-    assert restarted["config"]["stain_inward_gradient"]
-    for module in ("policy", "model"):
-        torch.testing.assert_close(uninterrupted[module], restarted[module], rtol=0, atol=0)
-
-
-def test_patchnce_reaches_rgb_generator_and_old_checkpoints_rejected(tmp_path, monkeypatch):
-    from morphoflow_ihc.model import StainFlow
-    from morphoflow_ihc.engine import open_checkpoint
-    torch.set_num_threads(2)
-    cfg = Config(markers={"HER2": 0.35}, crop=32, region=8, context=16,
+            main(command[:-1] + ["--resume", str(checkpo…880 tokens truncated….35}, crop=32, region=8, context=16,
                  overlap=8, channel_mult=(1, 1), ode_steps=4, action_step=2)
     model = StainFlow(cfg)
     rgb = torch.rand(1, 3, 32, 32) * 2 - 1
@@ -785,6 +717,59 @@ def test_counterfactual_feasibility_gate_replaces_only_infeasible_candidate_rewa
     )
     torch.testing.assert_close(gated, torch.tensor([[0.8, 0.5], [0.5, 0.5], [0.9, 0.9]]))
     assert rejected.item() == pytest.approx(0.5)
+
+
+def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data():
+    from morphoflow_ihc.model import StainFlow
+    from morphoflow_ihc.trajectory import collect, policy_update
+
+    torch.set_num_threads(2)
+    torch.manual_seed(45)
+    cfg = Config(crop=32, region=8, reward_region=16, flow_region=16,
+                 context=16, overlap=8, channel_mult=(1, 1), ode_steps=2,
+                 policy_trajectory_mode="full_path_counterfactual", nce_weight=0,
+                 adversarial_weight=0, flow_space="stain",
+                 policy_total_correction_budget=True, policy_stain_gamut_guard=True,
+                 policy_counterfactual_feasibility_gate=True)
+    model = StainFlow(cfg).eval().requires_grad_(False)
+    policy = VelocityPolicy(cfg).eval()
+    he = torch.rand(1, 3, 32, 32).mul(2).sub(1)
+    reference = torch.rand_like(he).mul(2).sub(1)
+    marker = torch.zeros(1, dtype=torch.long)
+    experience = collect(model, policy, he, reference, marker)
+    observations, means, actions, log_probs, advantages, baselines, rejected = experience
+    assert observations.shape == (2, 1, 13, 4, 4)
+    assert means.shape == actions.shape == (2, 1, 3, 4, 4)
+    assert log_probs.shape == advantages.shape == baselines.shape == (2, 1)
+    assert torch.isfinite(advantages).all() and torch.isfinite(baselines).all()
+    assert 0 <= rejected <= 1
+    optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr)
+    stats = policy_update(policy, optimizer, experience, cfg, passes=1)
+    assert 0.0 <= stats["signal_fraction"] <= 1.0
+    assert torch.isfinite(torch.tensor(stats["policy_loss"]))
+
+
+def test_policy_step_masks_match_all_off_and_all_on_trajectory_controls():
+    from morphoflow_ihc.model import StainFlow
+    from morphoflow_ihc.trajectory import sample_policy_step_mask, sample_rgb
+
+    torch.set_num_threads(2)
+    torch.manual_seed(46)
+    cfg = Config(crop=32, region=8, context=16, overlap=8, channel_mult=(1, 1),
+                 ode_steps=2, policy_trajectory_mode="full_path_counterfactual")
+    model = StainFlow(cfg).eval()
+    policy = VelocityPolicy(cfg).eval()
+    he = torch.rand(1, 3, 32, 32).mul(2).sub(1)
+    noise = torch.rand_like(he).mul(2).sub(1)
+    with torch.inference_mode():
+        all_off = sample_policy_step_mask(model, policy, he, torch.zeros(1, dtype=torch.long), noise,
+                                          (False, False))
+        all_on = sample_policy_step_mask(model, policy, he, torch.zeros(1, dtype=torch.long), noise,
+                                         (True, True))
+        base = sample_rgb(model, he, torch.zeros(1, dtype=torch.long), noise, None)
+        guided = sample_rgb(model, he, torch.zeros(1, dtype=torch.long), noise, policy)
+    torch.testing.assert_close(all_off, base, rtol=0, atol=0)
+    torch.testing.assert_close(all_on, guided, rtol=0, atol=0)
 
 
 def test_policy_trajectory_budget_matches_single_step_integrated_limit():

@@ -104,18 +104,25 @@ class Config:
             raise ValueError("Patch projection and sample count must be at least 8 and 2")
         if not math.isfinite(self.nce_temperature) or self.nce_temperature <= 0:
             raise ValueError("PatchNCE temperature must be finite and positive")
-        if self.policy_trajectory_mode not in {"single_step", "counterfactual_time"}:
-            raise ValueError("policy_trajectory_mode must be single_step or counterfactual_time")
+        if self.policy_trajectory_mode not in {
+                "single_step", "counterfactual_time", "full_path_counterfactual"}:
+            raise ValueError(
+                "policy_trajectory_mode must be single_step, counterfactual_time, "
+                "or full_path_counterfactual"
+            )
         if any(type(value) is not bool for value in (
                 self.policy_total_correction_budget, self.policy_stain_gamut_guard,
                 self.policy_counterfactual_feasibility_gate)):
             raise ValueError("Policy correction controls must be booleans")
         if self.policy_stain_gamut_guard and self.flow_space != "stain":
             raise ValueError("policy_stain_gamut_guard requires stain-space flow")
-        if self.policy_total_correction_budget and self.policy_trajectory_mode != "counterfactual_time":
-            raise ValueError("policy_total_correction_budget requires counterfactual_time mode")
-        if self.policy_counterfactual_feasibility_gate and self.policy_trajectory_mode != "counterfactual_time":
-            raise ValueError("policy_counterfactual_feasibility_gate requires counterfactual_time mode")
+        temporal_policy = self.policy_trajectory_mode in {
+            "counterfactual_time", "full_path_counterfactual"
+        }
+        if self.policy_total_correction_budget and not temporal_policy:
+            raise ValueError("policy_total_correction_budget requires a temporal policy mode")
+        if self.policy_counterfactual_feasibility_gate and not temporal_policy:
+            raise ValueError("policy_counterfactual_feasibility_gate requires a temporal policy mode")
         if self.ode_steps < 2:
             raise ValueError("ode_steps must define at least one Euler interval")
         if self.policy_trajectory_mode == "single_step" and not 0 <= self.action_step < self.ode_steps:
