@@ -34,6 +34,7 @@ class Config:
     policy_trajectory_mode: str = "single_step"
     policy_total_correction_budget: bool = False
     policy_stain_gamut_guard: bool = False
+    policy_counterfactual_feasibility_gate: bool = False
     nce_weight: float = 0.1
     morphology_width: int = 32
     morphology_channels: int = 64
@@ -105,12 +106,16 @@ class Config:
             raise ValueError("PatchNCE temperature must be finite and positive")
         if self.policy_trajectory_mode not in {"single_step", "counterfactual_time"}:
             raise ValueError("policy_trajectory_mode must be single_step or counterfactual_time")
-        if type(self.policy_total_correction_budget) is not bool or type(self.policy_stain_gamut_guard) is not bool:
+        if any(type(value) is not bool for value in (
+                self.policy_total_correction_budget, self.policy_stain_gamut_guard,
+                self.policy_counterfactual_feasibility_gate)):
             raise ValueError("Policy correction controls must be booleans")
         if self.policy_stain_gamut_guard and self.flow_space != "stain":
             raise ValueError("policy_stain_gamut_guard requires stain-space flow")
         if self.policy_total_correction_budget and self.policy_trajectory_mode != "counterfactual_time":
             raise ValueError("policy_total_correction_budget requires counterfactual_time mode")
+        if self.policy_counterfactual_feasibility_gate and self.policy_trajectory_mode != "counterfactual_time":
+            raise ValueError("policy_counterfactual_feasibility_gate requires counterfactual_time mode")
         if self.ode_steps < 2:
             raise ValueError("ode_steps must define at least one Euler interval")
         if self.policy_trajectory_mode == "single_step" and not 0 <= self.action_step < self.ode_steps:

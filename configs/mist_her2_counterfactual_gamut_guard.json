@@ -59,5 +59,6 @@
   "edge_aware_patchnce": true,
   "policy_trajectory_mode": "counterfactual_time",
   "policy_total_correction_budget": true,
-  "policy_stain_gamut_guard": true
+  "policy_stain_gamut_guard": true,
+  "policy_counterfactual_feasibility_gate": true
 }

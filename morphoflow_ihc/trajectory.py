@@ -179,14 +179,34 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
     prepared = reward_reference(reference, cfg, marker)
     baseline = finish_tail(baseline_state)
     baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
+    rejection_fraction = baseline_reward.new_zeros(())
+    if cfg.policy_counterfactual_feasibility_gate:
+        fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region)
+        baseline_support = paired_expression_reward_components(
+            model, baseline, reference, marker, prepared=fine_prepared
+        )["support_score"]
+        baseline_white = paired_tissue_white_fraction(baseline, reference, cfg)
     rewards = []
+    candidate_supports, candidate_whites = [], []
     for action in actions:
         next_state = selected_state + dt * corrected_velocity(
             model, base, action, state=selected_state, dt=dt
         )
         rendered = finish_tail(next_state)
         rewards.append(paired_expression_reward(model, rendered, reference, marker, prepared=prepared))
-    return observation, mean, actions, log_prob, torch.stack(rewards), baseline_reward, action_step
+        if cfg.policy_counterfactual_feasibility_gate:
+            candidate_supports.append(paired_expression_reward_components(
+                model, rendered, reference, marker, prepared=fine_prepared
+            )["support_score"])
+            candidate_whites.append(paired_tissue_white_fraction(rendered, reference, cfg))
+    rewards = torch.stack(rewards)
+    if cfg.policy_counterfactual_feasibility_gate:
+        rewards, rejection_fraction = counterfactual_feasibility_gate(
+            rewards, torch.stack(candidate_supports), torch.stack(candidate_whites),
+            baseline_reward, baseline_support, baseline_white,
+        )
+    return (observation, mean, actions, log_prob, rewards, baseline_reward,
+            action_step, rejection_fraction)
 
 
 def sample_rgb(model, h, marker, noise, policy=None):
@@ -286,6 +306,37 @@ def paired_expression_reward(model, generated, reference, marker, *, prepared=No
 def paired_expression_reward_components(model, generated, reference, marker, *, prepared=None):
     """Return the training reward and its support/amount components for diagnostics."""
     return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, components=True)
+
+
+def paired_tissue_white_fraction(generated, reference, cfg):
+    """Measure the inference PNG white boundary on reference-tissue pixels."""
+    if generated.shape != reference.shape or generated.ndim != 4 or generated.shape[1] != 3:
+        raise ValueError("White-clipping gate expects paired BCHW RGB images")
+    with torch.autocast(generated.device.type, enabled=False):
+        ref_rgb = ((reference.float() + 1) / 2).clamp(0, 1)
+        ref_od = -torch.log((ref_rgb * 255 + 1) / 256)
+        tissue = ref_od.amax(dim=1, keepdim=True) >= cfg.tissue_od
+        pred_u8 = ((generated.float().clamp(-1, 1) + 1) * 127.5).round()
+        white = (pred_u8 >= 255).any(dim=1, keepdim=True)
+        numerator = (white & tissue).flatten(1).sum(1).float()
+        denominator = tissue.flatten(1).sum(1).clamp_min(1).float()
+        return numerator / denominator
+
+
+def counterfactual_feasibility_gate(rewards, support_scores, white_fractions,
+                                    baseline_reward, baseline_support, baseline_white,
+                                    tolerance=1e-6):
+    """Keep a candidate reward only when localization and clipping do not regress."""
+    expected = rewards.shape
+    if (rewards.ndim != 2 or support_scores.shape != expected or white_fractions.shape != expected
+            or baseline_reward.shape != expected[1:] or baseline_support.shape != expected[1:]
+            or baseline_white.shape != expected[1:]):
+        raise ValueError("Counterfactual feasibility inputs must have matching candidate and batch shapes")
+    eligible = ((support_scores >= baseline_support.unsqueeze(0) - tolerance)
+                & (white_fractions <= baseline_white.unsqueeze(0) + tolerance))
+    gated = torch.where(eligible, rewards, baseline_reward.unsqueeze(0))
+    rejection_fraction = 1 - eligible.float().mean()
+    return gated, rejection_fraction
 
 
 @torch.no_grad()
@@ -419,10 +470,13 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
     observation, old_mean, actions, old_log_prob, rewards = experience[:5]
     baseline_reward = experience[5] if len(experience) > 5 else None
     sampled_step = experience[6] if len(experience) > 6 else None
+    rejection_fraction = experience[7] if len(experience) > 7 else None
     informative, stats = reward_group_stats(rewards, cfg, baseline_reward)
     stats.update({"accepted": 0, "policy_loss": 0.0, "kl": 0.0})
     if sampled_step is not None:
         stats["sampled_action_step"] = int(sampled_step)
+    if rejection_fraction is not None:
+        stats["feasibility_rejection_fraction"] = float(rejection_fraction)
     # Group-standardize each sample's candidate returns. The minimum
     # spread gate prevents tiny numerical differences from becoming unit
     # advantages and driving a noisy policy update.

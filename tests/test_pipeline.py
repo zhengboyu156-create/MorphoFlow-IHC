@@ -276,6 +276,7 @@ def test_cli_pipeline(tmp_path):
         "flow_space": "stain",
         "policy_total_correction_budget": True,
         "policy_stain_gamut_guard": True,
+        "policy_counterfactual_feasibility_gate": True,
     }
     temporal_config = tmp_path / "temporal.json"
     temporal_config.write_text(json.dumps(temporal_values))
@@ -743,7 +744,8 @@ def test_counterfactual_time_sampling_compares_each_step_to_same_trajectory_noop
                  context=16, overlap=8, channel_mult=(1, 1), ode_steps=2,
                  policy_trajectory_mode="counterfactual_time", nce_weight=0,
                  adversarial_weight=0, flow_space="stain",
-                 policy_total_correction_budget=True, policy_stain_gamut_guard=True)
+                 policy_total_correction_budget=True, policy_stain_gamut_guard=True,
+                 policy_counterfactual_feasibility_gate=True)
     model = StainFlow(cfg).eval()
     policy = VelocityPolicy(cfg).eval()
     he = torch.rand(1, 3, 32, 32).mul(2).sub(1)
@@ -752,11 +754,13 @@ def test_counterfactual_time_sampling_compares_each_step_to_same_trajectory_noop
     torch.manual_seed(5)
     with torch.no_grad():
         experience = collect(model, policy, he, reference, marker)
-    observation, mean, actions, log_prob, rewards, zero_reward, step = experience
+    observation, mean, actions, log_prob, rewards, zero_reward, step = experience[:7]
+    rejection_fraction = experience[7]
     assert observation.shape == (1, 13, 4, 4)
     assert actions.shape == (cfg.trajectory_candidates, 1, 3, 4, 4)
     assert log_prob.shape == rewards.shape == (cfg.trajectory_candidates, 1)
     assert zero_reward.shape == (1,)
+    assert rejection_fraction.ndim == 0 and 0 <= rejection_fraction <= 1
     assert step in (0, 1)
     assert torch.isfinite(rewards).all() and torch.isfinite(zero_reward).all()
     noise = torch.randn_like(he)
@@ -765,6 +769,22 @@ def test_counterfactual_time_sampling_compares_each_step_to_same_trajectory_noop
         baseline = sample_rgb(model, he, marker, noise, None)
     # Zero-initialized policy means deployment must initially match the base flow.
     torch.testing.assert_close(guided, baseline, rtol=0, atol=0)
+
+
+def test_counterfactual_feasibility_gate_replaces_only_infeasible_candidate_rewards():
+    from morphoflow_ihc.trajectory import counterfactual_feasibility_gate
+
+    rewards = torch.tensor([[0.8, 0.7], [0.7, 0.8], [0.9, 0.9]])
+    support = torch.tensor([[0.8, 0.6], [0.7, 0.7], [0.9, 0.9]])
+    white = torch.tensor([[0.1, 0.0], [0.0, 0.2], [0.0, 0.0]])
+    baseline_reward = torch.tensor([0.5, 0.5])
+    baseline_support = torch.tensor([0.75, 0.7])
+    baseline_white = torch.tensor([0.1, 0.1])
+    gated, rejected = counterfactual_feasibility_gate(
+        rewards, support, white, baseline_reward, baseline_support, baseline_white
+    )
+    torch.testing.assert_close(gated, torch.tensor([[0.8, 0.5], [0.5, 0.5], [0.9, 0.9]]))
+    assert rejected.item() == pytest.approx(0.5)
 
 
 def test_policy_trajectory_budget_matches_single_step_integrated_limit():
