@@ -416,12 +416,15 @@ def _train_joint(args, cfg, maps):
         "epochs": args.epochs,
         "decay_epochs": decay_epochs,
         "objective": "ppo",
+        "policy_weight_decay": 0.0,
     }
     # Ordinary joint checkpoints retain the original run signature.
     if args.zero_action:
         run["zero_action"] = True
     flow_optimizer, critic_optimizer = flow_optimizers(model)
-    policy_optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr)
+    # A zero-signal PPO batch must not move the policy through AdamW's
+    # decoupled default weight decay; only reward evidence should move it.
+    policy_optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr, weight_decay=0.0)
     if args.resume:
         previous_run = state.get("run") or {}
         if previous_run.get("schedule") != run["schedule"]:
@@ -432,6 +435,8 @@ def _train_joint(args, cfg, maps):
         flow_optimizer.load_state_dict(state["flow_optimizer"])
         critic_optimizer.load_state_dict(state["critic_optimizer"])
         policy_optimizer.load_state_dict(state["optimizer"])
+        for param_group in policy_optimizer.param_groups:
+            param_group["weight_decay"] = 0.0
         if scaler is not None and "grad_scaler" in state:
             scaler.load_state_dict(state["grad_scaler"])
     target_groups = group_target(args, len(dataset), groups)

@@ -108,6 +108,26 @@ def test_policy_runs_updates_for_ties_and_does_not_rollback_on_kl():
     assert result["kl"] > 0
 
 
+def test_finite_ppo_update_above_legacy_kl_limit_is_kept():
+    torch.manual_seed(12)
+    cfg = Config(rl_lr=1e-2)
+    policy = VelocityPolicy(cfg)
+    optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr, weight_decay=0.0)
+    observation = torch.rand(1, 13, 2, 2)
+    with torch.no_grad():
+        mean = policy(observation)
+        actor = action_distribution(mean, cfg.action_std)
+        actions = actor.sample((2,))
+        experience = (observation, mean, actions, actor.log_prob(actions),
+                      torch.tensor([[0.9], [0.2]]))
+
+    result = policy_update(policy, optimizer, experience, cfg, passes=2)
+
+    assert result["accepted"] == 2
+    assert result["kl"] > 0.02
+    assert result["kl_rejected_passes"] == 0
+
+
 def test_read_config_migrates_removed_policy_veto_settings(tmp_path):
     from morphoflow_ihc.config import read_config
 
@@ -242,6 +262,13 @@ def test_cli_pipeline(tmp_path):
     base = ["train", "--cache", cache, "--config", cfg_path, "--output", flow,
             "--device", "cpu", "--no-time-limit"]
     main(base + ["--steps", "1"])
+    joint_path = tmp_path / "joint.pt"
+    main(["train-joint", "--cache", cache, "--config", cfg_path, "--output", str(joint_path),
+          "--device", "cpu", "--groups", "1", "--batch", "1", "--seed", "1234",
+          "--amp", "fp32", "--no-time-limit"])
+    joint_state = torch.load(joint_path, weights_only=True)
+    assert joint_state["optimizer"]["param_groups"][0]["weight_decay"] == 0.0
+    assert joint_state["run"]["policy_weight_decay"] == 0.0
     with pytest.raises(SystemExit, match="2"):
         main(base + ["--steps", "2", "--resume", flow, "--batch", "2"])
     main(base + ["--steps", "2", "--resume", flow])
