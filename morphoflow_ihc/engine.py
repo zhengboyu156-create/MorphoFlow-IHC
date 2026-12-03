@@ -93,10 +93,11 @@ def open_checkpoint(path, device, *, allow_legacy=False):
     state = torch.load(path, map_location="cpu", weights_only=True)
     if state.get("format") not in ({9, 10, 11, CHECKPOINT_FORMAT} if allow_legacy else {CHECKPOINT_FORMAT}) or state.get("stage") not in {"flow", "rl"}:
         raise ValueError("Incompatible training checkpoint. Start a fresh format 12 run")
-    # Checkpoints written before group-normalized PPO stored a fixed
-    # `advantage_scale`; it is obsolete under the current reward-signal gate.
+    # Migrate settings removed by the continuous-weight PPO update rule.
     config = dict(state["config"])
     config.pop("advantage_scale", None)
+    config.pop("policy_counterfactual_feasibility_gate", None)
+    config.pop("kl_limit", None)
     # Preserve the two-candidate behavior of pre-v4 policy checkpoints when resuming.
     if state["stage"] == "rl" and "trajectory_candidates" not in config:
         config["trajectory_candidates"] = 2
@@ -310,7 +311,7 @@ def train_joint(args, cfg):
 
 
 class PPOTrainingDiagnostics:
-    """Aggregate sampled PPO signal and gate outcomes for this process invocation."""
+    """Aggregate PPO signal, optimizer steps, and soft sample weights."""
 
     def __init__(self):
         self.groups = 0
@@ -319,8 +320,8 @@ class PPOTrainingDiagnostics:
         self.accepted_passes = 0
         self.kl_rollback_passes = 0
         self.signal_fraction_sum = 0.0
-        self.feasibility_rejection_sum = 0.0
-        self.groups_with_feasibility_stat = 0
+        self.soft_quality_weight_sum = 0.0
+        self.groups_with_quality_weight = 0
         self.kl_sum = 0.0
         self.groups_with_signal_and_kl = 0
         self.abs_loo_advantage_sum = 0.0
@@ -348,14 +349,14 @@ class PPOTrainingDiagnostics:
         accepted = int(stats.get("accepted", 0))
         self.accepted_passes += accepted
         if accepted:
-            self.groups_with_accepted_pass += informative_groups
+            self.groups_with_accepted_pass += batch_size
         self.kl_rollback_passes += int(stats.get("kl_rejected_passes", 0))
-        if "feasibility_rejection_fraction" in stats:
-            rejected = float(stats["feasibility_rejection_fraction"])
-            if not math.isfinite(rejected) or not 0 <= rejected <= 1:
-                raise ValueError("Feasibility rejection fraction must be finite and in [0, 1]")
-            self.feasibility_rejection_sum += rejected * batch_size
-            self.groups_with_feasibility_stat += batch_size
+        if "mean_soft_quality_weight" in stats:
+            weight = float(stats["mean_soft_quality_weight"])
+            if not math.isfinite(weight) or not 0 < weight <= 1:
+                raise ValueError("Soft quality weight must be finite and in (0, 1]")
+            self.soft_quality_weight_sum += weight * batch_size
+            self.groups_with_quality_weight += batch_size
         if "counterfactual_loo_advantage_abs" in stats:
             self.abs_loo_advantage_sum += float(stats["counterfactual_loo_advantage_abs"]) * batch_size
             self.groups_with_loo_advantage += batch_size
@@ -378,9 +379,9 @@ class PPOTrainingDiagnostics:
                 self.kl_sum / self.groups_with_signal_and_kl
                 if self.groups_with_signal_and_kl else 0.0
             ),
-            "mean_feasibility_rejection_fraction": (
-                self.feasibility_rejection_sum / self.groups_with_feasibility_stat
-                if self.groups_with_feasibility_stat else None
+            "mean_soft_quality_weight": (
+                self.soft_quality_weight_sum / self.groups_with_quality_weight
+                if self.groups_with_quality_weight else None
             ),
             "mean_abs_loo_advantage": (
                 self.abs_loo_advantage_sum / self.groups_with_loo_advantage
@@ -528,7 +529,9 @@ def train_policy(args):
     if policy is None:
         policy = VelocityPolicy(cfg).to(device)
     policy_lr = cfg.rl_lr if args.policy_lr is None else args.policy_lr
-    optimizer = torch.optim.AdamW(policy.parameters(), lr=policy_lr)
+    # Do not let decoupled weight decay move a policy on a batch with exactly
+    # tied rewards; the optimizer still runs, but only evidence can direct it.
+    optimizer = torch.optim.AdamW(policy.parameters(), lr=policy_lr, weight_decay=0.0)
     groups = 0
     objective = args.objective
     if (cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}
@@ -539,12 +542,14 @@ def train_policy(args):
             raise ValueError("Start both objectives from the same base flow checkpoint")
         groups = state["step"]
         optimizer.load_state_dict(state["optimizer"])
+        for param_group in optimizer.param_groups:
+            param_group["weight_decay"] = 0.0
         if args.policy_lr is not None:
             for group in optimizer.param_groups:
                 group["lr"] = policy_lr
     dataset = IHCCrops(args.cache, cfg)
     run = {**training_run(args, dataset, device), "decay_epochs": args.epochs,
-           "zero_action": args.zero_action}
+           "zero_action": args.zero_action, "policy_weight_decay": 0.0}
     if (args.policy_velocity_limit is not None
             or (state["stage"] == "rl" and "policy_velocity_limit" in (state.get("run") or {}))):
         run["policy_velocity_limit"] = cfg.velocity_limit

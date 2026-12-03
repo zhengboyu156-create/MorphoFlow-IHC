@@ -34,7 +34,6 @@ class Config:
     policy_trajectory_mode: str = "single_step"
     policy_total_correction_budget: bool = False
     policy_stain_gamut_guard: bool = False
-    policy_counterfactual_feasibility_gate: bool = False
     nce_weight: float = 0.1
     morphology_width: int = 32
     morphology_channels: int = 64
@@ -54,7 +53,6 @@ class Config:
     min_reward_spread: float = 1e-5
     trajectory_candidates: int = 4
     ppo_clip: float = 0.15
-    kl_limit: float = 0.02
     flow_lr: float = 0.0002
     rl_lr: float = 0.00001
 
@@ -111,8 +109,7 @@ class Config:
                 "or full_path_counterfactual"
             )
         if any(type(value) is not bool for value in (
-                self.policy_total_correction_budget, self.policy_stain_gamut_guard,
-                self.policy_counterfactual_feasibility_gate)):
+                self.policy_total_correction_budget, self.policy_stain_gamut_guard)):
             raise ValueError("Policy correction controls must be booleans")
         if self.policy_stain_gamut_guard and self.flow_space != "stain":
             raise ValueError("policy_stain_gamut_guard requires stain-space flow")
@@ -121,8 +118,6 @@ class Config:
         }
         if self.policy_total_correction_budget and not temporal_policy:
             raise ValueError("policy_total_correction_budget requires a temporal policy mode")
-        if self.policy_counterfactual_feasibility_gate and not temporal_policy:
-            raise ValueError("policy_counterfactual_feasibility_gate requires a temporal policy mode")
         if self.ode_steps < 2:
             raise ValueError("ode_steps must define at least one Euler interval")
         if self.policy_trajectory_mode == "single_step" and not 0 <= self.action_step < self.ode_steps:
@@ -130,7 +125,7 @@ class Config:
         positive = (self.pixel_size_um, self.tissue_od,
                     self.action_std, self.velocity_limit, self.velocity_rms_floor,
                     self.min_reward_spread,
-                    self.kl_limit, self.flow_lr, self.rl_lr, self.critic_lr,
+                    self.flow_lr, self.rl_lr, self.critic_lr,
                     *self.markers.values())
         if any(not math.isfinite(value) or value <= 0 for value in positive):
             raise ValueError("Physical and optimization scales must be finite and positive")
@@ -161,7 +156,10 @@ class Config:
 
 def read_config(path: Path) -> Config:
     values = json.loads(path.read_text(encoding="utf-8"))
-    # Older configs exposed fixed PPO advantage scaling. The current update
-    # normalizes within each candidate pair and uses min_reward_spread instead.
+    # Older configs exposed fixed PPO advantage scaling; current updates use
+    # within-group normalization and continuous signal-confidence weights.
     values.pop("advantage_scale", None)
+    # Legacy hard feasibility gating has been replaced by continuous PPO weights.
+    values.pop("policy_counterfactual_feasibility_gate", None)
+    values.pop("kl_limit", None)
     return Config(**values)

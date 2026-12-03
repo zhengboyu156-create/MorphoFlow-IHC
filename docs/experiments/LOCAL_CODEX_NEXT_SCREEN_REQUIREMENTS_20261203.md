@@ -1,5 +1,7 @@
 # 本地 Codex 执行单：PPO 信号与短训效应分离
 
+> **已被后续实现取代。** 本文按硬可行性门控、奖励差阈值跳过和 KL 回滚描述旧代码，不适用于 `soft PPO` 更新。请改用 [`LOCAL_CODEX_SOFT_PPO_VALIDATION_20261203.md`](LOCAL_CODEX_SOFT_PPO_VALIDATION_20261203.md)；本文只保留旧方案的审计背景。
+
 ## 任务目的
 
 请在本地 MorphoFlow-IHC 工作树核验并执行本单，回答两个分开的问题：

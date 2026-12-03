@@ -51,7 +51,6 @@
   "min_reward_spread": 1e-05,
   "trajectory_candidates": 4,
   "ppo_clip": 0.15,
-  "kl_limit": 0.02,
   "flow_lr": 0.0002,
   "rl_lr": 1e-05,
   "antialias_resampling": true,

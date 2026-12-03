@@ -1,6 +1,5 @@
 """Paired RGB flow reward and one-step group PPO."""
 
-from copy import deepcopy
 import math
 
 import torch
@@ -179,34 +178,30 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
     prepared = reward_reference(reference, cfg, marker)
     baseline = finish_tail(baseline_state)
     baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
-    rejection_fraction = baseline_reward.new_zeros(())
-    if cfg.policy_counterfactual_feasibility_gate:
-        fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region)
-        baseline_support = paired_expression_reward_components(
-            model, baseline, reference, marker, prepared=fine_prepared
-        )["support_score"]
-        baseline_white = paired_tissue_white_fraction(baseline, reference, cfg)
+    fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region)
+    baseline_support = paired_expression_reward_components(
+        model, baseline, reference, marker, prepared=fine_prepared
+    )["support_score"]
+    baseline_white = paired_tissue_white_fraction(baseline, reference, cfg)
     rewards = []
-    candidate_supports, candidate_whites = [], []
+    quality_weights = []
     for action in actions:
         next_state = selected_state + dt * corrected_velocity(
             model, base, action, state=selected_state, dt=dt
         )
         rendered = finish_tail(next_state)
         rewards.append(paired_expression_reward(model, rendered, reference, marker, prepared=prepared))
-        if cfg.policy_counterfactual_feasibility_gate:
-            candidate_supports.append(paired_expression_reward_components(
-                model, rendered, reference, marker, prepared=fine_prepared
-            )["support_score"])
-            candidate_whites.append(paired_tissue_white_fraction(rendered, reference, cfg))
+        candidate_support = paired_expression_reward_components(
+            model, rendered, reference, marker, prepared=fine_prepared
+        )["support_score"]
+        candidate_white = paired_tissue_white_fraction(rendered, reference, cfg)
+        quality_weights.append(soft_quality_weight(
+            candidate_support, candidate_white, baseline_support, baseline_white
+        ))
     rewards = torch.stack(rewards)
-    if cfg.policy_counterfactual_feasibility_gate:
-        rewards, rejection_fraction = counterfactual_feasibility_gate(
-            rewards, torch.stack(candidate_supports), torch.stack(candidate_whites),
-            baseline_reward, baseline_support, baseline_white,
-        )
+    quality_weights = torch.stack(quality_weights)
     return (observation, mean, actions, log_prob, rewards, baseline_reward,
-            action_step, rejection_fraction)
+            action_step, quality_weights)
 
 
 def sample_policy_step_mask(model, policy, h, marker, noise, active_steps):
@@ -271,15 +266,13 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
     full_reward = paired_expression_reward(
         model, full_rgb, reference, marker, prepared=prepared
     )
-    fine_prepared = None
-    if cfg.policy_counterfactual_feasibility_gate:
-        fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region)
-        full_support = paired_expression_reward_components(
-            model, full_rgb, reference, marker, prepared=fine_prepared
-        )["support_score"]
-        full_white = paired_tissue_white_fraction(full_rgb, reference, cfg)
+    fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region)
+    full_support = paired_expression_reward_components(
+        model, full_rgb, reference, marker, prepared=fine_prepared
+    )["support_score"]
+    full_white = paired_tissue_white_fraction(full_rgb, reference, cfg)
 
-    baselines, advantages, rejected = [], [], []
+    baselines, advantages, quality_weights = [], [], []
     for ablated_step in range(cfg.ode_steps):
         counterfactual_state = states[ablated_step]
         for index in range(ablated_step, cfg.ode_steps):
@@ -302,23 +295,21 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
             model, counterfactual_rgb, reference, marker, prepared=prepared
         )
         advantage = full_reward - baseline_reward
-        is_rejected = torch.zeros_like(advantage, dtype=torch.bool)
-        if cfg.policy_counterfactual_feasibility_gate:
-            baseline_support = paired_expression_reward_components(
-                model, counterfactual_rgb, reference, marker, prepared=fine_prepared
-            )["support_score"]
-            baseline_white = paired_tissue_white_fraction(counterfactual_rgb, reference, cfg)
-            is_rejected = ((full_support < baseline_support - 1e-6)
-                           | (full_white > baseline_white + 1e-6))
-            advantage = torch.where(is_rejected, torch.zeros_like(advantage), advantage)
+        baseline_support = paired_expression_reward_components(
+            model, counterfactual_rgb, reference, marker, prepared=fine_prepared
+        )["support_score"]
+        baseline_white = paired_tissue_white_fraction(counterfactual_rgb, reference, cfg)
+        quality_weight = soft_quality_weight(
+            full_support, full_white, baseline_support, baseline_white
+        )
         baselines.append(baseline_reward)
         advantages.append(advantage)
-        rejected.append(is_rejected.float())
+        quality_weights.append(quality_weight)
 
     return (
         torch.stack(observations), torch.stack(means), torch.stack(actions),
         torch.stack(log_probs), torch.stack(advantages), torch.stack(baselines),
-        torch.stack(rejected).mean(),
+        torch.stack(quality_weights),
     )
 
 
@@ -436,20 +427,14 @@ def paired_tissue_white_fraction(generated, reference, cfg):
         return numerator / denominator
 
 
-def counterfactual_feasibility_gate(rewards, support_scores, white_fractions,
-                                    baseline_reward, baseline_support, baseline_white,
-                                    tolerance=1e-6):
-    """Keep a candidate reward only when localization and clipping do not regress."""
-    expected = rewards.shape
-    if (rewards.ndim != 2 or support_scores.shape != expected or white_fractions.shape != expected
-            or baseline_reward.shape != expected[1:] or baseline_support.shape != expected[1:]
-            or baseline_white.shape != expected[1:]):
-        raise ValueError("Counterfactual feasibility inputs must have matching candidate and batch shapes")
-    eligible = ((support_scores >= baseline_support.unsqueeze(0) - tolerance)
-                & (white_fractions <= baseline_white.unsqueeze(0) + tolerance))
-    gated = torch.where(eligible, rewards, baseline_reward.unsqueeze(0))
-    rejection_fraction = 1 - eligible.float().mean()
-    return gated, rejection_fraction
+def soft_quality_weight(support, white, baseline_support, baseline_white):
+    """Continuously downweight localization/clipping regressions without rejecting actions."""
+    support_regression = (baseline_support - support).clamp_min(0)
+    white_regression = (white - baseline_white).clamp_min(0)
+    penalty = support_regression + white_regression
+    scale = penalty.detach().mean().clamp_min(1e-8)
+    # Keep every action in the objective, including severe regressions.
+    return torch.exp(-penalty / scale).clamp_min(1e-3)
 
 
 @torch.no_grad()
@@ -559,7 +544,6 @@ def direct_policy_update(policy, optimizer, experience, cfg, scaler=None):
     observation, old_mean, _, _, rewards = experience
     _, stats = reward_group_stats(rewards, cfg)
     stats.update({"accepted": 0, "policy_loss": 0.0, "kl": 0.0})
-    snapshot = deepcopy(policy.state_dict()), deepcopy(optimizer.state_dict())
     scale_before = scaler.get_scale() if scaler is not None else None
     optimizer.zero_grad(set_to_none=True)
     loss = -rewards.mean()
@@ -576,10 +560,9 @@ def direct_policy_update(policy, optimizer, experience, cfg, scaler=None):
         optimizer.step()
     kl = action_kl(policy, observation, old_mean.detach(), cfg)
     overflow = scaler is not None and scaler.get_scale() < scale_before
-    accepted = bool(not overflow and torch.isfinite(kl) and kl <= cfg.kl_limit)
-    if not accepted:
-        policy.load_state_dict(snapshot[0])
-        optimizer.load_state_dict(snapshot[1])
+    accepted = bool(not overflow and torch.isfinite(kl))
+    if not torch.isfinite(kl):
+        raise FloatingPointError("Nonfinite policy KL after direct policy update")
     stats.update({"accepted": int(accepted), "policy_loss": loss.item(), "kl": kl.item(),
                   "policy_amp_overflow": int(overflow)})
     return stats
@@ -591,27 +574,33 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
     observation, old_mean, actions, old_log_prob, rewards = experience[:5]
     baseline_reward = experience[5] if len(experience) > 5 else None
     sampled_step = experience[6] if len(experience) > 6 else None
-    rejection_fraction = experience[7] if len(experience) > 7 else None
+    quality_weights = experience[7] if len(experience) > 7 else None
     informative, stats = reward_group_stats(rewards, cfg, baseline_reward)
     stats.update({"accepted": 0, "policy_loss": 0.0, "kl": 0.0, "kl_rejected_passes": 0})
     stats["groups_with_any_signal"] = int(informative.sum().item())
     if sampled_step is not None:
         stats["sampled_action_step"] = int(sampled_step)
-    if rejection_fraction is not None:
-        stats["feasibility_rejection_fraction"] = float(rejection_fraction)
-    # Group-standardize each sample's candidate returns. The minimum
-    # spread gate prevents tiny numerical differences from becoming unit
-    # advantages and driving a noisy policy update.
+    if quality_weights is not None:
+        if quality_weights.shape != rewards.shape or not torch.isfinite(quality_weights).all():
+            raise ValueError("Soft PPO quality weights must match the reward shape and be finite")
+        if (quality_weights <= 0).any() or (quality_weights > 1).any():
+            raise ValueError("Soft PPO quality weights must lie in (0, 1]")
+        stats["mean_soft_quality_weight"] = float(quality_weights.mean())
+    # Group-standardize candidate returns and use a continuous signal weight.
+    # No group is removed: near-ties contribute proportionally less.
     comparison = rewards if baseline_reward is None else torch.cat((rewards, baseline_reward.unsqueeze(0)), dim=0)
-    advantage = rewards - comparison.mean(dim=0, keepdim=True)
+    spread = comparison.amax(dim=0) - comparison.amin(dim=0)
+    # Rank candidates against one another. The no-op contributes to confidence
+    # that the batch differs, but cannot make uniformly tied actions look
+    # directionally distinct.
+    advantage = rewards - rewards.mean(dim=0, keepdim=True)
     group_std = comparison.std(dim=0, unbiased=False).clamp_min(cfg.min_reward_spread)
     advantage = (advantage / group_std.unsqueeze(0)).clamp(-1, 1)
-    advantage = torch.where(informative.unsqueeze(0), advantage, 0.0)
-    if not informative.any():
-        return stats
+    signal_weight = spread / (spread + cfg.min_reward_spread)
+    sample_weights = signal_weight.unsqueeze(0).expand_as(advantage)
+    if quality_weights is not None:
+        sample_weights = sample_weights * quality_weights
     for _ in range(passes):
-        # Revert optimizer moments as well as the weights if a step exceeds the budget.
-        before = deepcopy(policy.state_dict()), deepcopy(optimizer.state_dict())
         optimizer.zero_grad(set_to_none=True)
         dist = action_distribution(policy(observation), cfg.action_std)
         ratio = (dist.log_prob(actions) - old_log_prob).clamp(-30, 30).exp()
@@ -619,27 +608,24 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
             ratio * advantage,
             ratio.clamp(1 - cfg.ppo_clip, 1 + cfg.ppo_clip) * advantage,
         )
-        # Tied samples are excluded from the signal fraction; they must also
-        # be excluded from the denominator, or they silently shrink updates.
-        loss = -surrogate[:, informative].mean()
+        loss = -(surrogate * sample_weights).mean()
         if not torch.isfinite(loss):
             raise FloatingPointError("Nonfinite trajectory policy loss")
         loss.backward()
         torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
         optimizer.step()
-        kl = action_kl(policy, observation[informative], old_mean[informative], cfg)
+        kl = action_kl(policy, observation, old_mean, cfg)
         stats["policy_loss"], stats["kl"] = loss.item(), kl.item()
-        if not torch.isfinite(kl) or kl > cfg.kl_limit:
-            stats["kl_rejected_passes"] += 1
-            policy.load_state_dict(before[0])
-            optimizer.load_state_dict(before[1])
-            break
+        # PPO's clipped surrogate limits each pass continuously; KL is logged
+        # for diagnosis but no longer vetoes or rolls back a finite update.
+        if not torch.isfinite(kl):
+            raise FloatingPointError("Nonfinite policy KL after PPO update")
         stats["accepted"] += 1
     return stats
 
 
 def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, passes):
-    observations, old_means, actions, old_log_prob, advantages, baselines, rejection = experience
+    observations, old_means, actions, old_log_prob, advantages, baselines, quality_weights = experience
     if (observations.ndim != 5 or observations.shape[0] != cfg.ode_steps
             or old_means.shape[:2] != observations.shape[:2]
             or actions.shape[:2] != observations.shape[:2]
@@ -649,6 +635,13 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
         raise ValueError("Full-path PPO experience must have matching [steps, batch, ...] tensors")
     if not torch.isfinite(advantages).all() or not torch.isfinite(baselines).all():
         raise FloatingPointError("Nonfinite leave-one-step-out return")
+    if (quality_weights.shape != advantages.shape or not torch.isfinite(quality_weights).all()
+            or (quality_weights <= 0).any() or (quality_weights > 1).any()):
+        raise ValueError("Full-path soft quality weights must match advantages and lie in (0, 1]")
+    signal_weights = advantages.abs() / (advantages.abs() + cfg.min_reward_spread)
+    scale = advantages.abs().amax(dim=0, keepdim=True).clamp_min(1e-8)
+    weighted_advantages = (advantages / scale).clamp(-1, 1)
+    sample_weights = signal_weights * quality_weights
     informative = advantages.abs() >= cfg.min_reward_spread
     stats = {
         "reward": baselines.mean().item(),
@@ -659,44 +652,37 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
         "candidate0_win_rate": (advantages > 0).float().mean().item(),
         "counterfactual_loo_advantage": advantages.mean().item(),
         "counterfactual_loo_advantage_abs": advantages.abs().mean().item(),
-        "feasibility_rejection_fraction": float(rejection),
+        "mean_soft_quality_weight": float(quality_weights.mean()),
         "accepted": 0,
         "policy_loss": 0.0,
         "kl": 0.0,
         "kl_rejected_passes": 0,
     }
-    if not informative.any():
-        return stats
     flat_obs = observations.reshape(-1, *observations.shape[2:])
     flat_means = old_means.reshape(-1, *old_means.shape[2:]).detach()
     flat_actions = actions.reshape(-1, *actions.shape[2:])
     flat_log_prob = old_log_prob.reshape(-1)
-    flat_advantages = advantages.reshape(-1)
-    flat_informative = informative.reshape(-1)
+    flat_advantages = weighted_advantages.reshape(-1)
+    flat_weights = sample_weights.reshape(-1)
     for _ in range(passes):
-        before = deepcopy(policy.state_dict()), deepcopy(optimizer.state_dict())
         optimizer.zero_grad(set_to_none=True)
-        dist = action_distribution(policy(flat_obs[flat_informative]), cfg.action_std)
-        ratio = (dist.log_prob(flat_actions[flat_informative])
-                 - flat_log_prob[flat_informative]).clamp(-30, 30).exp()
-        selected_advantage = flat_advantages[flat_informative]
+        dist = action_distribution(policy(flat_obs), cfg.action_std)
+        ratio = (dist.log_prob(flat_actions) - flat_log_prob).clamp(-30, 30).exp()
+        selected_advantage = flat_advantages
         surrogate = torch.minimum(
             ratio * selected_advantage,
             ratio.clamp(1 - cfg.ppo_clip, 1 + cfg.ppo_clip) * selected_advantage,
         )
-        loss = -surrogate.mean()
+        loss = -(surrogate * flat_weights).mean()
         if not torch.isfinite(loss):
             raise FloatingPointError("Nonfinite leave-one-step-out PPO loss")
         loss.backward()
         torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
         optimizer.step()
-        kl = action_kl(policy, flat_obs[flat_informative], flat_means[flat_informative], cfg)
+        kl = action_kl(policy, flat_obs, flat_means, cfg)
         stats["policy_loss"], stats["kl"] = loss.item(), kl.item()
-        if not torch.isfinite(kl) or kl > cfg.kl_limit:
-            stats["kl_rejected_passes"] += 1
-            policy.load_state_dict(before[0])
-            optimizer.load_state_dict(before[1])
-            break
+        if not torch.isfinite(kl):
+            raise FloatingPointError("Nonfinite policy KL after full-path PPO update")
         stats["accepted"] += 1
     return stats
 

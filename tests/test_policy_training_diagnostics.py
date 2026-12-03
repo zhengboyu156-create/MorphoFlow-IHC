@@ -3,21 +3,21 @@ import pytest
 from morphoflow_ihc.engine import PPOTrainingDiagnostics
 
 
-def test_ppo_training_diagnostics_aggregate_signal_and_gates_by_batch_size():
+def test_ppo_training_diagnostics_aggregate_signal_and_soft_weights_by_batch_size():
     summary = PPOTrainingDiagnostics()
     summary.add({
         "signal_fraction": 0.0,
-        "accepted": 0,
+        "accepted": 2,
         "kl_rejected_passes": 0,
-        "feasibility_rejection_fraction": 1.0,
+        "mean_soft_quality_weight": 0.8,
     }, batch_size=1)
     summary.add({
         "signal_fraction": 0.5,
         "groups_with_any_signal": 1,
         "accepted": 2,
-        "kl_rejected_passes": 1,
+        "kl_rejected_passes": 0,
         "kl": 0.01,
-        "feasibility_rejection_fraction": 0.25,
+        "mean_soft_quality_weight": 0.4,
         "counterfactual_loo_advantage_abs": 0.002,
     }, batch_size=2)
 
@@ -27,10 +27,10 @@ def test_ppo_training_diagnostics_aggregate_signal_and_gates_by_batch_size():
     assert result["groups_with_any_signal"] == 1
     assert result["fraction_groups_with_any_signal"] == pytest.approx(1 / 3)
     assert result["mean_informative_fraction"] == pytest.approx(1 / 3)
-    assert result["groups_with_accepted_pass"] == 1
-    assert result["accepted_optimizer_passes"] == 2
-    assert result["kl_rollback_passes"] == 1
-    assert result["mean_feasibility_rejection_fraction"] == pytest.approx(0.5)
+    assert result["groups_with_accepted_pass"] == 3
+    assert result["accepted_optimizer_passes"] == 4
+    assert result["kl_rollback_passes"] == 0
+    assert result["mean_soft_quality_weight"] == pytest.approx(0.5333333333)
     assert result["mean_abs_loo_advantage"] == pytest.approx(0.002)
 
 
@@ -39,7 +39,7 @@ def test_ppo_training_diagnostics_leave_zero_action_arm_unmarked():
     assert result["groups_observed"] == 0
     assert result["groups_with_any_signal"] == 0
     assert result["accepted_optimizer_passes"] == 0
-    assert result["mean_feasibility_rejection_fraction"] is None
+    assert result["mean_soft_quality_weight"] is None
 
 
 def test_ppo_training_diagnostics_reject_invalid_fractions():

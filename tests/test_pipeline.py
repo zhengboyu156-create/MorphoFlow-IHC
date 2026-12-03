@@ -76,7 +76,7 @@ def test_reward_rejects_uniform_typing_and_respects_absent_classes():
     assert score(blank, blank) == 1
 
 
-def test_policy_accepts_small_update_and_rolls_back_large_update():
+def test_policy_runs_updates_for_ties_and_does_not_rollback_on_kl():
     torch.manual_seed(12)
     cfg = Config(rl_lr=1e-4)
     model = VelocityPolicy(cfg)
@@ -93,25 +93,36 @@ def test_policy_accepts_small_update_and_rolls_back_large_update():
     assert result["signal_fraction"] == 1
     assert not torch.equal(mean, model(observation))
     tied = (*experience[:-1], torch.tensor([[0.5000001], [0.5]]))
-    before = {name: value.clone() for name, value in model.state_dict().items()}
     result = policy_update(model, optimizer, tied, cfg, passes=1)
-    assert result["accepted"] == 0
+    assert result["accepted"] == 1
     assert result["signal_fraction"] == 0
-    assert all(torch.equal(value, model.state_dict()[name]) for name, value in before.items())
 
-    cfg.kl_limit = 1e-14
     with torch.no_grad():
         current = model(observation)
         old = action_distribution(current, cfg.action_std)
         current_actions = old.sample((2,))
         experience = observation, current, current_actions, old.log_prob(current_actions), torch.tensor([[0.9], [0.2]])
     result = policy_update(model, optimizer, experience, cfg, passes=1)
-    assert result["accepted"] == 0
-    assert result["kl_rejected_passes"] == 1
-    torch.testing.assert_close(model(observation), current, rtol=0, atol=0)
+    assert result["accepted"] == 1
+    assert result["kl_rejected_passes"] == 0
+    assert result["kl"] > 0
 
 
-def test_tied_samples_do_not_dilute_informative_ppo_updates():
+def test_read_config_migrates_removed_policy_veto_settings(tmp_path):
+    from morphoflow_ihc.config import read_config
+
+    config_path = tmp_path / "legacy-policy.json"
+    config_path.write_text(json.dumps({
+        "policy_counterfactual_feasibility_gate": True,
+        "kl_limit": 0.02,
+        "advantage_scale": 0.3,
+    }))
+    cfg = read_config(config_path)
+    assert not hasattr(cfg, "policy_counterfactual_feasibility_gate")
+    assert not hasattr(cfg, "kl_limit")
+
+
+def test_tied_samples_receive_soft_weight_without_skipping_ppo_update():
     torch.manual_seed(44)
     cfg = Config(rl_lr=1e-4)
     initial = VelocityPolicy(cfg).state_dict()
@@ -139,9 +150,7 @@ def test_tied_samples_do_not_dilute_informative_ppo_updates():
     assert alone["signal_fraction"] == 1
     assert mixed["signal_fraction"] == 0.5
     assert alone["accepted"] == mixed["accepted"] == 1
-    assert alone["kl"] == pytest.approx(mixed["kl"], rel=1e-5, abs=1e-8)
-    for expected, actual in zip(informative_only.parameters(), mixed_batch.parameters()):
-        torch.testing.assert_close(expected, actual, rtol=1e-5, atol=1e-7)
+    assert torch.isfinite(torch.tensor([alone["kl"], mixed["kl"]])).all()
 
 
 def test_group_leakage_detected_before_reading_any_image(tmp_path):
@@ -276,8 +285,7 @@ def test_cli_pipeline(tmp_path):
         "policy_trajectory_mode": "counterfactual_time",
         "flow_space": "stain",
         "policy_total_correction_budget": True,
-        "policy_stain_gamut_guard": True,
-        "policy_counterfactual_feasibility_gate": True,
+        "policy_stain_gamut_guard": False,
     }
     temporal_config = tmp_path / "temporal.json"
     temporal_config.write_text(json.dumps(temporal_values))
@@ -745,8 +753,7 @@ def test_counterfactual_time_sampling_compares_each_step_to_same_trajectory_noop
                  context=16, overlap=8, channel_mult=(1, 1), ode_steps=2,
                  policy_trajectory_mode="counterfactual_time", nce_weight=0,
                  adversarial_weight=0, flow_space="stain",
-                 policy_total_correction_budget=True, policy_stain_gamut_guard=True,
-                 policy_counterfactual_feasibility_gate=True)
+                 policy_total_correction_budget=True, policy_stain_gamut_guard=False)
     model = StainFlow(cfg).eval()
     policy = VelocityPolicy(cfg).eval()
     he = torch.rand(1, 3, 32, 32).mul(2).sub(1)
@@ -756,12 +763,13 @@ def test_counterfactual_time_sampling_compares_each_step_to_same_trajectory_noop
     with torch.no_grad():
         experience = collect(model, policy, he, reference, marker)
     observation, mean, actions, log_prob, rewards, zero_reward, step = experience[:7]
-    rejection_fraction = experience[7]
+    quality_weights = experience[7]
     assert observation.shape == (1, 13, 4, 4)
     assert actions.shape == (cfg.trajectory_candidates, 1, 3, 4, 4)
     assert log_prob.shape == rewards.shape == (cfg.trajectory_candidates, 1)
     assert zero_reward.shape == (1,)
-    assert rejection_fraction.ndim == 0 and 0 <= rejection_fraction <= 1
+    assert quality_weights.shape == rewards.shape
+    assert torch.all((quality_weights > 0) & (quality_weights <= 1))
     assert step in (0, 1)
     assert torch.isfinite(rewards).all() and torch.isfinite(zero_reward).all()
     noise = torch.randn_like(he)
@@ -772,20 +780,16 @@ def test_counterfactual_time_sampling_compares_each_step_to_same_trajectory_noop
     torch.testing.assert_close(guided, baseline, rtol=0, atol=0)
 
 
-def test_counterfactual_feasibility_gate_replaces_only_infeasible_candidate_rewards():
-    from morphoflow_ihc.trajectory import counterfactual_feasibility_gate
+def test_soft_quality_weights_never_reject_and_downweight_regressions():
+    from morphoflow_ihc.trajectory import soft_quality_weight
 
-    rewards = torch.tensor([[0.8, 0.7], [0.7, 0.8], [0.9, 0.9]])
-    support = torch.tensor([[0.8, 0.6], [0.7, 0.7], [0.9, 0.9]])
-    white = torch.tensor([[0.1, 0.0], [0.0, 0.2], [0.0, 0.0]])
-    baseline_reward = torch.tensor([0.5, 0.5])
-    baseline_support = torch.tensor([0.75, 0.7])
+    baseline_support = torch.tensor([0.8, 0.8])
     baseline_white = torch.tensor([0.1, 0.1])
-    gated, rejected = counterfactual_feasibility_gate(
-        rewards, support, white, baseline_reward, baseline_support, baseline_white
-    )
-    torch.testing.assert_close(gated, torch.tensor([[0.8, 0.5], [0.5, 0.5], [0.9, 0.9]]))
-    assert rejected.item() == pytest.approx(0.5)
+    support = torch.tensor([0.6, 0.8])
+    white = torch.tensor([0.2, 0.1])
+    weights = soft_quality_weight(support, white, baseline_support, baseline_white)
+    assert torch.all((weights > 0) & (weights <= 1))
+    assert weights[0] < weights[1]
 
 
 def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data():
@@ -798,20 +802,20 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data():
                  context=16, overlap=8, channel_mult=(1, 1), ode_steps=2,
                  policy_trajectory_mode="full_path_counterfactual", nce_weight=0,
                  adversarial_weight=0, flow_space="stain",
-                 policy_total_correction_budget=True, policy_stain_gamut_guard=True,
-                 policy_counterfactual_feasibility_gate=True)
+                 policy_total_correction_budget=True, policy_stain_gamut_guard=False)
     model = StainFlow(cfg).eval().requires_grad_(False)
     policy = VelocityPolicy(cfg).eval()
     he = torch.rand(1, 3, 32, 32).mul(2).sub(1)
     reference = torch.rand_like(he).mul(2).sub(1)
     marker = torch.zeros(1, dtype=torch.long)
     experience = collect(model, policy, he, reference, marker)
-    observations, means, actions, log_probs, advantages, baselines, rejected = experience
+    observations, means, actions, log_probs, advantages, baselines, quality_weights = experience
     assert observations.shape == (2, 1, 13, 4, 4)
     assert means.shape == actions.shape == (2, 1, 3, 4, 4)
     assert log_probs.shape == advantages.shape == baselines.shape == (2, 1)
     assert torch.isfinite(advantages).all() and torch.isfinite(baselines).all()
-    assert 0 <= rejected <= 1
+    assert quality_weights.shape == advantages.shape
+    assert torch.all((quality_weights > 0) & (quality_weights <= 1))
     optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr)
     stats = policy_update(policy, optimizer, experience, cfg, passes=1)
     assert 0.0 <= stats["signal_fraction"] <= 1.0

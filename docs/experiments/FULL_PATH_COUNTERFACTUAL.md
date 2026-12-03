@@ -31,11 +31,11 @@ The script uses the same crop seed and initial noise for all `2^K` policy masks 
 
 ## Candidate training
 
-`configs/mist_her2_full_path_counterfactual.json` inherits the existing quality and policy safety settings, changing only the trajectory-credit mode. The sampler draws one Gaussian action-noise tensor per flow step. For each leave-one-step-out rollout it shares the sampled prefix, sets the selected action to zero, then recomputes the suffix policy means on the counterfactual states while reusing the corresponding noise tensors. Terminal advantages are paired reward differences; the existing feasibility guard suppresses an update for an action if the full path reduces fine-scale support or increases tissue-white fraction relative to that action's ablation.
+The previous hard-gated full-path implementation failed its pilot. The revised `configs/mist_her2_full_path_counterfactual.json` keeps the same leave-one-step-out rollout but disables per-step gamut projection and removes feasibility rejection, near-tie skipping, and KL rollback. Fine-scale support and tissue-white regressions produce a continuous quality weight with a positive floor. Reward spread produces a continuous signal-confidence weight; every finite batch still executes the configured PPO passes. A tied reward batch has no reward-derived action preference even though the optimizer step runs.
 
 The runtime is not assumed to be cheaper: for `K=4`, one full path plus all ablated suffixes can require `K + K(K+1)/2 = 14` policy-controlled Euler transitions, before any metric overhead. Measure wall time and peak memory on the target GPU.
 
-For a first paired efficacy screen, run the existing guarded `counterfactual_time` config and the new config with identical seeds, initialization, cache, batch order, and 1,000-group budget. These two configs differ only in trajectory-credit mode, so this is the clean test of the new mechanism. Include the zero-action and single-step PPO arms as context, but do not interpret those broader contrasts as isolating leave-one-out credit assignment. Example candidate launch:
+The revised optimizer and soft weights change all PPO runs, so historical checkpoints are not a matched baseline. Use the new local execution plan to compare zero-action training, soft `counterfactual_time`, and soft `full_path_counterfactual` from the same initial checkpoints, cache, batch order, and budget. The time/full-path pair should differ only in credit assignment and use identical soft weights and action limits. This is a pilot, not a formal-training authorization.
 
 ```bash
 python -m morphoflow_ihc train-joint \
@@ -45,7 +45,7 @@ python -m morphoflow_ihc train-joint \
   --amp fp32 --no-time-limit --output "$RUN/full-path-seed1234.pt"
 ```
 
-Repeat with seed `5678` and the same two-seed schedule for the guarded `counterfactual_time` arm. Evaluate both checkpoints on the exact same frozen, source-disjoint development pair list with fixed crop/noise seeds. Record SSIM, PSNR, FID, Fiji Rave, tissue-white clipping, runtime, and peak GPU memory; freeze thresholds before running the screen.
+Repeat with seed `5678`. Evaluate all checkpoints on the exact same frozen, source-disjoint development pair list with fixed crop/noise seeds. Record SSIM, PSNR, FID, Fiji Rave, tissue-white clipping, runtime, and peak GPU memory; freeze thresholds before running the screen.
 
 ## Validation gate
 
