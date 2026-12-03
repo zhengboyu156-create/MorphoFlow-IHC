@@ -8,6 +8,12 @@ The hypothesis is that the value of an action at one flow time depends on action
 
 This is a specific credit-assignment hypothesis, not a claim that reinforcement learning plus flow matching or stepwise credit assignment is itself new. If a fixed-checkpoint all-mask diagnosis shows little or no interaction between time-step actions, this candidate's motivating premise is weakened and it should not be promoted.
 
+## Current evidence: failed pilot gate
+
+The 2026-12-03 local pilot completed two seeds at 1,000 groups per arm, then evaluated four checkpoints with policy on/off on the same 123-pair development cohort. Full-path Rave was lower than guarded `counterfactual_time` by `0.0116` and `0.0056`; both seeds missed the preregistered `+0.010` gain gate. Seed 1234 also exceeded the FID and tissue-white regression limits. Same-checkpoint policy-on/off Rave deltas were only `0.000002` to `0.000086`. The all-mask residual was small (`-0.000227` mean; `0.000315` mean absolute), while logged PPO signal was zero at most sampled checkpoints and feasibility rejection was usually 1.0. The full report is [here](https://github.com/zhengboyu156-create/MorphoFlow-IHC/blob/run/full-path-counterfactual-validation-20261203/artifacts/full_path_counterfactual_validation_20261203/RESULTS.md).
+
+Each 1,000-group run covered only about `0.29` pass over its 3,424-pair training cache. This leaves final generator convergence unresolved, but it does not erase the failed comparative gate or establish that longer training will help. The next step is a matched one-pass screen with a zero-action training arm and cumulative PPO diagnostics; the candidate must continue to beat the frozen gates before any longer run.
+
 ## Fixed-checkpoint interaction diagnosis
 
 Run on a frozen development split, with no training or threshold tuning:

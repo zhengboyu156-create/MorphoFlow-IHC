@@ -107,6 +107,7 @@ def test_policy_accepts_small_update_and_rolls_back_large_update():
         experience = observation, current, current_actions, old.log_prob(current_actions), torch.tensor([[0.9], [0.2]])
     result = policy_update(model, optimizer, experience, cfg, passes=1)
     assert result["accepted"] == 0
+    assert result["kl_rejected_passes"] == 1
     torch.testing.assert_close(model(observation), current, rtol=0, atol=0)
 
 

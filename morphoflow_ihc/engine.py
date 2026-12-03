@@ -309,6 +309,86 @@ def train_joint(args, cfg):
         _train_joint(args, cfg, maps)
 
 
+class PPOTrainingDiagnostics:
+    """Aggregate sampled PPO signal and gate outcomes for this process invocation."""
+
+    def __init__(self):
+        self.groups = 0
+        self.groups_with_signal = 0
+        self.groups_with_accepted_pass = 0
+        self.accepted_passes = 0
+        self.kl_rollback_passes = 0
+        self.signal_fraction_sum = 0.0
+        self.feasibility_rejection_sum = 0.0
+        self.groups_with_feasibility_stat = 0
+        self.kl_sum = 0.0
+        self.groups_with_signal_and_kl = 0
+        self.abs_loo_advantage_sum = 0.0
+        self.groups_with_loo_advantage = 0
+
+    def add(self, stats, batch_size):
+        if not stats:
+            return
+        if batch_size < 1:
+            raise ValueError("PPO diagnostic batch size must be positive")
+        signal = float(stats.get("signal_fraction", 0.0))
+        if not math.isfinite(signal) or not 0 <= signal <= 1:
+            raise ValueError("PPO signal_fraction must be finite and in [0, 1]")
+        informative_groups = int(stats.get("groups_with_any_signal", batch_size if signal > 0 else 0))
+        if not 0 <= informative_groups <= batch_size:
+            raise ValueError("PPO groups_with_any_signal must be between zero and batch size")
+        self.groups += batch_size
+        self.signal_fraction_sum += signal * batch_size
+        self.groups_with_signal += informative_groups
+        if informative_groups > 0:
+            kl = float(stats.get("kl", 0.0))
+            if math.isfinite(kl):
+                self.kl_sum += kl * informative_groups
+                self.groups_with_signal_and_kl += informative_groups
+        accepted = int(stats.get("accepted", 0))
+        self.accepted_passes += accepted
+        if accepted:
+            self.groups_with_accepted_pass += informative_groups
+        self.kl_rollback_passes += int(stats.get("kl_rejected_passes", 0))
+        if "feasibility_rejection_fraction" in stats:
+            rejected = float(stats["feasibility_rejection_fraction"])
+            if not math.isfinite(rejected) or not 0 <= rejected <= 1:
+                raise ValueError("Feasibility rejection fraction must be finite and in [0, 1]")
+            self.feasibility_rejection_sum += rejected * batch_size
+            self.groups_with_feasibility_stat += batch_size
+        if "counterfactual_loo_advantage_abs" in stats:
+            self.abs_loo_advantage_sum += float(stats["counterfactual_loo_advantage_abs"]) * batch_size
+            self.groups_with_loo_advantage += batch_size
+
+    def as_dict(self):
+        return {
+            "scope": "since_process_start",
+            "groups_observed": self.groups,
+            "groups_with_any_signal": self.groups_with_signal,
+            "fraction_groups_with_any_signal": (
+                self.groups_with_signal / self.groups if self.groups else 0.0
+            ),
+            "mean_informative_fraction": (
+                self.signal_fraction_sum / self.groups if self.groups else 0.0
+            ),
+            "groups_with_accepted_pass": self.groups_with_accepted_pass,
+            "accepted_optimizer_passes": self.accepted_passes,
+            "kl_rollback_passes": self.kl_rollback_passes,
+            "mean_reported_kl_on_signal_groups": (
+                self.kl_sum / self.groups_with_signal_and_kl
+                if self.groups_with_signal_and_kl else 0.0
+            ),
+            "mean_feasibility_rejection_fraction": (
+                self.feasibility_rejection_sum / self.groups_with_feasibility_stat
+                if self.groups_with_feasibility_stat else None
+            ),
+            "mean_abs_loo_advantage": (
+                self.abs_loo_advantage_sum / self.groups_with_loo_advantage
+                if self.groups_with_loo_advantage else None
+            ),
+        }
+
+
 def _train_joint(args, cfg, maps):
     device = choose_device(args.device)
     dataset = IHCCrops(args.cache, cfg, maps_native_size=maps_protocol.NATIVE_SIZE if maps else None)
@@ -359,6 +439,7 @@ def _train_joint(args, cfg, maps):
                       "target": target_groups, "run": run}), flush=True)
     next_save = groups + args.save_every
     deadline = None if args.no_time_limit else time.monotonic() + 3600 * args.hours
+    ppo_diagnostics = PPOTrainingDiagnostics()
     for pack in batches(loader):
         if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
             break
@@ -386,6 +467,7 @@ def _train_joint(args, cfg, maps):
                 with precision(device, args.amp), torch.no_grad():
                     experience = collect(model, policy, he, image, marker, direct=False)
                 policy_stats = policy_update(policy, policy_optimizer, experience, cfg)
+                ppo_diagnostics.add(policy_stats, he.shape[0])
                 if report:
                     # Match deployment precision and reuse this comparison's noise for both actions.
                     diagnostic_rng = torch.Generator(device=device).manual_seed(args.seed + groups)
@@ -411,7 +493,8 @@ def _train_joint(args, cfg, maps):
                             flow_optimizer=flow_optimizer, scaler=scaler, run=run)
             next_save = groups + args.save_every
         if report:
-            print(json.dumps({"stage": "joint", "groups": groups, **stats}), flush=True)
+            print(json.dumps({"stage": "joint", "groups": groups,
+                              "ppo_cumulative": ppo_diagnostics.as_dict(), **stats}), flush=True)
         if finished:
             break
     save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
@@ -419,6 +502,7 @@ def _train_joint(args, cfg, maps):
                     flow_optimizer=flow_optimizer, scaler=scaler, run=run)
     print(json.dumps({"stage": "joint", "groups": groups, "target": target_groups,
                       "file": str(args.output),
+                      "ppo_cumulative": ppo_diagnostics.as_dict(),
                       "stop_reason": "target_reached" if groups >= target_groups else "time_limit"}), flush=True)
 
 

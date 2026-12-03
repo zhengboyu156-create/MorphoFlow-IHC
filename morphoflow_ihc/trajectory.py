@@ -593,7 +593,8 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
     sampled_step = experience[6] if len(experience) > 6 else None
     rejection_fraction = experience[7] if len(experience) > 7 else None
     informative, stats = reward_group_stats(rewards, cfg, baseline_reward)
-    stats.update({"accepted": 0, "policy_loss": 0.0, "kl": 0.0})
+    stats.update({"accepted": 0, "policy_loss": 0.0, "kl": 0.0, "kl_rejected_passes": 0})
+    stats["groups_with_any_signal"] = int(informative.sum().item())
     if sampled_step is not None:
         stats["sampled_action_step"] = int(sampled_step)
     if rejection_fraction is not None:
@@ -629,6 +630,7 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
         kl = action_kl(policy, observation[informative], old_mean[informative], cfg)
         stats["policy_loss"], stats["kl"] = loss.item(), kl.item()
         if not torch.isfinite(kl) or kl > cfg.kl_limit:
+            stats["kl_rejected_passes"] += 1
             policy.load_state_dict(before[0])
             optimizer.load_state_dict(before[1])
             break
@@ -653,12 +655,15 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
         "spread": advantages.abs().mean().item(),
         "spread_median": advantages.abs().median().item(),
         "signal_fraction": informative.float().mean().item(),
+        "groups_with_any_signal": int(informative.any(dim=0).sum().item()),
         "candidate0_win_rate": (advantages > 0).float().mean().item(),
         "counterfactual_loo_advantage": advantages.mean().item(),
+        "counterfactual_loo_advantage_abs": advantages.abs().mean().item(),
         "feasibility_rejection_fraction": float(rejection),
         "accepted": 0,
         "policy_loss": 0.0,
         "kl": 0.0,
+        "kl_rejected_passes": 0,
     }
     if not informative.any():
         return stats
@@ -688,6 +693,7 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
         kl = action_kl(policy, flat_obs[flat_informative], flat_means[flat_informative], cfg)
         stats["policy_loss"], stats["kl"] = loss.item(), kl.item()
         if not torch.isfinite(kl) or kl > cfg.kl_limit:
+            stats["kl_rejected_passes"] += 1
             policy.load_state_dict(before[0])
             optimizer.load_state_dict(before[1])
             break
