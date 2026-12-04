@@ -6,8 +6,9 @@
   "crop": 512,
   "region": 32,
   "reward_region": 128,
-  "flow_region": 64,
-  "flow_objective": "regional",
+  "flow_region": 16,
+  "flow_objective": "phase_regional",
+  "stain_inward_gradient": true,
   "context": 128,
   "overlap": 64,
   "channels": 32,
@@ -52,5 +53,11 @@
   "trajectory_candidates": 4,
   "ppo_clip": 0.15,
   "flow_lr": 0.0002,
-  "rl_lr": 1e-05
+  "rl_lr": 1e-05,
+  "antialias_resampling": true,
+  "flow_space": "stain",
+  "edge_aware_patchnce": true,
+  "policy_trajectory_mode": "full_path_counterfactual",
+  "policy_total_correction_budget": true,
+  "policy_stain_gamut_guard": false
 }

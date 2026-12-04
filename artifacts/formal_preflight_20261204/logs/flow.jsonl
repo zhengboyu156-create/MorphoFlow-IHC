@@ -1,0 +1,6 @@
+{"stage": "flow", "event": "start", "step": 0, "target": 3, "amp": "bf16", "run": {"cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e", "seed": 1234, "batch": 1, "amp": "torch.bfloat16"}}
+{"stage": "flow", "step": 1, "flow_loss": 0.4568443298339844, "nce_loss": 4.294033527374268, "critic_loss": 0.7264739871025085, "adversarial_loss": 0.6939399242401123}
+{"stage": "flow", "step": 2, "flow_loss": 0.33068886399269104, "nce_loss": 4.186038970947266, "critic_loss": 0.7118657827377319, "adversarial_loss": 0.6983733177185059}
+{"stage": "flow", "step": 3, "flow_loss": 0.34618306159973145, "nce_loss": 4.292319297790527, "critic_loss": 0.7052465677261353, "adversarial_loss": 0.680854856967926}
+{"stage": "flow", "step": 3, "target": 3, "file": "<run>\\flow.pt"}
+{"event": "torch_cuda_peak", "allocated_bytes": 1557980672, "reserved_bytes": 2032140288}

@@ -1,0 +1,66 @@
+{
+  "branch": "run/formal-preflight-20261204",
+  "base_commit": "b1afa4c0c5d3312adbc6ed44ccc040d44aa6e730",
+  "formal_config_sha256": "73ce163fbb9d32f32751891da4ef70c9b0736d9dbe246b20e1331b5db1dc55e0",
+  "full_path_config_matches_formal": true,
+  "official_train_cache": {
+    "pairs": 4642,
+    "all_train_split": true,
+    "unique_pair_ids": true,
+    "index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+    "manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+    "cache_format": 4
+  },
+  "environment": {
+    "python": "3.12.4",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "bf16_supported": true
+  },
+  "tests": {
+    "targeted_white_cfm": "4 passed",
+    "full_pytest": "72 passed",
+    "compileall": "passed",
+    "git_diff_check": "passed"
+  },
+  "flow_smoke": {
+    "steps": 3,
+    "target": 3,
+    "checkpoint_sha256": "223ef070e16c49a88f9c015305efc13b21211363858231c8b044cc5a8b84018d",
+    "peak_allocated_bytes": 1557980672,
+    "peak_reserved_bytes": 2032140288
+  },
+  "ppo_smoke": {
+    "groups": 3,
+    "target": 3,
+    "checkpoint_sha256": "32a40754c82afda692e772cc130fa1f3d86bf2b2bc030200a3e03be866c752eb",
+    "accepted_optimizer_passes": 6,
+    "kl_rejected_passes": 0,
+    "signal_fraction_by_group": [
+      0.5,
+      0.5,
+      0.25
+    ],
+    "finite_loss_fields": true,
+    "peak_allocated_bytes": 1590069248,
+    "peak_reserved_bytes": 1958739968
+  },
+  "inference_smoke": {
+    "image_size": [
+      1024,
+      1024
+    ],
+    "input_split": "train",
+    "official_test_used": false,
+    "output_format": "RGB uint8 PNG",
+    "peak_allocated_bytes": 1610700800,
+    "peak_reserved_bytes": 2906652672
+  },
+  "not_run": [
+    "full 40+10 schedule",
+    "MAPS official 1000-pair test",
+    "efficacy comparison"
+  ],
+  "weights_and_images_archived": false
+}

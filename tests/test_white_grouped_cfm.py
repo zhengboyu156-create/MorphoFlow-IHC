@@ -1,3 +1,4 @@
+import json
 from dataclasses import asdict
 from pathlib import Path
 
@@ -80,8 +81,13 @@ def test_quality_pilot_changes_only_cfm_and_rejects_rgb_override(tmp_path, capsy
     candidate = asdict(read_config(configs / "mist_her2_quality_white_cfm.json"))
     assert candidate == control | {"flow_objective": "phase_regional_white"}
 
+    invalid_rgb = asdict(read_config(configs / "mist_her2_quality.json"))
+    invalid_rgb["flow_space"] = "rgb"
+    invalid_rgb["stain_inward_gradient"] = False
+    invalid_config = tmp_path / "rgb_quality.json"
+    invalid_config.write_text(json.dumps(invalid_rgb), encoding="utf-8")
     with pytest.raises(SystemExit, match="2"):
         main(["train", "--cache", str(tmp_path / "cache"), "--output", str(tmp_path / "ckpt.pt"),
-              "--config", str(configs / "mist_her2_formal_ppo1.json"),
+              "--config", str(invalid_config),
               "--flow-objective", "phase_regional_white"])
     assert "requires stain-space flow" in capsys.readouterr().err

@@ -1,0 +1,2 @@
+{"marker": "HER2", "width": 1024, "height": 1024, "rl": true, "protect_policy_white": false, "file": "<run>\\infer_1024.png"}
+{"event": "torch_cuda_peak", "allocated_bytes": 1610700800, "reserved_bytes": 2906652672}
