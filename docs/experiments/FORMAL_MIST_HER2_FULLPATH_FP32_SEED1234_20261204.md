@@ -13,6 +13,8 @@
 
 ## Startup evidence
 
+Preflight on this commit passed all 72 pytest cases, `compileall`, and `git diff --check`. The production cache passed the exact MAPS training-provenance gate with 4,642 official training pairs.
+
 The exact MAPS command completed a separate one-group startup smoke on the same config and cache. It wrote a finite checkpoint and reported `torch.float32`, `tf32=false`, `target=1`, and `full_path_counterfactual`. The formal process then reported `target=232100`, `amp=torch.float32`, and `tf32=false`; the first training group completed with finite losses while the process remained alive and the GPU was active.
 
 At the first group, `flow_loss=0.45715`, `nce_loss=4.30652`, `critic_loss=0.72700`, and `adversarial_loss=0.69039`. PPO reported `signal_fraction=0.0`, reward spread `4.07e-6`, and `mean_minus_zero_reward=0.0`; optimizer passes were accepted, but this first batch did not show a distinguishable policy reward signal. This single batch is only startup evidence, not evidence of policy efficacy or final image quality.
