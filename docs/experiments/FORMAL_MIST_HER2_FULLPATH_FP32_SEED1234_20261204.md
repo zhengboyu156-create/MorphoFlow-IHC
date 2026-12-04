@@ -103,3 +103,9 @@ For future preflight, run `python scripts/check_critic_mode_consistency.py --che
 ### Runtime verification at clean-run step 5,500
 
 The clean GroupNorm formal run remains active as PID 73336. The step-5,500 checkpoint loaded with the expected 1.0/1.0 coefficients. The added `check_critic_mode_consistency.py` was run against this checkpoint and one deterministic cached pair: real train/eval logits matched exactly, fake train/eval logits matched exactly, maximum logit gap was 0.0, and both generator adversarial penalties were 0.67570. At that training record, discriminator loss was 0.69166 and generator adversarial loss was 0.67687; the previous near-zero/mode-flip pattern did not recur. The checkpoint had finite tensors and stderr remained empty. This confirms resolution of the specific train/eval-statistics bug in the current run, not image-quality efficacy.
+
+### Current log review at group 6,000
+
+PID 73336 remains active. The step-6,000 checkpoint passed the same-pair PatchGAN mode check with maximum train/eval logit gap 0.0; train/eval generator adversarial penalties were both 0.76254. Across 13 logged records through group 6,000 there were no nonfinite values and stderr was empty. Median logged losses were CFM 0.0758, PatchNCE 0.0850, PatchGAN discriminator 0.6937, and generator adversarial 0.6769. PPO informative-signal fraction was 99.63% cumulatively, with 12,000 accepted passes and no KL rollbacks; the latest policy-versus-zero reward difference was +0.0451. These are training diagnostics only.
+
+One isolated GAN spike occurred at group 500 (critic loss 0.00537, adversarial loss 4.3712). It did not persist in later records, where the two losses returned near 0.69/0.68. Keep monitoring moving-window statistics; this single early batch is not evidence of sustained instability. The previous train/eval running-statistics sign flip has not recurred.
