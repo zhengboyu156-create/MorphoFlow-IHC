@@ -49,3 +49,9 @@ At 2026-12-04 13:31 +08:00, the user requested that training stop after the opti
 ## Generator loss coefficient update
 
 After the step-4,500 run was paused, the formal config was changed from `nce_weight=0.1` and `adversarial_weight=0.1` to `1.0` for both. The generator objective is now `L_CFM + L_PatchNCE + L_adv`. The step-4,500 checkpoint was trained with the previous coefficients, and `train-joint` requires the checkpoint config to match the selected config; the updated objective therefore requires a fresh run rather than resuming that checkpoint. No training was started with the new coefficients in this change.
+
+## Fresh formal run with unit auxiliary-loss weights
+
+The previous run's step-4,500 checkpoint remains preserved under the old 0.1/0.1 auxiliary coefficients. After the config was changed to `nce_weight=1.0` and `adversarial_weight=1.0`, a fresh MAPS-protocol run was launched from scratch at 2026-12-04 15:38:02 +08:00, seed 1234, batch 1, FP32, TF32 off, 4,642 official training pairs, 40 constant + 10 decay epochs. Run directory: `D:\2222\formal_mist_her2_fullpath_fp32_seed1234_nce1_adv1_20261204`; process PID 83148. The production target is 232,100 groups; checkpoints are scheduled every 500 groups, so no formal checkpoint had yet been written at the first logged group.
+
+Preflight: 72 tests passed; the exact new-config one-group MAPS/FP32 smoke completed and wrote a readable checkpoint. The formal run's first batch also completed with finite values: flow 0.45715, raw PatchNCE 4.30652, raw adversarial 0.69039. PPO reward spread was 4.07e-6 (below the configured 1e-5 signal scale), so this first batch showed no informative PPO signal; it is startup evidence only, not efficacy evidence. The official test split remains untouched.
