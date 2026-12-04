@@ -20,3 +20,11 @@ The exact MAPS command completed a separate one-group startup smoke on the same 
 At the first group, `flow_loss=0.45715`, `nce_loss=4.30652`, `critic_loss=0.72700`, and `adversarial_loss=0.69039`. PPO reported `signal_fraction=0.0`, reward spread `4.07e-6`, and `mean_minus_zero_reward=0.0`; optimizer passes were accepted, but this first batch did not show a distinguishable policy reward signal. This single batch is only startup evidence, not evidence of policy efficacy or final image quality.
 
 The official test split has not been evaluated or used for tuning. FID, Rave, and 1024×1024 output quality remain unverified until the run completes and the frozen evaluation is performed.
+
+## Progress snapshot
+
+At 2026-12-04 12:36 +08:00, the process was still active on the RTX 5070 Ti. The latest logged and saved point was group 2,000 of 232,100 (about 0.86% of the schedule, within epoch 1); the checkpoint at `formal.pt` loaded successfully with stage `rl`, step 2,000, and Flow, policy, and critic optimizer states. The checkpoint was written at 12:30 +08:00.
+
+Across the first 2,000 groups, 1,999 groups had informative PPO reward signal and there were 2,000 accepted optimizer passes, with no KL rollback. This is training-time signal only and does not establish image-quality benefit. The latest logged group's action reward exceeded its zero-action reward by 0.0317.
+
+Using the first 2,000 groups' roughly 0.84 seconds per group as a provisional rate gives a rough finish estimate around 2026-12-06 evening (+08:00). The estimate is early and may shift with later epochs, checkpoint I/O, or interruptions; update it from subsequent checkpoint timestamps.
