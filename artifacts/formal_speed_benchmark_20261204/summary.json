@@ -1,0 +1,37 @@
+{
+  "run": "formal_mist_her2_fullpath_fp32_seed1234_20261204",
+  "device": "NVIDIA GeForce RTX 5070 Ti 16 GB",
+  "precision": "FP32; TF32 disabled; cuDNN benchmark disabled",
+  "code_commit": "1e5d425f327d3f5be4fa30fbcf29d161c07eabe0",
+  "tests": {
+    "git_diff_check": "passed",
+    "compileall": "passed",
+    "pytest": "72 passed",
+    "resume_smoke": "step 4000 to 4001 passed"
+  },
+  "benchmark": {
+    "baseline_sec_per_group": 0.7677243857,
+    "benchmark_speed_reduction_percent": 12.82,
+    "groups": 50,
+    "optimized_peak_allocated_gib": 9.8818,
+    "optimized_sec_per_group": 0.6692951673,
+    "baseline_peak_allocated_gib": 1.9993
+  },
+  "formal_observation": {
+    "pid": 4760,
+    "optimized_interval": "4000-4500",
+    "observed_speed_gain_percent": 9.7,
+    "estimated_finish_local": "2026-12-06 afternoon, provisional",
+    "current_step": 4500,
+    "baseline_interval": "2000-4000",
+    "optimized_sec_per_group": 0.77,
+    "baseline_sec_per_group": 0.853,
+    "estimated_remaining_hours": 48.7,
+    "optimized_elapsed_sec": 385,
+    "remaining_groups": 227600,
+    "checkpoint_sha256": "6fb4f7b1d4be24e5dc23d5e8f975e9e2862ed1212fcb9f9bbe27a231387fa59",
+    "baseline_elapsed_sec": 1706,
+    "target_groups": 232100
+  },
+  "limitation": "Throughput only; no image-quality efficacy claim. Official test split untouched."
+}
