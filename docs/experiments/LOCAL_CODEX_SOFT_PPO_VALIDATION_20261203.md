@@ -45,20 +45,22 @@ For both policy arms, use an identical config except `policy_trajectory_mode`. R
 
 For every training group, keep JSON logs and checkpoints. Report optimizer-pass attempts, signal fraction (diagnostic only), mean soft quality weight, KL, runtime, and true peak GPU memory. Confirm that `accepted` counts optimizer passes, not quality-approved samples, and that no finite batch was skipped because of reward spread or rolled back because of KL.
 
-## 3. Evaluation
+## 3. FID-only evaluation
 
-Evaluate all six checkpoints on the same frozen 123-pair development cohort and fixed inference seeds. For each policy checkpoint, produce both policy-on and policy-off outputs. The zero-action arm is policy-off. Reuse the repository's MAPS evaluator and actual Fiji Rave pipeline; do not replace metric implementations or infer Fiji success from process return code alone. Verify output row counts, unique pair IDs, completion markers, geometry, and checkpoint/cache/split hashes.
+Use FID as the sole quantitative image-quality metric for ranking and screening, as requested. Do not calculate or use SSIM, PSNR, Fiji Rave, Rc/Rp, support, or edge scores for model selection in this pilot. Keep code/test integrity, provenance, and a small visual artifact check as quality-control checks, not as competing numeric scores.
 
-Report SSIM, PSNR, FID, Fiji Rave, Rc/Rp if available, tissue-white clipping, fine-scale support, H&E edge fidelity, per-seed uncertainty, wall time, and peak GPU memory. Freeze the existing MAPS engineering thresholds in a new `screening_rules.md` before evaluating any image. Do not tune weights or thresholds on these results.
+Do not reuse the current 123-pair FID values to select a model: the run emitted a singular-covariance warning, so those estimates are unstable. Before a new FID-based screen, establish a sufficiently large, frozen, source-disjoint validation cohort (with patient-level separation verified where IDs exist), or stop and report that FID-only selection is not statistically supportable with the available cohort. Do not substitute the official test set for validation or tune a new feature extractor on it.
 
-Interpret the comparisons separately:
+Freeze the FID implementation, feature weights/hash, image preprocessing, number of images, inference seeds, and the FID acceptance threshold before evaluating candidate outputs. Compare generated IHC and reference IHC distributions using exactly the same images and sample count across arms. Report per-seed FID and a predeclared uncertainty interval; bootstrap at the verified patient/source-group level when group identities are available. A lower FID is better, but small differences within the estimator's uncertainty do not count as improvement.
 
-- Soft PPO training effect: policy-off result from each policy-trained checkpoint versus zero-action.
-- Inference policy effect: policy-on versus policy-off from the same checkpoint.
-- Full-path credit assignment: soft-full-path versus soft-time under matched settings.
+Interpret these comparisons separately, using FID only:
 
-If any arm fails the frozen guardrails in either seed, do not promote that configuration to longer training. A passing development pilot is still not evidence of source or patient generalization and does not authorize formal training.
+- Soft PPO training effect: policy-off FID from each policy-trained checkpoint versus zero-action.
+- Inference policy effect: policy-on versus policy-off FID from the same checkpoint.
+- Full-path credit assignment: soft-full-path versus soft-time FID under matched settings.
+
+A FID-only pass is an engineering distribution-similarity result. It does not establish paired spatial stain placement, membrane localization, clinical correctness, or absence of visible artifacts. A passing development pilot still does not establish source/patient generalization or authorize formal training.
 
 ## 4. Archive
 
-Write `RESULTS.md`, frozen `screening_rules.md`, per-image pseudonymized metrics, training JSONL, environment manifest, SHA-256 provenance, Fiji coverage audit, and a concise explanation of test limitations under a new `artifacts/soft_ppo_validation_<date>/` directory. Do not commit images, patient identifiers, or model weights. Clearly separate code-path tests from measured image-quality efficacy.
+Write `RESULTS.md`, frozen `screening_rules.md`, FID summary and its uncertainty analysis, training JSONL, environment manifest, SHA-256 provenance, and a concise explanation of test limitations under a new `artifacts/soft_ppo_validation_<date>/` directory. Omit SSIM and PSNR from this new evaluation report and decision table. Do not commit images, patient identifiers, or model weights. Clearly separate code-path tests from measured FID results.
