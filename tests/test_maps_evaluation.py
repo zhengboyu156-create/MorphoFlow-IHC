@@ -33,32 +33,46 @@ def test_official_exclusion_keeps_remaining_cohort_and_seed(tmp_path):
     assert maps.image_seed(1234, kept, official=False) == 1234
 
 
-def test_maps_training_and_epoch_50_checkpoint_contract():
-    cfg = Config(markers={"HER2": 0.35})
+def test_maps_training_and_epoch_50_checkpoint_contract(tmp_path):
+    cfg = Config(markers={"HER2": 0.35}, policy_trajectory_mode=maps_protocol.POLICY_TRAJECTORY_MODE)
     args = Namespace(seed=1234, batch=1, epochs=50, amp="fp32")
     rows = _manifest_rows(maps_protocol.MANIFEST, cfg)
     entries = {r["pair_id"]: r for r in rows if r["source_cohort"] == "official_train"}
     dataset = SimpleNamespace(entries=list(entries.values()), manifest_sha256=sha256(maps_protocol.MANIFEST))
     run = maps_protocol.training_provenance(args, cfg, dataset)
+    assert run["policy_trajectory_mode"] == "full_path_counterfactual"
+    assert run["cache_manifest_sha256"] == sha256(maps_protocol.MANIFEST)
+    crlf_manifest = tmp_path / "manifest_crlf.csv"
+    raw_manifest = maps_protocol.MANIFEST.read_bytes().replace(b"\r\n", b"\n")
+    crlf_manifest.write_bytes(raw_manifest.replace(b"\n", b"\r\n"))
+    crlf_dataset = SimpleNamespace(entries=list(entries.values()), manifest_sha256=sha256(crlf_manifest))
+    crlf_run = maps_protocol.training_provenance(args, cfg, crlf_dataset)
+    assert crlf_run["training_manifest_sha256"] == run["training_manifest_sha256"]
+    assert crlf_run["cache_manifest_sha256"] == sha256(crlf_manifest)
     run.update(seed=1234, batch=1, epochs=50, decay_epochs=10, amp="torch.float32",
                schedule="joint_flow_ppo_each_batch_v1")
     state = {"stage": "rl", "step": 50 * 4642, "run": run}
     maps_protocol.require_final_checkpoint(state, cfg)
     with pytest.raises(ValueError, match="epoch-50"):
         maps_protocol.require_final_checkpoint(state | {"step": 49 * 4642}, cfg)
-    for mode in ("counterfactual_time", "full_path_counterfactual"):
+    for mode in ("single_step", "counterfactual_time"):
         temporal_cfg = Config(markers={"HER2": 0.35}, policy_trajectory_mode=mode)
-        with pytest.raises(ValueError, match="single_step PPO"):
+        with pytest.raises(ValueError, match="full_path_counterfactual PPO"):
             maps_protocol.training_provenance(args, temporal_cfg, dataset)
     dataset.entries.pop()
     with pytest.raises(ValueError, match="4,642"):
         maps_protocol.training_provenance(args, cfg, dataset)
+    altered_manifest = tmp_path / "altered_manifest.csv"
+    altered_manifest.write_bytes(maps_protocol.MANIFEST.read_bytes() + b"# altered\n")
+    altered_dataset = SimpleNamespace(entries=list(entries.values()), manifest_sha256=sha256(altered_manifest))
+    with pytest.raises(ValueError, match="differs from the bundled manifest content"):
+        maps_protocol.training_provenance(args, cfg, altered_dataset)
     for epoch in range(50):
         assert maps_40_10_lr_factor(epoch) == 1 - max(0, epoch + 1 - 40) / 11
 
 
 def test_maps_source_holdout_separates_prefixes_and_binds_old_and_new_checkpoints(tmp_path):
-    cfg = Config(markers={"HER2": 0.35})
+    cfg = Config(markers={"HER2": 0.35}, policy_trajectory_mode=maps_protocol.POLICY_TRAJECTORY_MODE)
     path = tmp_path / "source_split.json"
     maps_protocol.write_source_holdout(path, 16, 20261202)
     split = maps_protocol.read_source_holdout(path, cfg)

@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+import hashlib
 import json
 from pathlib import Path
 import random
@@ -24,6 +25,22 @@ SEED = 1234
 CONSTANT_EPOCHS = 40
 DECAY_EPOCHS = 10
 EPOCHS = CONSTANT_EPOCHS + DECAY_EPOCHS
+POLICY_TRAJECTORY_MODE = "full_path_counterfactual"
+
+
+def manifest_content_sha256(path):
+    """Hash manifest content independently of LF versus CRLF checkout conversion."""
+    raw = Path(path).read_bytes()
+    canonical = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def manifest_sha256_variants(path):
+    """Return raw, LF, and CRLF hashes for a manifest with identical CSV content."""
+    raw = Path(path).read_bytes()
+    canonical = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    crlf = canonical.replace(b"\n", b"\r\n")
+    return {hashlib.sha256(content).hexdigest() for content in (raw, canonical, crlf)}
 
 
 @dataclass(frozen=True)
@@ -56,7 +73,7 @@ def write_source_holdout(path, count, seed, excluded=()):
         raise ValueError("The selected sources have fewer than two test pairs; choose more prefixes")
     record = {
         "protocol": PROTOCOL,
-        "training_manifest_sha256": sha256(MANIFEST),
+        "training_manifest_sha256": manifest_content_sha256(MANIFEST),
         "seed": seed,
         "heldout_prefixes": prefixes,
         "excluded_prefixes": sorted(excluded),
@@ -68,11 +85,11 @@ def write_source_holdout(path, count, seed, excluded=()):
 
 def read_source_holdout(path, cfg, manifest=None):
     manifest = MANIFEST if manifest is None else manifest
-    if sha256(manifest) != sha256(MANIFEST):
+    if manifest_content_sha256(manifest) != manifest_content_sha256(MANIFEST):
         raise ValueError("The source holdout requires the bundled MIST HER2 manifest")
     record = json.loads(path.read_text(encoding="utf-8"))
     if (not isinstance(record, dict) or record.get("protocol") != PROTOCOL
-            or record.get("training_manifest_sha256") != sha256(manifest)):
+            or record.get("training_manifest_sha256") not in manifest_sha256_variants(manifest)):
         raise ValueError("The source holdout belongs to a different MAPS protocol or manifest")
     prefixes = record.get("heldout_prefixes")
     if (not isinstance(prefixes, list) or not prefixes or any(not isinstance(p, str) for p in prefixes)
@@ -106,13 +123,17 @@ def fp32_no_tf32():
 def training_provenance(args, cfg, dataset, source_holdout=None):
     if (set(cfg.markers) != {"HER2"} or cfg.crop != CROP_SIZE or args.batch != 1
             or args.seed != SEED or args.epochs != EPOCHS or args.amp != "fp32"
-            or cfg.policy_trajectory_mode != "single_step"):
-        raise ValueError("MAPS MIST HER2 v1 locks a 512px crop, batch 1, seed 1234, 50 epochs, FP32 and single_step PPO")
-    manifest_digest = sha256(MANIFEST)
+            or cfg.policy_trajectory_mode != POLICY_TRAJECTORY_MODE):
+        raise ValueError(
+            "MAPS MIST HER2 formal training locks a 512px crop, batch 1, seed 1234, "
+            "50 epochs, FP32 and full_path_counterfactual PPO"
+        )
+    manifest_digest = manifest_content_sha256(MANIFEST)
+    if dataset.manifest_sha256 not in manifest_sha256_variants(MANIFEST):
+        raise ValueError("The MAPS cache manifest differs from the bundled manifest content")
     expected = source_holdout.train_ids if source_holdout else official_ids(cfg, MANIFEST)[0]
     split_digest = source_holdout.digest if source_holdout else None
-    if (dataset.manifest_sha256 != manifest_digest
-            or (not source_holdout and len(expected) != TRAIN_PAIRS)
+    if ((not source_holdout and len(expected) != TRAIN_PAIRS)
             or getattr(dataset, "maps_source_holdout_sha256", None) != split_digest
             or {row["pair_id"] for row in dataset.entries} != expected
             or any(row.get("source_cohort") != "official_train" for row in dataset.entries)):
@@ -120,7 +141,9 @@ def training_provenance(args, cfg, dataset, source_holdout=None):
                          "MAPS training requires all 4,642 official trainA/trainB pairs from the bundled manifest")
     return {
         "comparison_protocol": PROTOCOL,
+        "policy_trajectory_mode": POLICY_TRAJECTORY_MODE,
         "training_manifest_sha256": manifest_digest,
+        "cache_manifest_sha256": dataset.manifest_sha256,
         "train_pairs": len(expected),
         "training_augmentation": "paired-native-random-crop-horizontal-flip",
         "tf32": False,
@@ -134,7 +157,7 @@ def require_final_checkpoint(state, cfg, manifest=MANIFEST, source_holdout=None)
     expected = {
         "comparison_protocol": PROTOCOL,
         "schedule": "joint_flow_ppo_each_batch_v1",
-        "training_manifest_sha256": sha256(manifest),
+        "training_manifest_sha256": manifest_content_sha256(manifest),
         "train_pairs": train_pairs,
         "maps_source_holdout_sha256": source_holdout.digest if source_holdout else None,
         "epochs": EPOCHS,
@@ -143,9 +166,12 @@ def require_final_checkpoint(state, cfg, manifest=MANIFEST, source_holdout=None)
         "batch": 1,
         "amp": "torch.float32",
         "tf32": False,
+        "policy_trajectory_mode": POLICY_TRAJECTORY_MODE,
     }
+    if run.get("cache_manifest_sha256") not in manifest_sha256_variants(manifest):
+        raise ValueError("The checkpoint cache manifest differs from the official manifest content")
     if (state["stage"] != "rl" or state["step"] != EPOCHS * train_pairs
             or set(cfg.markers) != {"HER2"} or cfg.crop != CROP_SIZE
-            or cfg.policy_trajectory_mode != "single_step"
+            or cfg.policy_trajectory_mode != POLICY_TRAJECTORY_MODE
             or any(run.get(key) != value for key, value in expected.items())):
         raise ValueError("The MAPS comparison requires a completed epoch-50 MAPS-protocol checkpoint")
