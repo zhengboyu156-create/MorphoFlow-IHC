@@ -749,6 +749,53 @@ def test_policy_action_can_modify_rgb_channels_independently():
     assert torch.max(torch.abs(output - base)) <= cfg.velocity_limit + 1e-6
 
 
+def test_dab_only_policy_controls_one_stain_coordinate_and_reuses_three_channel_checkpoint():
+    from morphoflow_ihc.trajectory import corrected_velocity, policy_mean_action
+
+    cfg = Config(markers={"HER2": 0.35}, crop=32, region=8, context=16, overlap=8,
+                 channel_mult=(1, 1), flow_space="stain", policy_control_space="dab_only")
+    policy = VelocityPolicy(cfg)
+    observation = torch.randn(1, 13, 4, 4)
+    mean = policy_mean_action(policy, observation, cfg)
+    assert policy(observation).shape == (1, 3, 4, 4)  # legacy checkpoint tensor shape
+    assert mean.shape == (1, 1, 4, 4)
+    mean.sum().backward()
+    output_weight_grad = policy.net[-1].weight.grad
+    output_bias_grad = policy.net[-1].bias.grad
+    assert torch.count_nonzero(output_weight_grad[[0, 2]]) == 0
+    assert torch.count_nonzero(output_bias_grad[[0, 2]]) == 0
+
+    class Dummy:
+        pass
+    model = Dummy()
+    model.cfg = cfg
+    base = torch.ones(1, 3, 32, 32)
+    action = torch.ones(1, 1, 4, 4)
+    corrected = corrected_velocity(model, base, action)
+    correction = corrected - base
+    assert torch.count_nonzero(correction[:, 0]) == 0
+    assert torch.count_nonzero(correction[:, 2]) == 0
+    assert torch.all(correction[:, 1] > 0)
+
+
+def test_dab_only_policy_control_rejects_rgb_flow():
+    with pytest.raises(ValueError, match="requires stain-space flow"):
+        Config(markers={"HER2": 0.35}, crop=32, region=8, context=16, overlap=8,
+               channel_mult=(1, 1), policy_control_space="dab_only")
+
+
+def test_dab_axis_formal_pilot_changes_only_the_policy_control_space():
+    from dataclasses import asdict
+    from pathlib import Path
+    from morphoflow_ihc.config import read_config
+
+    root = Path(__file__).resolve().parents[1] / "configs"
+    formal = asdict(read_config(root / "mist_her2_formal_ppo1.json"))
+    pilot = asdict(read_config(root / "mist_her2_formal_ppo1_dab_axis_pilot.json"))
+    formal["policy_control_space"] = "dab_only"
+    assert pilot == formal
+
+
 def test_counterfactual_time_policy_observes_flow_time_and_zero_action_anchors_advantage():
     from morphoflow_ihc.trajectory import reward_group_stats
 
@@ -829,6 +876,7 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data():
                  context=16, overlap=8, channel_mult=(1, 1), ode_steps=4,
                  policy_trajectory_mode="full_path_counterfactual", nce_weight=0,
                  adversarial_weight=0, flow_space="stain",
+                 policy_control_space="dab_only",
                  policy_total_correction_budget=True, policy_stain_gamut_guard=False)
     model = StainFlow(cfg).eval().requires_grad_(False)
     policy = VelocityPolicy(cfg).eval()
@@ -840,7 +888,7 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data():
     experience = sample_full_path_counterfactual(model, policy, he, marker, noise, reference)
     observations, means, actions, log_probs, advantages, baselines, quality_weights = experience
     assert observations.shape == (4, 1, 13, 4, 4)
-    assert means.shape == actions.shape == (4, 1, 3, 4, 4)
+    assert means.shape == actions.shape == (4, 1, 1, 4, 4)
     assert log_probs.shape == advantages.shape == baselines.shape == (4, 1)
     assert torch.isfinite(advantages).all() and torch.isfinite(baselines).all()
     assert quality_weights.shape == advantages.shape

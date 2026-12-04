@@ -21,6 +21,7 @@ from morphoflow_ihc.trajectory import (
     integrate,
     paired_expression_reward_components,
     policy_state,
+    policy_mean_action,
     reward_reference,
     rgb_to_dab,
 )
@@ -83,7 +84,7 @@ def main():
         times = grid(model, noise)
         with torch.inference_mode():
             flow_state, base, observation = policy_state(model, policy, he, marker, noise, times)
-            mean = policy(observation)
+            mean = policy_mean_action(policy, observation, cfg)
             epsilon = torch.randn((args.candidates, *mean.shape), generator=action_generator, device=device)
             actions = mean.unsqueeze(0) + cfg.action_std * epsilon
             no_action = integrate(model, he, marker, noise, times).clamp(-1, 1)

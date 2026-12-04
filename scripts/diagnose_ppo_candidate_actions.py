@@ -24,6 +24,8 @@ from morphoflow_ihc.trajectory import (
     integrate,
     paired_expression_reward_components,
     policy_state,
+    policy_action_channels,
+    policy_mean_action,
     reward_reference,
     rgb_to_dab,
 )
@@ -70,7 +72,7 @@ def diagnose_one(model, policy, dataset, pair_id, dataset_index, *, device, cand
     epsilon_seed = (crop_seed + 1709) % (2**63 - 1)
     generator = torch.Generator(device=device).manual_seed(epsilon_seed)
     action_epsilon = torch.randn(
-        (candidates, he.shape[0], 3,
+        (candidates, he.shape[0], policy_action_channels(model.cfg),
          he.shape[-2] // model.cfg.region, he.shape[-1] // model.cfg.region),
         generator=generator, device=device)
     prepared = reward_reference(reference, model.cfg, marker)
@@ -81,7 +83,7 @@ def diagnose_one(model, policy, dataset, pair_id, dataset_index, *, device, cand
         with autocast_context(device, mode):
             times = grid(model, noise)
             state, base, observation = policy_state(model, policy, he, marker, noise, times)
-            mean = policy(observation)
+            mean = policy_mean_action(policy, observation, model.cfg)
             actions = mean.unsqueeze(0) + model.cfg.action_std * action_epsilon
             no_action_raw = integrate(model, he, marker, noise, times)
             no_action = no_action_raw.clamp(-1, 1)

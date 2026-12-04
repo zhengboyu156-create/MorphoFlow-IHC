@@ -32,6 +32,7 @@ class Config:
     ode_steps: int = 4
     action_step: int = 2
     policy_trajectory_mode: str = "single_step"
+    policy_control_space: str = "all"
     policy_total_correction_budget: bool = False
     policy_stain_gamut_guard: bool = False
     nce_weight: float = 0.1
@@ -109,6 +110,10 @@ class Config:
                 "policy_trajectory_mode must be single_step, counterfactual_time, "
                 "or full_path_counterfactual"
             )
+        if self.policy_control_space not in {"all", "dab_only"}:
+            raise ValueError("policy_control_space must be all or dab_only")
+        if self.policy_control_space == "dab_only" and self.flow_space != "stain":
+            raise ValueError("dab_only policy control requires stain-space flow")
         if any(type(value) is not bool for value in (
                 self.policy_total_correction_budget, self.policy_stain_gamut_guard)):
             raise ValueError("Policy correction controls must be booleans")

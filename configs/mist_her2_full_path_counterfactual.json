@@ -58,6 +58,7 @@
   "flow_space": "stain",
   "edge_aware_patchnce": true,
   "policy_trajectory_mode": "full_path_counterfactual",
+  "policy_control_space": "dab_only",
   "policy_total_correction_budget": true,
   "policy_stain_gamut_guard": false
 }

@@ -20,6 +20,7 @@ from morphoflow_ihc.trajectory import (
     corrected_velocity,
     grid,
     policy_state,
+    policy_mean_action,
     policy_mean_diagnostics,
     regional_average,
     rgb_to_dab,
@@ -203,7 +204,7 @@ def main():
                 flow_state, base_velocity, observation = policy_state(
                     ppo_model, ppo_policy, he, marker_id, noise, times
                 )
-                policy_mean = ppo_policy(observation)
+                policy_mean = policy_mean_action(ppo_policy, observation, cfg)
                 dt = times[cfg.action_step + 1] - times[cfg.action_step]
                 policy_correction = corrected_velocity(
                     ppo_model, base_velocity, policy_mean, state=flow_state, dt=dt

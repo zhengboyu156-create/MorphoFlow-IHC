@@ -35,6 +35,8 @@ The previous hard-gated full-path implementation failed its pilot. The revised `
 
 The runtime is not assumed to be cheaper: for `K=4`, one full path plus all ablated suffixes can require `K + K(K+1)/2 = 14` policy-controlled Euler transitions, before any metric overhead. Measure wall time and peak memory on the target GPU.
 
+The updated candidate can set `policy_control_space=dab_only` to restrict the policy's direct control to the DAB coordinate while keeping the same trajectory, reward, and generator losses. The formal-weight variant is `configs/mist_her2_formal_ppo1_dab_axis_pilot.json`; it differs from the active formal config by this field only. This does not reduce the number of U-Net trajectory evaluations, though the PPO action likelihood has one channel instead of three. It is a targeted hypothesis about reward/control mismatch, not a verified fix for whitening or a guarantee of better FID/Rave. A small same-seed, same-budget comparison against the three-channel configuration is the minimum evidence needed before promoting it.
+
 The revised optimizer and soft weights change all PPO runs, so historical checkpoints are not a matched baseline. Use the new local execution plan to compare zero-action training, soft `counterfactual_time`, and soft `full_path_counterfactual` from the same initial checkpoints, cache, batch order, and budget. The time/full-path pair should differ only in credit assignment and use identical soft weights and action limits. This is a pilot, not a formal-training authorization.
 
 ```bash

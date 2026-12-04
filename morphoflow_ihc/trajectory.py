@@ -80,7 +80,18 @@ def corrected_velocity(model, base, action, *, state=None, dt=None):
     # Positive bilinear weights preserve an L-infinity bound at each pixel.
     rms = torch.linalg.vector_norm(base, dim=(1, 2, 3), keepdim=True) / math.sqrt(base[0].numel())
     scale = rms.clamp_min(model.cfg.velocity_rms_floor)
-    residual = model.cfg.velocity_limit * scale * F.interpolate(action.tanh(), size=base.shape[-2:], mode="bilinear", align_corners=False)
+    if model.cfg.policy_control_space == "dab_only":
+        if action.shape[1] != 1 or base.shape[1] != 3:
+            raise ValueError("DAB-only control expects one action channel and a three-channel stain state")
+        controlled = action.new_zeros((action.shape[0], 3, *action.shape[-2:]))
+        controlled[:, 1:2] = action.tanh()
+    else:
+        if action.shape[1] != base.shape[1]:
+            raise ValueError("Policy action channels must match the flow state")
+        controlled = action.tanh()
+    residual = model.cfg.velocity_limit * scale * F.interpolate(
+        controlled, size=base.shape[-2:], mode="bilinear", align_corners=False
+    )
     if model.cfg.policy_total_correction_budget:
         # The old single-step controller spends its whole budget over one Euler
         # interval. A time-conditioned controller acts K times, so divide each
@@ -111,6 +122,24 @@ def corrected_velocity(model, base, action, *, state=None, dt=None):
     return base + residual
 
 
+def policy_mean_action(policy, observation, cfg):
+    """Return the policy distribution mean in the configured control subspace.
+
+    The network keeps its historical three-channel head for checkpoint
+    compatibility. In DAB-only mode only the DAB-coordinate output is part of
+    the action distribution, so unused output channels receive no PPO signal.
+    """
+    mean = policy(observation)
+    if cfg.policy_control_space == "dab_only":
+        return mean[:, 1:2]
+    return mean
+
+
+def policy_action_channels(cfg):
+    """Number of stochastic action channels used by rollout and PPO."""
+    return 1 if cfg.policy_control_space == "dab_only" else 3
+
+
 def policy_state(model, policy, h, marker, noise, times, action_step=None):
     k = model.cfg.action_step if action_step is None else action_step
     state = integrate(model, h, marker, noise, times[:k + 1])
@@ -133,7 +162,7 @@ def _policy_step(model, policy, h, marker, state, time, next_time, structure, ac
     base = model.velocity(time, state, h, marker)
     target = tuple((side + 3) // 4 for side in structure.shape[-2:])
     observation = policy.observation(h, state, base, morphology_weights(structure, target), time)
-    applied = policy(observation) if action is None else action
+    applied = policy_mean_action(policy, observation, model.cfg) if action is None else action
     dt = next_time - time
     next_state = state + dt * corrected_velocity(model, base, applied, state=state, dt=dt)
     return next_state, base, observation
@@ -159,7 +188,7 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
     observation = policy.observation(
         h, selected_state, base, morphology_weights(structure, target), times[action_step]
     )
-    mean = policy(observation)
+    mean = policy_mean_action(policy, observation, cfg)
     dist = action_distribution(mean, cfg.action_std)
     actions = dist.sample((cfg.trajectory_candidates,))
     log_prob = dist.log_prob(actions)
@@ -219,8 +248,8 @@ def sample_policy_step_mask(model, policy, h, marker, noise, active_steps):
         observation = policy.observation(
             h, state, base, morphology_weights(structure, target), times[index]
         )
-        action = (policy(observation) if active else
-                  base.new_zeros((base.shape[0], 3, *observation.shape[-2:])))
+        mean = policy_mean_action(policy, observation, cfg)
+        action = mean if active else torch.zeros_like(mean)
         dt = times[index + 1] - times[index]
         state = state + dt * corrected_velocity(model, base, action, state=state, dt=dt)
     return model.render_state(state)
@@ -248,7 +277,7 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
         observation = policy.observation(
             h, state, base, structure_weights, times[index]
         )
-        mean = policy(observation)
+        mean = policy_mean_action(policy, observation, cfg)
         epsilon = torch.randn_like(mean)
         action = mean + cfg.action_std * epsilon
         log_prob = action_distribution(mean, cfg.action_std).log_prob(action)
@@ -284,7 +313,7 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
                 observation = policy.observation(
                     h, counterfactual_state, base, structure_weights, times[index]
                 )
-                action = policy(observation) + cfg.action_std * epsilons[index]
+                action = policy_mean_action(policy, observation, cfg) + cfg.action_std * epsilons[index]
             dt = times[index + 1] - times[index]
             counterfactual_state = counterfactual_state + dt * corrected_velocity(
                 model, base, action, state=counterfactual_state, dt=dt
@@ -325,7 +354,8 @@ def sample_rgb(model, h, marker, noise, policy=None):
             )
         return model.render_state(state)
     state, base, observation = policy_state(model, policy, h, marker, noise, times)
-    return finish_action(model, h, marker, times, state, base, policy(observation))
+    return finish_action(model, h, marker, times, state, base,
+                         policy_mean_action(policy, observation, model.cfg))
 
 
 def sample_policy_pair(model, h, marker, noise, policy):
@@ -334,7 +364,7 @@ def sample_policy_pair(model, h, marker, noise, policy):
         return sample_rgb(model, h, marker, noise, policy), sample_rgb(model, h, marker, noise, None)
     times = grid(model, noise)
     state, base, observation = policy_state(model, policy, h, marker, noise, times)
-    action = policy(observation)
+    action = policy_mean_action(policy, observation, model.cfg)
     guided = finish_action(model, h, marker, times, state, base, action)
     baseline = finish_action(model, h, marker, times, state, base, torch.zeros_like(action))
     return guided, baseline
@@ -460,7 +490,7 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
         }
     times = grid(model, noise)
     state, base, observation = policy_state(model, policy, he, marker, noise, times)
-    action = policy(observation)
+    action = policy_mean_action(policy, observation, model.cfg)
     guided = finish_action(model, he, marker, times, state, base, action)
     baseline = finish_action(model, he, marker, times, state, base, torch.zeros_like(action))
     prepared = reward_reference(reference, model.cfg, marker)
@@ -493,7 +523,7 @@ def collect(model, policy, he, reference, marker, *, direct=False):
     noise = torch.randn_like(he)
     times = grid(model, noise)
     state, base, observation = policy_state(model, policy, he, marker, noise, times)
-    mean = policy(observation)
+    mean = policy_mean_action(policy, observation, cfg)
     dist = action_distribution(mean, cfg.action_std)
     actions = dist.rsample((cfg.trajectory_candidates,)) if direct else dist.sample((cfg.trajectory_candidates,))
     log_prob = dist.log_prob(actions)
@@ -507,7 +537,7 @@ def collect(model, policy, he, reference, marker, *, direct=False):
 
 def action_kl(policy, observation, old_mean, cfg):
     with torch.no_grad():
-        delta = policy(observation).float() - old_mean
+        delta = policy_mean_action(policy, observation, cfg).float() - old_mean
         return (delta.square() / (2 * cfg.action_std ** 2)).flatten(1).sum(1).mean()
 
 
@@ -601,7 +631,7 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
         sample_weights = sample_weights * quality_weights
     for _ in range(passes):
         optimizer.zero_grad(set_to_none=True)
-        dist = action_distribution(policy(observation), cfg.action_std)
+        dist = action_distribution(policy_mean_action(policy, observation, cfg), cfg.action_std)
         ratio = (dist.log_prob(actions) - old_log_prob).clamp(-30, 30).exp()
         surrogate = torch.minimum(
             ratio * advantage,
@@ -665,7 +695,7 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
     flat_weights = sample_weights.reshape(-1)
     for _ in range(passes):
         optimizer.zero_grad(set_to_none=True)
-        dist = action_distribution(policy(flat_obs), cfg.action_std)
+        dist = action_distribution(policy_mean_action(policy, flat_obs, cfg), cfg.action_std)
         ratio = (dist.log_prob(flat_actions) - flat_log_prob).clamp(-30, 30).exp()
         selected_advantage = flat_advantages
         surrogate = torch.minimum(
