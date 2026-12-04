@@ -109,3 +109,10 @@ The clean GroupNorm formal run remains active as PID 73336. The step-5,500 check
 PID 73336 remains active. The step-6,000 checkpoint passed the same-pair PatchGAN mode check with maximum train/eval logit gap 0.0; train/eval generator adversarial penalties were both 0.76254. Across 13 logged records through group 6,000 there were no nonfinite values and stderr was empty. Median logged losses were CFM 0.0758, PatchNCE 0.0850, PatchGAN discriminator 0.6937, and generator adversarial 0.6769. PPO informative-signal fraction was 99.63% cumulatively, with 12,000 accepted passes and no KL rollbacks; the latest policy-versus-zero reward difference was +0.0451. These are training diagnostics only.
 
 One isolated GAN spike occurred at group 500 (critic loss 0.00537, adversarial loss 4.3712). It did not persist in later records, where the two losses returned near 0.69/0.68. Keep monitoring moving-window statistics; this single early batch is not evidence of sustained instability. The previous train/eval running-statistics sign flip has not recurred.
+
+
+### Module log review at epoch 2
+
+The clean GroupNorm run is active at epoch 2. Across 16 logged records, Flow loss median was 0.0477 (latest 0.0248), PatchNCE median 0.0906 (latest 0.0963), discriminator loss median 0.6934 (latest 0.6959), and generator adversarial loss median 0.6766 (latest 0.8601). No logged loss was nonfinite and stderr is empty. The single early adversarial spike remains isolated; the latest adversarial value is elevated relative to its median but not accompanied by a discriminator collapse.
+
+The latest checkpoint was rechecked with the same cached sample and fixed crop/noise seeds: real and fake critic train/eval logits matched exactly (maximum gap 0.0), and train/eval generator adversarial penalties both equaled 0.85990. PPO has informative signal in 99.987% of groups cumulatively, mean informative fraction 99.697%, 15,000 accepted optimizer passes, and no KL rollbacks. This supports healthy execution of the inspected paths; it does not establish image-quality benefit.
