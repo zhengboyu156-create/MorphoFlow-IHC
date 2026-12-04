@@ -31,7 +31,13 @@
     "remaining_groups": 227600,
     "checkpoint_sha256": "6fb4f7b1d4be24e5dc23d5e8f975e9e2862ed1212fcb9f9bbe27a231387fa59",
     "baseline_elapsed_sec": 1706,
-    "target_groups": 232100
+    "target_groups": 232100,
+    "status": "paused_by_user",
+    "stopped_pid": 4760,
+    "stopped_local": "2026-12-04T13:31:27+08:00",
+    "process_active": false,
+    "checkpoint_step": 4500,
+    "estimated_remaining_after_restart_hours": 48.7
   },
   "limitation": "Throughput only; no image-quality efficacy claim. Official test split untouched."
 }
