@@ -28,3 +28,17 @@ At 2026-12-04 12:36 +08:00, the process was still active on the RTX 5070 Ti. The
 Across the first 2,000 groups, 1,999 groups had informative PPO reward signal and there were 2,000 accepted optimizer passes, with no KL rollback. This is training-time signal only and does not establish image-quality benefit. The latest logged group's action reward exceeded its zero-action reward by 0.0317.
 
 Using the first 2,000 groups' roughly 0.84 seconds per group as a provisional rate gives a rough finish estimate around 2026-12-06 evening (+08:00). The estimate is early and may shift with later epochs, checkpoint I/O, or interruptions; update it from subsequent checkpoint timestamps.
+
+## Runtime optimization and resumed progress
+
+At the user's request, the original process was stopped only after verifying a complete step-4,000 checkpoint. That checkpoint was preserved as `formal_step4000_pre_fp32_autograd.pt` in the run directory (SHA-256 `4b2be203792221278b0513baca90e49b97837400e8f1a55496ad35ada3f9a9f7`). No formal data or optimizer state was discarded.
+
+Code inspection found two avoidable costs. First, `StainFlow.velocity` used activation checkpointing in FP32 even though the main memory benefit is unnecessary there; checkpoint backward recomputes the forward network. It now uses ordinary autograd in FP32 while preserving checkpointing under autocast. Second, full-path/counterfactual trajectories repeatedly constructed the same morphology weights; those weights are now computed once and reused. Training objective, FP32/no-TF32 MAPS protocol, crop, optimizer, and schedule were not changed. A proposed cuDNN benchmark mode was not retained because its measured peak allocation approached the 16 GB device limit.
+
+Validation for the optimization commit `1e5d425f327d3f5be4fa30fbcf29d161c07eabe0`: 72 pytest cases passed, compileall and `git diff --check` passed, and the exact `--maps-protocol` FP32 resume path completed one group from step 4,000 and wrote a readable step-4,001 checkpoint with optimizer state.
+
+A 50-group steady-state benchmark, measured with FP32, TF32 disabled, cuDNN benchmark disabled, and workers 0, gave 0.7677 sec/group with activation checkpointing and 0.6693 sec/group without it (about 12.8% lower benchmark time). The optimized benchmark's PyTorch peak allocation was 9.88 GiB versus 2.00 GiB at baseline; this trades memory headroom for speed and was checked on the 16 GB RTX 5070 Ti. The short benchmark is not the ETA basis.
+
+The formal process resumed from step 4,000 at 2026-12-04 13:19:07 +08:00. At step 4,500, after 385 seconds, throughput was 0.770 sec/group. The preceding actual interval from step 2,000 to 4,000 took 1,706 seconds (0.853 sec/group), so the observed resumed interval is about 9.7% faster. The process remains active as PID 4760; the step-4,500 checkpoint SHA-256 is `6fb4f7b1d4be24e5dc23d5e8f975e9e2862ed1212fcb9f9bbe27a231387fa59`. GPU utilization was 70% and total device memory use was 11,283/16,303 MiB at the latest check.
+
+There are 227,600 groups remaining. Extrapolating the observed 0.770 sec/group gives about 48.7 hours remaining, or approximately 2026-12-06 afternoon (+08:00). This is a provisional throughput estimate; later epoch behavior, checkpoint I/O, or interruptions can shift it. The official test split has not been evaluated. This speed work provides no image-quality or innovation-efficacy result.
