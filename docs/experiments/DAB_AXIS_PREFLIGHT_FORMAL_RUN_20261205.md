@@ -40,3 +40,9 @@ python -m morphoflow_ihc train-joint `
   --device cuda --seed 1234 --batch 1 --workers 0 --epochs 50 `
   --amp fp32 --no-time-limit --save-every 500
 ```
+
+### First formal checkpoint audit — epoch 1
+
+The fresh DAB-axis formal run reached its first saved checkpoint, about 11% into epoch 1. On that training batch, discriminator loss was `0.00203` and generator adversarial loss was `7.339`. A fixed-sample diagnostic on the same checkpoint found real/fake logits of `+12.09/−2.21`; train/eval logits matched exactly (maximum gap `0.0`), with train/eval generator adversarial penalties both `2.404`. This is real early discriminator dominance, not a GroupNorm train/eval mismatch. It differs from the preflight's recovered 500-update checkpoint; the formal run began from a clean fresh seed, while the preflight continued through staged checkpoints. Monitor the next checkpoints before judging persistence.
+
+Using the first formal interval's observed throughput, the 50-epoch schedule projects to about 48.6 hours total, or an estimated completion around 2026-12-07 02:20 +08:00 if throughput stays similar. This is a process-time estimate, not an efficacy result.
