@@ -8,7 +8,7 @@
 - Protocol: `--maps-protocol`; FP32, TF32 disabled, seed 1234, batch 1, 4,642 official training pairs, 40 constant-learning-rate epochs + 10 decay epochs, Full-path counterfactual PPO.
 - Planned updates: 232,100 groups. No time limit was supplied.
 - Cache: `D:\2222\formal_mist_her2_ppo1_seed1234\cache`; index SHA-256 `6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e`; cached manifest raw SHA-256 `bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571`. The MAPS gate compares normalized CSV line endings and verified all 4,642 entries as `official_train`.
-- Run directory: `D:\2222\formal_mist_her2_fullpath_fp32_seed1234_20261204`; checkpoint and stdout/stderr logs are stored there, outside Git.
+- Run directory: `D:\2222\formal_mist_her2_fullpath_fp32_seed1234_20261204`; stdout/stderr logs are stored there, outside Git. Checkpoints are written to `formal.pt` every 500 groups; the first formal checkpoint had not been written at this launch snapshot.
 - Runtime: NVIDIA GeForce RTX 5070 Ti, PyTorch 2.7.1+cu128, CUDA available.
 
 ## Startup evidence
