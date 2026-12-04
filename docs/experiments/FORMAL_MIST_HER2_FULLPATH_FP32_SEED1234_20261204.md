@@ -91,3 +91,11 @@ The formal process was stopped at the complete step-27,500 checkpoint while this
 ## Formal continuation after PatchGAN repair
 
 After the GroupNorm migration and 100-group resume preflight passed, the formal process resumed from the preserved step-27,500 checkpoint at 2026-12-04 21:31:08 +08:00 (PID 91052), using code commit `b213e4005a3ed59fa229b00b8fd3af2bbaa8065f`. Flow and PPO optimizer states were restored; the critic optimizer was reset because its moments were trained with the old BatchNorm behavior. The process writes the next checkpoint at group 28,000; until then, the source checkpoint remains step 27,500. The pre-migration backup is preserved separately in the run directory.
+
+## Clean formal restart with repaired PatchGAN
+
+The diagnostic continuation from step 27,500 was stopped before a new formal checkpoint was written. The pre-migration step-27,500 checkpoint remains preserved and the prior BN run is marked superseded. To keep the full 40+10 result consistent, the corrected formal experiment now starts from scratch in `D:\2222\formal_mist_her2_fullpath_fp32_seed1234_nce1_adv1_groupnorm_20261204`, using GroupNorm throughout. It started at 2026-12-04 21:34:12 +08:00 as PID 73336, seed 1234, FP32/no-TF32, 4,642 official training pairs, with NCE/adversarial weights 1.0/1.0.
+
+The repaired preflight included 74 passing tests, compilation and diff checks, a fresh-initialization one-group MAPS smoke, a mode-consistency check with zero logit gap, an old-checkpoint migration check, and a 100-group resumed smoke. The fresh formal first group had finite losses (CFM 0.4572, NCE 4.3065, discriminator 0.6869, generator adversarial 1.3914). Its PPO reward spread was below threshold, as expected for a single startup batch; this does not establish PPO efficacy. Checkpoints for this clean run will be saved every 500 groups. The official test split remains untouched.
+
+For future preflight, run `python scripts/check_critic_mode_consistency.py --checkpoint <checkpoint> --cache <cache> --device cuda`; it compares real/fake critic logits in train and eval modes on the same cached pair and fails if the maximum logit gap exceeds `1e-5`.
