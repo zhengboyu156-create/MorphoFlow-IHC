@@ -154,7 +154,10 @@ class StainFlow(nn.Module):
             return self.net(time, torch.cat((state, he), 1), y=labels).float()
 
         if torch.is_grad_enabled():
-            return checkpoint(predict, t, z, image, marker, use_reentrant=False)
+            # Autocast state must be restored for the backward recomputation.
+            # In FP32, normal autograd avoids checkpoint's extra U-Net forward.
+            if torch.is_autocast_enabled(z.device.type):
+                return checkpoint(predict, t, z, image, marker, use_reentrant=False)
         return predict(t, z, image, marker)
 
     def morphology(self, image, domain):

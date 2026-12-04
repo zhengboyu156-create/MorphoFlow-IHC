@@ -821,12 +821,12 @@ def test_soft_quality_weights_never_reject_and_downweight_regressions():
 
 def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data():
     from morphoflow_ihc.model import StainFlow
-    from morphoflow_ihc.trajectory import collect, policy_update
+    from morphoflow_ihc.trajectory import policy_update, sample_full_path_counterfactual
 
     torch.set_num_threads(2)
     torch.manual_seed(45)
     cfg = Config(crop=32, region=8, reward_region=16, flow_region=16,
-                 context=16, overlap=8, channel_mult=(1, 1), ode_steps=2,
+                 context=16, overlap=8, channel_mult=(1, 1), ode_steps=4,
                  policy_trajectory_mode="full_path_counterfactual", nce_weight=0,
                  adversarial_weight=0, flow_space="stain",
                  policy_total_correction_budget=True, policy_stain_gamut_guard=False)
@@ -835,11 +835,13 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data():
     he = torch.rand(1, 3, 32, 32).mul(2).sub(1)
     reference = torch.rand_like(he).mul(2).sub(1)
     marker = torch.zeros(1, dtype=torch.long)
-    experience = collect(model, policy, he, reference, marker)
+    noise = torch.rand_like(he).mul(2).sub(1)
+    torch.manual_seed(46)
+    experience = sample_full_path_counterfactual(model, policy, he, marker, noise, reference)
     observations, means, actions, log_probs, advantages, baselines, quality_weights = experience
-    assert observations.shape == (2, 1, 13, 4, 4)
-    assert means.shape == actions.shape == (2, 1, 3, 4, 4)
-    assert log_probs.shape == advantages.shape == baselines.shape == (2, 1)
+    assert observations.shape == (4, 1, 13, 4, 4)
+    assert means.shape == actions.shape == (4, 1, 3, 4, 4)
+    assert log_probs.shape == advantages.shape == baselines.shape == (4, 1)
     assert torch.isfinite(advantages).all() and torch.isfinite(baselines).all()
     assert quality_weights.shape == advantages.shape
     assert torch.all((quality_weights > 0) & (quality_weights <= 1))

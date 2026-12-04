@@ -238,14 +238,15 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
     cfg = model.cfg
     times = grid(model, noise)
     structure = morphology_channels(h, cfg, "HE")
+    target = tuple((side + 3) // 4 for side in structure.shape[-2:])
+    structure_weights = morphology_weights(structure, target)
     state = noise
     states, observations, means, actions, log_probs, epsilons = [], [], [], [], [], []
     for index in range(cfg.ode_steps):
         states.append(state)
         base = model.velocity(times[index], state, h, marker)
-        target = tuple((side + 3) // 4 for side in structure.shape[-2:])
         observation = policy.observation(
-            h, state, base, morphology_weights(structure, target), times[index]
+            h, state, base, structure_weights, times[index]
         )
         mean = policy(observation)
         epsilon = torch.randn_like(mean)
@@ -280,10 +281,8 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
             if index == ablated_step:
                 action = torch.zeros_like(means[index])
             else:
-                target = tuple((side + 3) // 4 for side in structure.shape[-2:])
                 observation = policy.observation(
-                    h, counterfactual_state, base,
-                    morphology_weights(structure, target), times[index]
+                    h, counterfactual_state, base, structure_weights, times[index]
                 )
                 action = policy(observation) + cfg.action_std * epsilons[index]
             dt = times[index + 1] - times[index]
