@@ -13,14 +13,16 @@
 
 ```powershell
 $MistRoot = "datasets/MIST_HER2"  # 或含相同清单及 trainA/trainB/valA/valB 的路径
-$Cfg = "configs/mist_her2_quality.json"
+$Cfg = "configs/mist_her2_formal_ppo1.json"
 $Cache = "cache/mist_her2_maps"
 $Run = "runs/mist_her2_maps"
 python -m morphoflow_ihc prepare --manifest "$MistRoot/manifest.csv" --config "$Cfg" --output "$Cache"
 python -m morphoflow_ihc train-joint --maps-protocol --cache "$Cache" --config "$Cfg" --device cuda --output "$Run/joint.pt"
 ```
 
-训练命令默认跑到第 50 轮。预检可在独立输出路径加 `--groups 1`，只检查首步能否执行。相同配置继续同一次运行时加 `--resume` 并指向该运行权重。正式测试入口会拒绝预检、旧 BF16 和未完成第 50 轮的权重。
+训练命令默认跑到第 50 轮。预检可在独立输出路径加 `--groups 1`，只检查首步能否执行。
+> 正式 Full-path PPO 训练请使用 `configs/mist_her2_formal_ppo1.json`。该协议命令通过 `--maps-protocol` 使用 FP32 并关闭 TF32；2026-12-04 的短预检使用 BF16，只验证了配置和链路，未验证正式精度下的长程数值稳定性。不要把 BF16 预检 checkpoint 用于正式评估。
+相同配置继续同一次运行时加 `--resume` 并指向该运行权重。正式测试入口会拒绝预检、旧 BF16 和未完成第 50 轮的权重。
 
 对自定义 `train-joint` 或 `train-rl` 的多样本批次，`--groups` 须结束在当前轮内的完整批次或轮末。以每轮 5 对、batch 2 为例，可在第 2、4、5、7 组停止。旧权重如停在批内，请从更早的批次边界权重续跑。
 
