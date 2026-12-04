@@ -103,7 +103,19 @@ def open_checkpoint(path, device, *, allow_legacy=False):
         config["trajectory_candidates"] = 2
     config.setdefault("flow_objective", "regional")
     model = StainFlow(Config(**config))
-    model.load_state_dict(state["model"])
+    model_state = dict(state["model"])
+    # PatchGAN BatchNorm running statistics caused train/eval logits to diverge.
+    # GroupNorm keeps the learned affine parameters and convolution weights but
+    # has no running buffers, so discard those buffers when opening old checkpoints.
+    migrated_critic_norm = False
+    for key in tuple(model_state):
+        if key.startswith("critic.") and key.rsplit(".", 1)[-1] in {
+            "running_mean", "running_var", "num_batches_tracked",
+        }:
+            model_state.pop(key)
+            migrated_critic_norm = True
+    model.load_state_dict(model_state)
+    state["_critic_norm_migrated"] = migrated_critic_norm
     model.to(device)
     policy = None
     if state["stage"] == "rl":
@@ -121,6 +133,14 @@ def open_checkpoint(path, device, *, allow_legacy=False):
         policy.load_state_dict(policy_state)
         policy.to(device)
     return model, policy, state
+
+
+def restore_critic_optimizer(optimizer, state):
+    """Do not reuse BatchNorm moments after migrating the critic to GroupNorm."""
+    if state.get("_critic_norm_migrated"):
+        return False
+    optimizer.load_state_dict(state["critic_optimizer"])
+    return True
 
 
 def batches(loader):
@@ -427,13 +447,18 @@ def _train_joint(args, cfg, maps):
     policy_optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr, weight_decay=0.0)
     if args.resume:
         previous_run = state.get("run") or {}
+        reset_marker = "critic_optimizer_reset_after_groupnorm_migration"
+        if previous_run.get(reset_marker):
+            run[reset_marker] = True
         if previous_run.get("schedule") != run["schedule"]:
             raise ValueError("Joint training can resume only from a train-joint checkpoint")
         if bool(previous_run.get("zero_action")) != args.zero_action:
             raise ValueError("Joint training resume requires the same --zero-action setting")
         check_resume(state, run)
         flow_optimizer.load_state_dict(state["flow_optimizer"])
-        critic_optimizer.load_state_dict(state["critic_optimizer"])
+        if not restore_critic_optimizer(critic_optimizer, state):
+            # Changing normalization invalidates the critic's old Adam moments.
+            run[reset_marker] = True
         policy_optimizer.load_state_dict(state["optimizer"])
         for param_group in policy_optimizer.param_groups:
             param_group["weight_decay"] = 0.0
@@ -530,7 +555,7 @@ def train_policy(args):
     if state["stage"] == "rl" and "flow_optimizer" not in state:
         raise ValueError("Start joint training from a base flow checkpoint or resume a joint checkpoint")
     flow_optimizer.load_state_dict(state["flow_optimizer"] if state["stage"] == "rl" else state["optimizer"])
-    critic_optimizer.load_state_dict(state["critic_optimizer"])
+    critic_optimizer_restored = restore_critic_optimizer(critic_optimizer, state)
     if policy is None:
         policy = VelocityPolicy(cfg).to(device)
     policy_lr = cfg.rl_lr if args.policy_lr is None else args.policy_lr
@@ -561,7 +586,13 @@ def train_policy(args):
     if (state.get("run") or {}).get("cache_index_sha256") != dataset.fingerprint:
         raise ValueError("Joint training requires the same training cache as the Flow checkpoint")
     if state["stage"] == "rl":
+        reset_marker = "critic_optimizer_reset_after_groupnorm_migration"
+        previous_run = state.get("run") or {}
+        if previous_run.get(reset_marker):
+            run[reset_marker] = True
         check_resume(state, run)
+        if not critic_optimizer_restored:
+            run[reset_marker] = True
     target_groups = group_target(args, len(dataset), groups)
     loader = make_loader(dataset, args, device, groups)
     print(json.dumps({"stage": "rl", "event": "start", "groups": groups, "target": target_groups,

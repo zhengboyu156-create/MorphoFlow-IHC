@@ -222,13 +222,17 @@ class IHCCritic(nn.Module):
             nf_mult = min(2 ** layer, 8)
             sequence.extend((nn.Conv2d(base_channels * nf_mult_previous, base_channels * nf_mult,
                                        4, stride=2, padding=1, bias=False),
-                             nn.BatchNorm2d(base_channels * nf_mult),
+                             # GroupNorm has no train/eval running-statistics split.
+                             # The discriminator is used in train mode for its update
+                             # and eval mode for the generator loss; BatchNorm made
+                             # those two fake-image logits disagree at batch size 1.
+                             nn.GroupNorm(_group_count(base_channels * nf_mult), base_channels * nf_mult),
                              nn.LeakyReLU(0.2, inplace=True)))
         nf_mult_previous = nf_mult
         nf_mult = min(2 ** layers, 8)
         sequence.extend((nn.Conv2d(base_channels * nf_mult_previous, base_channels * nf_mult,
                                    4, stride=1, padding=1, bias=False),
-                         nn.BatchNorm2d(base_channels * nf_mult),
+                          nn.GroupNorm(_group_count(base_channels * nf_mult), base_channels * nf_mult),
                          nn.LeakyReLU(0.2, inplace=True),
                          nn.Conv2d(base_channels * nf_mult, 1, 4, stride=1, padding=1)))
         self.model = nn.Sequential(*sequence)
@@ -237,6 +241,13 @@ class IHCCritic(nn.Module):
         marker_map = F.one_hot(marker, num_classes=self.markers).to(image.dtype)
         marker_map = marker_map[:, :, None, None].expand(-1, -1, *image.shape[-2:])
         return self.model(torch.cat((image.float(), marker_map.float()), dim=1))
+
+
+def _group_count(channels: int, maximum: int = 32) -> int:
+    groups = min(channels, maximum)
+    while channels % groups:
+        groups -= 1
+    return groups
 
 
 class VelocityPolicy(nn.Module):
