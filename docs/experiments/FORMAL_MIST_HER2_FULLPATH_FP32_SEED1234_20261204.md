@@ -55,3 +55,11 @@ After the step-4,500 run was paused, the formal config was changed from `nce_wei
 The previous run's step-4,500 checkpoint remains preserved under the old 0.1/0.1 auxiliary coefficients. After the config was changed to `nce_weight=1.0` and `adversarial_weight=1.0`, a fresh MAPS-protocol run was launched from scratch at 2026-12-04 15:38:02 +08:00, seed 1234, batch 1, FP32, TF32 off, 4,642 official training pairs, 40 constant + 10 decay epochs. Run directory: `D:\2222\formal_mist_her2_fullpath_fp32_seed1234_nce1_adv1_20261204`; process PID 83148. The production target is 232,100 groups; checkpoints are scheduled every 500 groups, so no formal checkpoint had yet been written at the first logged group.
 
 Preflight: 72 tests passed; the exact new-config one-group MAPS/FP32 smoke completed and wrote a readable checkpoint. The formal run's first batch also completed with finite values: flow 0.45715, raw PatchNCE 4.30652, raw adversarial 0.69039. PPO reward spread was 4.07e-6 (below the configured 1e-5 signal scale), so this first batch showed no informative PPO signal; it is startup evidence only, not efficacy evidence. The official test split remains untouched.
+
+## Progress snapshot: unit auxiliary-loss run
+
+At 2026-12-04 20:18 +08:00, the fresh run was active as PID 83148. Its last saved checkpoint was step 22,500 of 232,100 (9.69%, epoch 5), written at 20:15:22; checkpoint SHA-256 `35644b59d87fef6733f3ed676c3268a51eec2ee6a7dae23f35b4eec62119a3f1`. The checkpoint loads with `nce_weight=1.0`, `adversarial_weight=1.0`, and Flow, PatchGAN, and policy optimizer states present. GPU utilization was 96%, with 11,527/16,303 MiB in use; stderr was empty.
+
+Elapsed launch-to-checkpoint time was 16,640 seconds, or about 0.740 sec/group. The resulting estimate is about 43.0 hours for the remaining 209,600 groups, approximately 2026-12-06 15:23 +08:00 if throughput holds. This remains provisional.
+
+At the latest logged group, Flow loss was 0.04427, raw PatchNCE 0.04816, and adversarial loss 0.000271 (coefficients 1.0 each). Across groups observed so far, 99.90% had informative PPO signal; at group 22,500 the action reward exceeded zero-action by 0.0681 and fine support score by 0.1021. These are training diagnostics, not held-out image-quality evidence. The official test split has not been evaluated.
