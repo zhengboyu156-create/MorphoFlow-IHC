@@ -45,22 +45,22 @@ For both policy arms, use an identical config except `policy_trajectory_mode`. R
 
 For every training group, keep JSON logs and checkpoints. Report optimizer-pass attempts, signal fraction (diagnostic only), mean soft quality weight, KL, runtime, and true peak GPU memory. Confirm that `accepted` counts optimizer passes, not quality-approved samples, and that no finite batch was skipped because of reward spread or rolled back because of KL.
 
-## 3. FID-only evaluation
+## 3. FID + Rave evaluation
 
-Use FID as the sole quantitative image-quality metric for ranking and screening, as requested. Do not calculate or use SSIM, PSNR, Fiji Rave, Rc/Rp, support, or edge scores for model selection in this pilot. Keep code/test integrity, provenance, and a small visual artifact check as quality-control checks, not as competing numeric scores.
+Use only FID and Fiji Rave as quantitative image-quality selection metrics. Lower FID is better; higher Rave is better. Do not calculate or use SSIM or PSNR for screening. Keep code/test integrity, provenance, and a small visual artifact check as quality-control checks, not as additional ranking metrics.
 
-Do not reuse the current 123-pair FID values to select a model: the run emitted a singular-covariance warning, so those estimates are unstable. Before a new FID-based screen, establish a sufficiently large, frozen, source-disjoint validation cohort (with patient-level separation verified where IDs exist), or stop and report that FID-only selection is not statistically supportable with the available cohort. Do not substitute the official test set for validation or tune a new feature extractor on it.
+Do not reuse the current 123-pair FID values to select a model: the run emitted a singular-covariance warning, so those estimates are unstable. Before a new FID-based screen, establish a sufficiently large, frozen, source-disjoint validation cohort (with patient-level separation verified where IDs exist), or stop and report that FID selection is not statistically supportable with the available cohort. Do not substitute the official test set for validation or tune a new feature extractor on it. Preserve the actual Fiji Rave calculation and coverage/integrity audit.
 
-Freeze the FID implementation, feature weights/hash, image preprocessing, number of images, inference seeds, and the FID acceptance threshold before evaluating candidate outputs. Compare generated IHC and reference IHC distributions using exactly the same images and sample count across arms. Report per-seed FID and a predeclared uncertainty interval; bootstrap at the verified patient/source-group level when group identities are available. A lower FID is better, but small differences within the estimator's uncertainty do not count as improvement.
+Freeze the FID implementation, feature weights/hash, image preprocessing, sample count, inference seeds, and acceptance rule before evaluating candidates. Compare generated IHC and reference IHC distributions using exactly the same cohort and sample count across arms. Report per-seed FID and Rave with predeclared uncertainty intervals; bootstrap at the verified patient/source-group level when group identities are available. A candidate qualifies for promotion only when FID decreases and Rave increases in both seeds, with paired uncertainty intervals supporting both directions. If either metric conflicts or its change is within uncertainty, do not promote. Freeze any minimum effect sizes using independent repeatability data before the screen; do not derive them from the candidate run.
 
-Interpret these comparisons separately, using FID only:
+Interpret these contrasts separately using the same two metrics:
 
-- Soft PPO training effect: policy-off FID from each policy-trained checkpoint versus zero-action.
-- Inference policy effect: policy-on versus policy-off FID from the same checkpoint.
-- Full-path credit assignment: soft-full-path versus soft-time FID under matched settings.
+- Soft PPO training effect: policy-off FID/Rave from each policy-trained checkpoint versus zero-action.
+- Inference policy effect: policy-on versus policy-off FID/Rave from the same checkpoint.
+- Full-path credit assignment: soft-full-path versus soft-time FID/Rave under matched settings.
 
-A FID-only pass is an engineering distribution-similarity result. It does not establish paired spatial stain placement, membrane localization, clinical correctness, or absence of visible artifacts. A passing development pilot still does not establish source/patient generalization or authorize formal training.
+These metrics evaluate distribution similarity and task-specific staining performance; neither alone proves cell-level membrane localization, clinical correctness, or absence of visible artifacts. A passing development pilot still does not establish source/patient generalization or authorize formal training. Do not reinterpret the already completed 2026-12-04 screen under this newly stated rule; its frozen report remains the historical record.
 
 ## 4. Archive
 
-Write `RESULTS.md`, frozen `screening_rules.md`, FID summary and its uncertainty analysis, training JSONL, environment manifest, SHA-256 provenance, and a concise explanation of test limitations under a new `artifacts/soft_ppo_validation_<date>/` directory. Omit SSIM and PSNR from this new evaluation report and decision table. Do not commit images, patient identifiers, or model weights. Clearly separate code-path tests from measured FID results.
+Write `RESULTS.md`, frozen `screening_rules.md`, per-seed FID and Rave summaries with uncertainty analysis, training JSONL, environment manifest, SHA-256 provenance, Fiji coverage audit, and a concise explanation of test limitations under a new `artifacts/soft_ppo_validation_<date>/` directory. Omit SSIM and PSNR from the new evaluation report and decision table. Do not commit images, patient identifiers, or model weights. Clearly separate code-path tests from measured FID/Rave efficacy.
