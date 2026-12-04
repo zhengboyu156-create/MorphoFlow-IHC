@@ -73,15 +73,16 @@ class Config:
         if (self.reward_region < self.region or self.reward_region > self.crop
                 or self.crop % self.reward_region or self.reward_region % self.region):
             raise ValueError("reward_region must be a region-aligned divisor of crop, at least region")
+        flow_stride = 2 ** (len(self.channel_mult) - 1)
         if self.flow_region is None:
-            flow_regions = [size for size in range(self.region, min(64, self.crop) + 1, self.region)
+            flow_regions = [size for size in range(flow_stride, min(64, self.crop) + 1, flow_stride)
                             if self.crop % size == 0]
             self.flow_region = max(flow_regions)
         if self.flow_objective not in FLOW_OBJECTIVES:
             raise ValueError(f"flow_objective must be one of: {', '.join(FLOW_OBJECTIVES)}")
-        if (self.flow_region < self.region or self.flow_region > self.crop
-                or self.crop % self.flow_region or self.flow_region % self.region):
-            raise ValueError("flow_region must be a region-aligned divisor of crop, at least region")
+        if (self.flow_region < flow_stride or self.flow_region > self.crop
+                or self.crop % self.flow_region or self.flow_region % flow_stride):
+            raise ValueError("flow_region must be a U-Net-stride-aligned divisor of crop")
         if self.crop < 24 or self.crop % (2 ** (len(self.channel_mult) - 1)):
             raise ValueError("crop is too small for PatchGAN or incompatible with U-Net downsampling")
         if self.context <= self.region or self.context % self.region:
