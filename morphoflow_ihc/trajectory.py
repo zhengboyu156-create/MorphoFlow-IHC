@@ -460,10 +460,12 @@ def soft_quality_weight(support, white, baseline_support, baseline_white):
     """Continuously downweight localization/clipping regressions without rejecting actions."""
     support_regression = (baseline_support - support).clamp_min(0)
     white_regression = (white - baseline_white).clamp_min(0)
-    penalty = support_regression + white_regression
-    scale = penalty.detach().mean().clamp_min(1e-8)
+    # Both terms are dimensionless fractions in [0, 1]. Use their per-sample
+    # absolute sum so the weight does not depend on batch composition (or
+    # collapse to exp(-1) for every positive penalty at batch size one).
+    penalty = (support_regression + white_regression).detach()
     # Keep every action in the objective, including severe regressions.
-    return torch.exp(-penalty / scale).clamp_min(1e-3)
+    return torch.exp(-penalty).clamp_min(1e-3)
 
 
 @torch.no_grad()

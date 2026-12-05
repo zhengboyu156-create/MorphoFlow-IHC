@@ -6,6 +6,8 @@ This is an **interim diagnostic**, not the final epoch-50 result. The checkpoint
 
 The model was at the **10th epoch checkpoint (about 18.3% of the 50-epoch schedule)**. Evaluation used native 1024x1024 RGB pairs and the repository MAPS evaluator. No prediction images or weights are stored in this artifact directory.
 
+This checkpoint predates the batch-size-one soft-quality-weight fix. In the evaluated training code, any positive per-sample quality penalty received the same `exp(-1)` weight at batch size one. This correction was made after the evaluation, so these results do not measure the corrected weighting behavior.
+
 ## Metrics
 
 | Metric | Value | Direction |
