@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 
-FLOW_OBJECTIVES = ("regional", "phase_regional", "phase_regional_white", "pixel")
+FLOW_OBJECTIVES = ("regional", "phase_regional", "phase_regional_white", "phase_regional_od_detail", "pixel")
 
 
 @dataclass
@@ -94,8 +94,8 @@ class Config:
             raise ValueError("flow_space must be rgb or stain")
         if type(self.stain_inward_gradient) is not bool or (self.stain_inward_gradient and self.flow_space != "stain"):
             raise ValueError("stain_inward_gradient is a boolean available only for stain-space flow when enabled")
-        if self.flow_objective == "phase_regional_white" and self.flow_space != "stain":
-            raise ValueError("phase_regional_white requires stain-space flow")
+        if self.flow_objective in {"phase_regional_white", "phase_regional_od_detail"} and self.flow_space != "stain":
+            raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if not math.isfinite(self.nce_weight) or self.nce_weight < 0:
             raise ValueError("PatchNCE weight must be finite and nonnegative")
         if self.morphology_width < 8 or self.morphology_channels < 8:

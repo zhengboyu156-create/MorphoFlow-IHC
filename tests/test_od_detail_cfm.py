@@ -1,0 +1,43 @@
+from dataclasses import asdict
+from pathlib import Path
+
+import pytest
+import torch
+
+from morphoflow_ihc.config import Config, read_config
+from morphoflow_ihc.model import phase_regional_od_detail_mse, phase_regional_velocity_mse
+from morphoflow_ihc.quality import stain_basis
+
+
+def test_od_detail_cfm_preserves_constant_color_error_after_projection():
+    basis = stain_basis(Config(flow_space="stain"))
+    target = torch.zeros(1, 3, 32, 32)
+    prediction = torch.tensor([0.1, 0.3, -0.2]).view(1, 3, 1, 1).expand_as(target)
+    expected = (basis @ prediction[0, :, 0, 0]).square().mean()
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        loss = phase_regional_od_detail_mse(prediction, target, basis, 16, 8)
+    assert loss.dtype == torch.float32
+    torch.testing.assert_close(loss, expected)
+
+
+def test_od_detail_cfm_penalizes_stripes_that_cancel_inside_windows():
+    rows = torch.where(torch.arange(64) % 16 < 8, -1.0, 1.0)
+    cols = torch.where(torch.arange(80) % 16 < 8, -1.0, 1.0)
+    # Under both window offsets this cancels except at padded corners.
+    prediction = (rows[:, None] * cols).expand(1, 3, -1, -1).clone().requires_grad_()
+    target = torch.zeros_like(prediction)
+    base = phase_regional_velocity_mse(prediction, target, 16, 8)
+    loss = phase_regional_od_detail_mse(prediction, target, torch.eye(3), 16, 8)
+    assert base < 0.02
+    torch.testing.assert_close(loss, 0.875 * base + 0.125 * prediction.square().mean())
+    loss.backward()
+    assert torch.all((prediction.grad * prediction)[..., 16:-16, 16:-16] > 0)
+
+
+def test_od_detail_candidate_changes_only_cfm():
+    configs = Path(__file__).resolve().parents[1] / "configs"
+    base = asdict(read_config(configs / "mist_her2_formal_ppo1_dab_axis_pilot.json"))
+    candidate = asdict(read_config(configs / "mist_her2_dab_axis_od_detail_cfm.json"))
+    assert candidate == base | {"flow_objective": "phase_regional_od_detail"}
+    with pytest.raises(ValueError, match="requires stain-space flow"):
+        Config(flow_objective="phase_regional_od_detail")

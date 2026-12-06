@@ -63,6 +63,19 @@ def phase_regional_velocity_mse(prediction, target, window, stride):
     )
 
 
+def phase_regional_od_detail_mse(prediction, target, basis, window, stride):
+    """Measure coarse and within-phase velocity errors in RGB optical density."""
+    if prediction.shape != target.shape or prediction.ndim != 4:
+        raise ValueError("CFM velocity tensors must have identical BCHW shapes")
+    with torch.autocast(prediction.device.type, enabled=False):
+        residual = torch.einsum("ij,bjhw->bihw", basis.float(), prediction.float() - target.float())
+        regional = phase_regional_velocity_mse(residual, torch.zeros_like(residual), window, stride)
+        # The pixel MSE equals the regional MSE plus the within-region
+        # variance when both use the same valid-pixel weights. Keep the full
+        # weight on regional means and a smaller weight on pixel alignment.
+        return torch.lerp(regional, residual.square().mean(), 0.125)
+
+
 def white_grouped_velocity_mse(prediction, target_velocity, endpoint, time, basis, tissue_od, window, stride):
     """Split each phase-window and OD channel by pre-render white clipping."""
     from .trajectory import regional_average
@@ -189,6 +202,11 @@ class StainFlow(nn.Module):
         elif self.cfg.flow_objective == "phase_regional":
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
             flow_loss = phase_regional_velocity_mse(prediction, target_velocity, self.cfg.flow_region, stride)
+        elif self.cfg.flow_objective == "phase_regional_od_detail":
+            stride = 2 ** (len(self.cfg.channel_mult) - 1)
+            flow_loss = phase_regional_od_detail_mse(
+                prediction, target_velocity, self.stain_basis, self.cfg.flow_region, stride
+            )
         elif self.cfg.flow_objective == "phase_regional_white":
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
             flow_loss = white_grouped_velocity_mse(prediction, target_velocity, target, t, self.stain_basis,
