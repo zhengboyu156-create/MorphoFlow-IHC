@@ -257,7 +257,10 @@ def evaluate(args):
     rows, source = cohort(args, cfg, run, holdout)
     if len(rows) < 2:
         raise ValueError("FID and Rp require at least two paired images")
-    stems = [Path(row[0]).stem if args.maps_protocol else f"{index:04d}"
+    # Official-root evaluations must preserve the source basename even for
+    # interim checkpoints that cannot use the epoch-50 MAPS completion gate.
+    # The MAPS protocol flag controls admission, not image identity/naming.
+    stems = [Path(row[0]).stem if args.official_root else f"{index:04d}"
              for index, row in enumerate(rows)]
     if len(set(stems)) != len(stems):
         raise ValueError("Prediction names must be unique")
