@@ -10,7 +10,7 @@ from torchcfm import ConditionalFlowMatcher
 from torchcfm.models.unet.unet import UNetModel
 
 from .config import Config
-from .morphology import LocalMorphologyFPN, morphology_channels
+from .morphology import LocalMorphologyFPN, hematoxylin_map, morphology_channels
 from .patchnce import PatchSampleF, paired_patchnce
 from .quality import (
     BoundedInferenceAttention,
@@ -18,6 +18,7 @@ from .quality import (
     decode_stain_state,
     encode_stain_state,
     hematoxylin_edges,
+    project_stain_palette,
     stain_basis,
 )
 
@@ -154,13 +155,52 @@ class StainFlow(nn.Module):
 
     def flow_target(self, rgb):
         if self.cfg.flow_space == "stain":
-            return encode_stain_state(rgb, self.inverse_stain_basis)
+            return self.project_stain_state(encode_stain_state(rgb, self.inverse_stain_basis))
         return rgb
+
+    def project_stain_state(self, state):
+        if self.cfg.stain_palette_constraint:
+            return project_stain_palette(state, self.stain_basis)
+        return state
+
+    def initial_state(self, he, noise):
+        """Map base noise to a sample from the flow's source distribution."""
+        strength = self.cfg.stain_source_noise
+        if strength is None:
+            return self.project_stain_state(noise)
+        with torch.autocast(he.device.type, enabled=False):
+            rgb = ((he.float() + 1) / 2).clamp(0, 1)
+            he_density = -torch.log((rgb * 255 + 1) / 256)
+            h = hematoxylin_map(he, self.cfg, "HE")
+            # A weak neutral optical-density component retains structures
+            # that have little hematoxylin but are still visible in H&E.
+            density = h * self.stain_basis[:, 0].float().view(1, 3, 1, 1)
+            density = density + 0.10 * he_density.mean(dim=1, keepdim=True)
+            headroom = (math.log(256) - 0.01) * math.exp(-strength)
+            peak = density.amax(dim=1, keepdim=True).clamp_min(1e-6)
+            density = density * (headroom / peak).clamp(max=1)
+            density = density * torch.exp(strength * noise.float().tanh())
+            state = torch.einsum("ij,bjhw->bihw", self.inverse_stain_basis.float(), density)
+            return self.project_stain_state(state)
 
     def render_state(self, state):
         if self.cfg.flow_space == "stain":
-            return decode_stain_state(state, self.stain_basis, inward_gradient=self.cfg.stain_inward_gradient)
+            return decode_stain_state(self.project_stain_state(state), self.stain_basis,
+                                      inward_gradient=self.cfg.stain_inward_gradient)
         return state.clamp(-1, 1)
+
+    def critic_reference(self, rgb):
+        if self.cfg.stain_palette_constraint:
+            return self.render_state(encode_stain_state(rgb, self.inverse_stain_basis))
+        return rgb
+
+    def state_gamut_clip_fraction(self, state):
+        with torch.autocast(state.device.type, enabled=False):
+            if self.cfg.flow_space == "stain":
+                state = self.project_stain_state(state)
+                density = torch.einsum("ij,bjhw->bihw", self.stain_basis.float(), state.float())
+                return ((density < 0) | (density > math.log(256))).float().mean()
+            return ((state < -1) | (state > 1)).float().mean()
 
     def velocity(self, t, z, image, marker):
         def predict(time, state, he, labels):
@@ -168,8 +208,9 @@ class StainFlow(nn.Module):
 
         if torch.is_grad_enabled():
             # Autocast state must be restored for the backward recomputation.
-            # In FP32, normal autograd avoids checkpoint's extra U-Net forward.
-            if torch.is_autocast_enabled(z.device.type):
+            # For native training crops, checkpoint even in FP32 so the
+            # multi-step rollout does not retain every U-Net activation.
+            if torch.is_autocast_enabled(z.device.type) or z.shape[-2] * z.shape[-1] >= 512 ** 2:
                 return checkpoint(predict, t, z, image, marker, use_reentrant=False)
         return predict(t, z, image, marker)
 
@@ -191,7 +232,7 @@ class StainFlow(nn.Module):
     def losses(self, image, he, marker, policy=None):
         target = self.flow_target(image)
         t, z, target_velocity = self.matcher.sample_location_and_conditional_flow(
-            torch.randn_like(target), target
+            self.initial_state(he, torch.randn_like(target)), target
         )
         prediction = self.velocity(t, z, he, marker)
         # Pair crops can be locally misregistered. Supervise conditional
@@ -214,7 +255,7 @@ class StainFlow(nn.Module):
         else:
             flow_loss = regional_velocity_mse(prediction, target_velocity, self.cfg.flow_region)
 
-        # Use the same noise-to-endpoint solver path for auxiliary generator
+        # Use the same source-to-endpoint solver path for auxiliary generator
         # losses that is used at inference. A CFM bridge state z contains part
         # of the paired IHC target; using it as the auxiliary fake would make
         # PatchNCE/PatchGAN see a different distribution from deployment.

@@ -208,6 +208,30 @@ def group_target(args, dataset_size, consumed):
     return target
 
 
+def critic_logistic_loss(real_logits, fake_logits, smoothing):
+    if not smoothing:
+        return 0.5 * (F.softplus(-real_logits).mean() + F.softplus(fake_logits).mean())
+    real = F.binary_cross_entropy_with_logits(real_logits, torch.full_like(real_logits, 1 - smoothing))
+    fake = F.binary_cross_entropy_with_logits(fake_logits, torch.full_like(fake_logits, smoothing))
+    return 0.5 * (real + fake)
+
+
+@torch.no_grad()
+def align_auxiliary_gradients(parameters, flow_gradients):
+    """Keep the shared network's auxiliary update within the CFM descent cone."""
+    updates = [parameter.grad for parameter in parameters]
+    auxiliary = [update - flow for update, flow in zip(updates, flow_gradients)]
+    flow_norm = torch.linalg.vector_norm(torch.stack([flow.norm() for flow in flow_gradients]))
+    dot = torch.stack([(aux * flow).sum() for aux, flow in zip(auxiliary, flow_gradients)]).sum()
+    tiny = torch.finfo(flow_norm.dtype).tiny
+    conflicting = (dot / flow_norm.square().clamp_min(tiny)).clamp(max=0)
+    aligned = [aux - conflicting * flow for aux, flow in zip(auxiliary, flow_gradients)]
+    aux_norm = torch.linalg.vector_norm(torch.stack([aux.norm() for aux in aligned]))
+    scale = (flow_norm / aux_norm.clamp_min(tiny)).clamp(max=1)
+    for update, flow, aux in zip(updates, flow_gradients, aligned):
+        update.copy_(flow + scale * aux)
+
+
 def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=None, scaler=None, amp="auto"):
     cfg = model.cfg
     critic_enabled = cfg.adversarial_weight > 0
@@ -226,8 +250,10 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         with precision(he.device, amp):
             flow_loss, nce_loss, fake = model.losses(image, he, marker, policy=policy)
             if critic_enabled:
-                critic_loss = 0.5 * (F.softplus(-model.critic(image, marker)).mean()
-                                     + F.softplus(model.critic(fake.detach(), marker)).mean())
+                critic_loss = critic_logistic_loss(
+                    model.critic(model.critic_reference(image), marker),
+                    model.critic(fake.detach(), marker), cfg.critic_label_smoothing
+                )
             else:
                 critic_loss = flow_loss.new_zeros(())
         if not torch.isfinite(critic_loss):
@@ -252,7 +278,16 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                 loss = flow_loss + cfg.nce_weight * nce_loss + cfg.adversarial_weight * adversarial_loss
             if not torch.isfinite(loss):
                 raise FloatingPointError("Nonfinite flow training loss")
+            align = cfg.align_auxiliary_gradients and (cfg.nce_weight > 0 or critic_enabled)
+            if align:
+                shared = tuple(parameter for parameter in model.net.parameters() if parameter.requires_grad)
+                scaled_flow = scaler.scale(flow_loss) if scaler is not None else flow_loss
+                flow_gradients = torch.autograd.grad(scaled_flow, shared, retain_graph=True)
             (scaler.scale(loss) if scaler is not None else loss).backward()
+            # Both gradients are in the same AMP scale. GradScaler subsequently
+            # checks the adjusted gradients for nonfinite values before stepping.
+            if align:
+                align_auxiliary_gradients(shared, flow_gradients)
             if scaler is not None:
                 scaler.unscale_(optimizer)
             parameters = [param for group in optimizer.param_groups for param in group["params"]]

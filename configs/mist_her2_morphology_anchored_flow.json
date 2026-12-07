@@ -1,0 +1,67 @@
+{
+  "markers": {
+    "HER2": 0.35
+  },
+  "pixel_size_um": 0.4661,
+  "crop": 512,
+  "region": 32,
+  "reward_region": 128,
+  "flow_region": 16,
+  "flow_objective": "phase_regional_od_detail",
+  "stain_inward_gradient": true,
+  "stain_source_noise": 0.05,
+  "context": 128,
+  "overlap": 64,
+  "channels": 32,
+  "channel_mult": [
+    1,
+    2,
+    2,
+    4
+  ],
+  "residual_blocks": 1,
+  "ode_steps": 4,
+  "action_step": 2,
+  "nce_weight": 1.0,
+  "morphology_width": 32,
+  "morphology_channels": 64,
+  "patch_projection_dim": 128,
+  "nce_patches": 64,
+  "nce_temperature": 0.07,
+  "adversarial_weight": 1.0,
+  "critic_lr": 0.0002,
+  "critic_label_smoothing": 0.1,
+  "tissue_od": 0.1,
+  "stain_h": [
+    0.65,
+    0.704,
+    0.286
+  ],
+  "stain_e": [
+    0.072,
+    0.99,
+    0.105
+  ],
+  "stain_d": [
+    0.268,
+    0.57,
+    0.776
+  ],
+  "intensity_weight": 0.2,
+  "action_std": 0.2,
+  "velocity_limit": 1,
+  "velocity_rms_floor": 0.05,
+  "min_reward_spread": 1e-05,
+  "trajectory_candidates": 4,
+  "ppo_clip": 0.15,
+  "flow_lr": 0.0002,
+  "rl_lr": 1e-05,
+  "antialias_resampling": true,
+  "flow_space": "stain",
+  "edge_aware_patchnce": true,
+  "policy_trajectory_mode": "full_path_counterfactual",
+  "policy_control_space": "dab_only",
+  "policy_reward_mode": "regional_mass",
+  "policy_total_correction_budget": true,
+  "policy_stain_gamut_guard": false
+}

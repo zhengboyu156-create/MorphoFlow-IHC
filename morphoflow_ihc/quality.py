@@ -11,13 +11,20 @@ from .morphology import hematoxylin_map
 
 
 class BoundedInferenceAttention(QKVAttentionLegacy):
-    """Keep global attention while computing large inference queries in blocks."""
+    """Keep global attention with fused training and blockwise inference."""
 
     def forward(self, qkv):
         batch, width, tokens = qkv.shape
-        if torch.is_grad_enabled() or tokens <= 4096:
-            return super().forward(qkv)
         channels = width // (3 * self.n_heads)
+        if torch.is_grad_enabled() and tokens >= 4096:
+            # Fused attention avoids retaining a full score matrix for each
+            # generator solver step when the backend supports this kernel.
+            packed = qkv.reshape(batch, self.n_heads, 3, channels, tokens)
+            q, k, v = packed.permute(2, 0, 1, 4, 3).contiguous().unbind()
+            values = F.scaled_dot_product_attention(q, k, v)
+            return values.transpose(-2, -1).reshape(batch, -1, tokens)
+        if tokens <= 4096:
+            return super().forward(qkv)
         q, k, v = qkv.reshape(batch * self.n_heads, 3 * channels, tokens).split(channels, dim=1)
         scale = channels ** -0.25
         k = k * scale
@@ -81,6 +88,27 @@ def encode_stain_state(image, inverse_basis):
         rgb = (image.float() + 1) / 2
         density = -torch.log((rgb * 255 + 1) / 256)
         return torch.einsum("ij,bjhw->bihw", inverse_basis.float(), density)
+
+
+def project_stain_palette(state, basis):
+    """Fit the H/DAB cone, then scale excessive density without shifting hue."""
+    with torch.autocast(state.device.type, enabled=False):
+        h, dab, residual = state.float().split(1, dim=1)
+        palette = basis[:, :2].float()
+        cosine = torch.dot(palette[:, 0], palette[:, 1])
+        # Unit basis vectors make the closest single-stain fit their positive
+        # dot product. The larger dot product yields the smaller OD residual.
+        h_axis = (h + cosine * dab).clamp_min(0)
+        dab_axis = (dab + cosine * h).clamp_min(0)
+        use_h = h_axis >= dab_axis
+        outside = (h < 0) | (dab < 0)
+        zeros = torch.zeros_like(residual)
+        h = torch.where(outside, torch.where(use_h, h_axis, zeros), h)
+        dab = torch.where(outside, torch.where(use_h, zeros, dab_axis), dab)
+        pair = torch.cat((h, dab), dim=1)
+        peak = torch.einsum("ij,bjhw->bihw", palette, pair).amax(dim=1, keepdim=True)
+        scale = ((math.log(256) - 1e-5) / peak.clamp_min(1e-6)).clamp(max=1)
+        return torch.cat((scale * pair, zeros), dim=1)
 
 
 class _InwardDensityClamp(torch.autograd.Function):

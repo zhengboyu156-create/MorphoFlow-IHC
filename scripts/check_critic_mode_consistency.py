@@ -11,7 +11,7 @@ import torch.nn.functional as F
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from morphoflow_ihc.data import IHCCrops
-from morphoflow_ihc.engine import open_checkpoint
+from morphoflow_ihc.engine import critic_logistic_loss, open_checkpoint
 from morphoflow_ihc.trajectory import sample_rgb
 
 
@@ -50,6 +50,7 @@ def main():
     policy.eval()
     with torch.inference_mode():
         generated = sample_rgb(model, he, marker, noise, policy)
+        reference = model.critic_reference(reference)
 
     critic = model.critic
     critic.eval()
@@ -74,10 +75,10 @@ def main():
         "real_train_logits": describe(real_train),
         "fake_eval_logits": describe(fake_eval),
         "fake_train_logits": describe(fake_train),
-        "critic_train_loss": 0.5 * (
-            F.softplus(-real_train).mean().item()
-            + F.softplus(fake_train).mean().item()
-        ),
+        "critic_label_smoothing": model.cfg.critic_label_smoothing,
+        "critic_train_loss": critic_logistic_loss(
+            real_train, fake_train, model.cfg.critic_label_smoothing
+        ).item(),
         "generator_adversarial_eval": F.softplus(-fake_eval).mean().item(),
         "generator_adversarial_train": F.softplus(-fake_train).mean().item(),
         "max_train_eval_logit_gap": mode_gap,

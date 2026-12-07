@@ -85,8 +85,8 @@ def diagnose_one(model, policy, dataset, pair_id, dataset_index, *, device, cand
             state, base, observation = policy_state(model, policy, he, marker, noise, times)
             mean = policy_mean_action(policy, observation, model.cfg)
             actions = mean.unsqueeze(0) + model.cfg.action_std * action_epsilon
-            no_action_raw = integrate(model, he, marker, noise, times)
-            no_action = no_action_raw.clamp(-1, 1)
+            no_action_raw = integrate(model, he, marker, model.initial_state(he, noise), times)
+            no_action = model.render_state(no_action_raw)
         reference_dab = rgb_to_dab(reference, model.cfg)
         tau = model.cfg.markers["HER2"]
         reference_support = (reference_dab > tau).float().mean().item()
@@ -94,13 +94,13 @@ def diagnose_one(model, policy, dataset, pair_id, dataset_index, *, device, cand
         reward_values = []
         for candidate_index, action in enumerate(actions):
             with autocast_context(device, mode):
-                corrected = corrected_velocity(model, base, action)
                 delta_t = times[model.cfg.action_step + 1] - times[model.cfg.action_step]
+                corrected = corrected_velocity(model, base, action, state=state, dt=delta_t)
                 action_start = state + delta_t * corrected
                 zero_action_start = state + delta_t * base
                 action_raw = integrate(model, he, marker, action_start,
                                        times[model.cfg.action_step + 1:])
-                generated = action_raw.clamp(-1, 1)
+                generated = model.render_state(action_raw)
             # Always recompute reward and stain diagnostics in FP32, including
             # candidates whose image trajectories used BF16 autocast.
             components = paired_expression_reward_components(
@@ -130,8 +130,8 @@ def diagnose_one(model, policy, dataset, pair_id, dataset_index, *, device, cand
                     "output_delta_mae_rgb01": delta.abs().mean().item() / 2,
                     "output_delta_rmse_rgb01": delta.square().mean().sqrt().item() / 2,
                     "output_delta_raw_mae_rgb01": raw_delta.abs().mean().item() / 2,
-                    "reference_clip_fraction": ((no_action_raw < -1) | (no_action_raw > 1)).float().mean().item(),
-                    "action_clip_fraction": ((action_raw < -1) | (action_raw > 1)).float().mean().item(),
+                    "reference_clip_fraction": model.state_gamut_clip_fraction(no_action_raw).item(),
+                    "action_clip_fraction": model.state_gamut_clip_fraction(action_raw).item(),
                     "reward_total": reward,
                     "reward_support": components["support_score"].item(),
                     "reward_amount": components["amount_score"].item(),

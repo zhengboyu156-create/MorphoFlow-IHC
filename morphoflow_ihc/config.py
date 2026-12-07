@@ -20,9 +20,12 @@ class Config:
     reward_region: int | None = None
     flow_region: int | None = None
     flow_objective: str = "regional"
+    align_auxiliary_gradients: bool = False
     antialias_resampling: bool = False
     flow_space: str = "rgb"
     stain_inward_gradient: bool = False
+    stain_source_noise: float | None = None
+    stain_palette_constraint: bool = False
     edge_aware_patchnce: bool = False
     context: int = 128
     overlap: int = 64
@@ -44,6 +47,7 @@ class Config:
     nce_temperature: float = 0.07
     adversarial_weight: float = 0.1
     critic_lr: float = 0.0002
+    critic_label_smoothing: float = 0.0
     tissue_od: float = 0.10
     stain_h: tuple[float, ...] = (0.650, 0.704, 0.286)
     stain_e: tuple[float, ...] = (0.072, 0.990, 0.105)
@@ -95,8 +99,16 @@ class Config:
             raise ValueError("flow_space must be rgb or stain")
         if type(self.stain_inward_gradient) is not bool or (self.stain_inward_gradient and self.flow_space != "stain"):
             raise ValueError("stain_inward_gradient is a boolean available only for stain-space flow when enabled")
+        if self.stain_source_noise is not None and (
+                self.flow_space != "stain" or not 0 <= self.stain_source_noise <= 1):
+            raise ValueError("stain_source_noise must be in [0, 1] and requires stain-space flow")
+        if type(self.stain_palette_constraint) is not bool or (
+                self.stain_palette_constraint and self.flow_space != "stain"):
+            raise ValueError("stain_palette_constraint is a boolean and requires stain-space flow when enabled")
         if self.flow_objective in {"phase_regional_white", "phase_regional_od_detail"} and self.flow_space != "stain":
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
+        if type(self.align_auxiliary_gradients) is not bool:
+            raise ValueError("align_auxiliary_gradients must be a boolean")
         if not math.isfinite(self.nce_weight) or self.nce_weight < 0:
             raise ValueError("PatchNCE weight must be finite and nonnegative")
         if self.morphology_width < 8 or self.morphology_channels < 8:
@@ -142,6 +154,8 @@ class Config:
             raise ValueError("Physical and optimization scales must be finite and positive")
         if not math.isfinite(self.adversarial_weight) or self.adversarial_weight < 0:
             raise ValueError("Adversarial weight must be finite and nonnegative")
+        if not 0 <= self.critic_label_smoothing < 0.5:
+            raise ValueError("critic_label_smoothing must be in [0, 0.5)")
         if (not isinstance(self.trajectory_candidates, int)
                 or isinstance(self.trajectory_candidates, bool)
                 or self.trajectory_candidates < 2):

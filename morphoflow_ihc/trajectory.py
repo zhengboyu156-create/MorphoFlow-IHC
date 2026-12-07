@@ -142,7 +142,7 @@ def policy_action_channels(cfg):
 
 def policy_state(model, policy, h, marker, noise, times, action_step=None):
     k = model.cfg.action_step if action_step is None else action_step
-    state = integrate(model, h, marker, noise, times[:k + 1])
+    state = integrate(model, h, marker, model.initial_state(h, noise), times[:k + 1])
     base = model.velocity(times[k], state, h, marker)
     structure = morphology_channels(h, model.cfg, "HE")
     target = tuple((side + 3) // 4 for side in structure.shape[-2:])
@@ -179,7 +179,7 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
     times = grid(model, noise)
     action_step = int(torch.randint(cfg.ode_steps, (), device=noise.device).item())
     structure = morphology_channels(h, cfg, "HE")
-    state = noise
+    state = model.initial_state(h, noise)
     for index in range(action_step):
         state, _, _ = _policy_step(model, policy, h, marker, state, times[index], times[index + 1], structure)
     selected_state = state
@@ -241,7 +241,7 @@ def sample_policy_step_mask(model, policy, h, marker, noise, active_steps):
         raise ValueError("A policy step mask must have one entry per Euler interval")
     times = grid(model, noise)
     structure = morphology_channels(h, cfg, "HE")
-    state = noise
+    state = model.initial_state(h, noise)
     for index, active in enumerate(active_steps):
         base = model.velocity(times[index], state, h, marker)
         target = tuple((side + 3) // 4 for side in structure.shape[-2:])
@@ -269,7 +269,7 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
     structure = morphology_channels(h, cfg, "HE")
     target = tuple((side + 3) // 4 for side in structure.shape[-2:])
     structure_weights = morphology_weights(structure, target)
-    state = noise
+    state = model.initial_state(h, noise)
     states, base_velocities = [], []
     observations, means, actions, log_probs, epsilons = [], [], [], [], []
     for index in range(cfg.ode_steps):
@@ -346,10 +346,10 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
 def sample_rgb(model, h, marker, noise, policy=None):
     times = grid(model, noise)
     if policy is None:
-        return model.render_state(integrate(model, h, marker, noise, times))
+        return model.render_state(integrate(model, h, marker, model.initial_state(h, noise), times))
     if model.cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}:
         structure = morphology_channels(h, model.cfg, "HE")
-        state = noise
+        state = model.initial_state(h, noise)
         for index in range(model.cfg.ode_steps):
             state, _, _ = _policy_step(
                 model, policy, h, marker, state, times[index], times[index + 1], structure

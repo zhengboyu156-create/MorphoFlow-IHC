@@ -87,18 +87,18 @@ def main():
             mean = policy_mean_action(policy, observation, cfg)
             epsilon = torch.randn((args.candidates, *mean.shape), generator=action_generator, device=device)
             actions = mean.unsqueeze(0) + cfg.action_std * epsilon
-            no_action = integrate(model, he, marker, noise, times).clamp(-1, 1)
+            no_action = model.render_state(integrate(model, he, marker, model.initial_state(he, noise), times))
             prepared = reward_reference(reference, cfg, marker)
             reward_ref_dab = rgb_to_dab(reference, cfg)
             for limit in limits:
                 cfg.velocity_limit = limit
                 candidate_rows = []
                 for candidate_index, action in enumerate(actions):
-                    corrected = corrected_velocity(model, base, action)
                     dt = times[cfg.action_step + 1] - times[cfg.action_step]
+                    corrected = corrected_velocity(model, base, action, state=flow_state, dt=dt)
                     initial = flow_state + dt * corrected
                     raw = integrate(model, he, marker, initial, times[cfg.action_step + 1:])
-                    generated = raw.clamp(-1, 1)
+                    generated = model.render_state(raw)
                     components = paired_expression_reward_components(model, generated, reference, marker, prepared=prepared)
                     residual = corrected - base
                     row = {
@@ -112,7 +112,7 @@ def main():
                         "correction_to_base_rms": (residual.square().mean().sqrt()
                                                     / base.square().mean().sqrt().clamp_min(1e-12)).item(),
                         "output_delta_mae_rgb01": (generated - no_action).abs().mean().item() / 2,
-                        "output_clip_fraction": ((raw < -1) | (raw > 1)).float().mean().item(),
+                        "output_clip_fraction": model.state_gamut_clip_fraction(raw).item(),
                         "reward_total": components["reward"].item(),
                         "reward_support": components["support_score"].item(),
                         "reward_amount": components["amount_score"].item(),
