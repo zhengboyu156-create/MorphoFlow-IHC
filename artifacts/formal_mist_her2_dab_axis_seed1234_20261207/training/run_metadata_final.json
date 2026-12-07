@@ -1,0 +1,42 @@
+{
+  "status": "completed",
+  "stop_reason": "target_reached",
+  "source_branch": "feat/dab-axis-counterfactual-control-20261204",
+  "source_code_commit_at_launch": "483e1dd9e116aa067f66280ce24767fdb3237496",
+  "resume_fix_commit": "70a6f93",
+  "config_sha256": "ee41d3b63a87c01dcd78d38e05ba5b6a9164c81b000ae74d7655ed47b9de5437",
+  "config_file": "config/mist_her2_formal_ppo1_dab_axis_pilot.json",
+  "training_run": {
+    "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+    "seed": 1234,
+    "batch": 1,
+    "amp": "torch.float32",
+    "comparison_protocol": "maps-mist-her2-v1",
+    "policy_trajectory_mode": "full_path_counterfactual",
+    "training_manifest_sha256": "bba26774d5047b08607e592c7bd01055106174475e1ba7c82d76c67277098ff0",
+    "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+    "train_pairs": 4642,
+    "training_augmentation": "paired-native-random-crop-horizontal-flip",
+    "tf32": false,
+    "schedule": "joint_flow_ppo_each_batch_v1",
+    "epochs": 50,
+    "decay_epochs": 10,
+    "objective": "ppo",
+    "policy_weight_decay": 0.0
+  },
+  "final_checkpoint": {
+    "uploaded": false,
+    "stage": "rl",
+    "step": 232100,
+    "sha256": "2a2f976ec8cd048eabffff815f02d3343abb5092208ae060dabc4bfd27b228ce",
+    "size_bytes": 49790175
+  },
+  "training_log_files": [
+    "logs/train.stdout.log",
+    "logs/train.stderr.log",
+    "logs/train_after_soft_quality_fix.stdout.log",
+    "logs/train_after_soft_quality_fix.stderr.log"
+  ],
+  "training_curve_source": "Epoch means recomputed from both raw stdout logs after step 232100; 50 epochs.",
+  "initial_manifest_note": "run_manifest_initial_snapshot.json is the launch/resume-era manifest and has stale running fields; this final metadata and evaluation summary are authoritative for completion."
+}

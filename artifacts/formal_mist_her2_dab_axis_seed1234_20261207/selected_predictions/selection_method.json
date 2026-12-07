@@ -1,0 +1,10 @@
+{
+  "method": "Sort all 1000 official test cases by per-image SSIM, split into five equal 200-case quintiles, then select 10 cases per quintile by ascending SHA-256 of seed_tag + '|' + pair_id.",
+  "seed_tag": "morphoflow-final50-ssim-quintiles-20261207",
+  "n_total": 1000,
+  "n_per_quintile": 10,
+  "n_selected": 50,
+  "selection_is_visual_cherry_pick": false,
+  "only_generated_predictions_in_folder": true,
+  "original_prediction_stems_preserved": true
+}
