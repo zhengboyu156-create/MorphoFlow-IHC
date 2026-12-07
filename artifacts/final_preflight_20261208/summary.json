@@ -1,0 +1,46 @@
+{
+  "decision": "evidence_insufficient_do_not_launch_formal_training",
+  "preflight_stage_reached": 0,
+  "candidate_control_gpu_runs": 0,
+  "formal_training_started": false,
+  "official_test_images_read_during_this_preflight": 0,
+  "execution_sheet_commit": "0f26e08fdc8c47ae9f089dd631dddc92c3689075",
+  "code_base_commit": "d58dac693687bee44fddf3f9b5e5af1d5db2caa2",
+  "training_cache": {
+    "pairs": 4642,
+    "source_prefixes": 61,
+    "index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+    "manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571"
+  },
+  "exposure_audit": {
+    "prior_official_test_evaluation_pairs": 1000,
+    "official_test_source_prefixes": 60,
+    "those_prefixes_also_in_training": 60,
+    "upper_bound_train_prefixes_not_in_prior_test": 1,
+    "upper_bound_train_pairs_on_those_prefixes": 1,
+    "required_development_pairs": 2049,
+    "required_unexposed_prefixes": 20,
+    "eligible": false,
+    "source_prefix_is_patient_id": false,
+    "patient_id_mapping": "not_verified"
+  },
+  "environment": {
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c"
+  },
+  "checks": {
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "pytest_passed": 100,
+    "pytest_failed": 3,
+    "pytest_failure_cause": "missing repository-relative datasets/MIST_HER2/manifest.csv in isolated worktree"
+  },
+  "metrics": null,
+  "notes": [
+    "No candidate/control config, split, checkpoint, prediction, Fiji table, or paired metrics were created.",
+    "The earlier 11-pair pilot remains exploratory and was not reused as confirmation."
+  ],
+  "execution_sheet_sha256": "a0d130c31e7049352e7258ea501ee2086ee6bd6fd9bddc85b6cc5a330715c384"
+}
