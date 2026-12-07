@@ -866,7 +866,10 @@ def test_soft_quality_weights_never_reject_and_downweight_regressions():
     assert weights[0] < weights[1]
 
 
-def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data():
+@pytest.mark.parametrize("reward_mode", ["support_amount", "regional_mass"])
+def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data(reward_mode):
+    from unittest.mock import patch
+
     from morphoflow_ihc.model import StainFlow
     from morphoflow_ihc.trajectory import policy_update, sample_full_path_counterfactual
 
@@ -877,6 +880,7 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data():
                  policy_trajectory_mode="full_path_counterfactual", nce_weight=0,
                  adversarial_weight=0, flow_space="stain",
                  policy_control_space="dab_only",
+                 policy_reward_mode=reward_mode,
                  policy_total_correction_budget=True, policy_stain_gamut_guard=False)
     model = StainFlow(cfg).eval().requires_grad_(False)
     policy = VelocityPolicy(cfg).eval()
@@ -885,7 +889,10 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data():
     marker = torch.zeros(1, dtype=torch.long)
     noise = torch.rand_like(he).mul(2).sub(1)
     torch.manual_seed(46)
-    experience = sample_full_path_counterfactual(model, policy, he, marker, noise, reference)
+    with patch.object(model, "velocity", wraps=model.velocity) as velocity:
+        experience = sample_full_path_counterfactual(model, policy, he, marker, noise, reference)
+        # Four original steps plus three, two, one and zero suffix steps.
+        assert velocity.call_count == 10
     observations, means, actions, log_probs, advantages, baselines, quality_weights = experience
     assert observations.shape == (4, 1, 13, 4, 4)
     assert means.shape == actions.shape == (4, 1, 1, 4, 4)

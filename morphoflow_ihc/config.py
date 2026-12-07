@@ -33,6 +33,7 @@ class Config:
     action_step: int = 2
     policy_trajectory_mode: str = "single_step"
     policy_control_space: str = "all"
+    policy_reward_mode: str = "support_amount"
     policy_total_correction_budget: bool = False
     policy_stain_gamut_guard: bool = False
     nce_weight: float = 0.1
@@ -114,6 +115,10 @@ class Config:
             raise ValueError("policy_control_space must be all or dab_only")
         if self.policy_control_space == "dab_only" and self.flow_space != "stain":
             raise ValueError("dab_only policy control requires stain-space flow")
+        if self.policy_reward_mode not in {"support_amount", "regional_mass"}:
+            raise ValueError("policy_reward_mode must be support_amount or regional_mass")
+        if self.policy_reward_mode == "regional_mass" and self.policy_trajectory_mode != "full_path_counterfactual":
+            raise ValueError("regional_mass reward requires full_path_counterfactual")
         if any(type(value) is not bool for value in (
                 self.policy_total_correction_budget, self.policy_stain_gamut_guard)):
             raise ValueError("Policy correction controls must be booleans")

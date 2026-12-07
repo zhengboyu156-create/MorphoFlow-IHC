@@ -1,0 +1,134 @@
+from dataclasses import asdict, replace
+import json
+import math
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import torch
+from PIL import Image
+
+from morphoflow_ihc.cli import main
+from morphoflow_ihc.config import Config, read_config
+from morphoflow_ihc.model import VelocityPolicy
+from morphoflow_ihc.quality import decode_stain_state, stain_basis
+from morphoflow_ihc.trajectory import (
+    action_distribution,
+    paired_expression_reward,
+    paired_expression_reward_components,
+    policy_mean_action,
+    policy_update,
+)
+
+
+def mass_config():
+    return Config(
+        markers={"HER2": 0.35}, flow_space="stain", policy_control_space="dab_only",
+        policy_trajectory_mode="full_path_counterfactual", policy_reward_mode="regional_mass",
+        crop=32, context=16, region=8, reward_region=16, overlap=8, channel_mult=(1, 1),
+    )
+
+
+def render(dab, cfg):
+    state = torch.stack((torch.full_like(dab, 0.2), dab, torch.zeros_like(dab)), dim=0)
+    return decode_stain_state(state.unsqueeze(0), stain_basis(cfg))
+
+
+def test_mass_reward_resolves_intensity_after_coverage_saturates_and_corrects_both_signs():
+    cfg = mass_config()
+    model = SimpleNamespace(cfg=cfg)
+    marker = torch.zeros(1, dtype=torch.long)
+    dab = torch.ones(25, 29)
+    true = render(1.4 * dab, cfg)
+    correct = paired_expression_reward_components(model, true, true, marker)
+    pale = paired_expression_reward_components(model, render(0.8 * dab, cfg), true, marker)
+    dark = paired_expression_reward_components(model, render(2.0 * dab, cfg), true, marker)
+    assert correct["reward"].item() == pytest.approx(1.0)
+    torch.testing.assert_close(correct["support_score"], pale["support_score"], atol=1e-3, rtol=0)
+    for score, predicted in ((pale, 0.8), (dark, 2.0)):
+        tau = cfg.markers["HER2"]
+        expected = 1 / (1 + ((predicted - 1.4) ** 2 / (predicted + 1.4 + tau)) / tau)
+        assert score["reward"].item() == pytest.approx(expected, abs=1e-5)
+        assert score["dab_mean_signed_error"].item() == pytest.approx(predicted - 1.4, abs=1e-5)
+
+
+def test_mass_reward_penalizes_moving_stain_even_if_image_mean_is_unchanged():
+    cfg = mass_config()
+    model = SimpleNamespace(cfg=cfg)
+    marker = torch.zeros(1, dtype=torch.long)
+    dab = torch.zeros(32, 32)
+    dab[:8, :8] = 1.6
+    moved = dab.roll((24, 24), dims=(0, 1))
+    true = render(dab, cfg)
+    score = paired_expression_reward_components(model, render(moved, cfg), true, marker)
+    assert score["dab_mean_signed_error"].item() == pytest.approx(0, abs=1e-6)
+    assert score["reward"].item() < 0.99
+    empty = render(torch.zeros_like(dab), cfg)
+    assert paired_expression_reward(model, empty, empty, marker).item() == pytest.approx(1)
+    assert paired_expression_reward(model, true, empty, marker).item() < 1
+
+
+def test_full_path_mass_ppo_preserves_the_scale_of_counterfactual_differences():
+    cfg = mass_config()
+    policy = VelocityPolicy(cfg)
+    obs = torch.zeros(cfg.ode_steps, 1, 13, 2, 2)
+    with torch.no_grad():
+        flat_means = policy_mean_action(policy, obs.flatten(0, 1), cfg)
+        means = flat_means.unsqueeze(1)
+        actions = means + 0.1
+        log_probs = action_distribution(flat_means, cfg.action_std).log_prob(actions.squeeze(1)).unsqueeze(1)
+    advantages = torch.tensor([[0.001], [0.002], [-0.001], [0.003]])
+    weights = torch.ones_like(advantages)
+    baselines = torch.full_like(advantages, 0.8)
+    optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr)
+    stats = policy_update(policy, optimizer, (obs, means, actions, log_probs, advantages, baselines, weights),
+                          cfg, passes=1)
+    confidence = advantages.abs() / (advantages.abs() + cfg.min_reward_spread)
+    assert stats["accepted"] == 1
+    assert stats["policy_loss"] == pytest.approx(-(advantages * confidence).mean().item())
+
+
+def test_candidate_uses_od_detail_cfm_and_retains_existing_generator_weights():
+    configs = Path(__file__).resolve().parents[1] / "configs"
+    prior = asdict(read_config(configs / "mist_her2_dab_axis_od_detail_cfm.json"))
+    candidate = asdict(read_config(configs / "mist_her2_dab_mass_counterfactual.json"))
+    assert candidate == prior | {"policy_reward_mode": "regional_mass"}
+    with pytest.raises(ValueError, match="requires full_path_counterfactual"):
+        Config(policy_reward_mode="regional_mass")
+
+
+def test_mass_reward_candidate_trains_saves_and_renders_through_cli(tmp_path, capsys):
+    configs = Path(__file__).resolve().parents[1] / "configs"
+    cfg = replace(read_config(configs / "mist_her2_dab_mass_counterfactual.json"),
+                  crop=32, region=8, context=16, overlap=8, reward_region=16,
+                  channel_mult=(1, 1))
+    config = tmp_path / "candidate.json"
+    config.write_text(json.dumps(asdict(cfg)))
+    manifest = tmp_path / "pairs.csv"
+    manifest.write_text("path,marker,group,domain,split,pair_id\n"
+                        "he.png,,p1,HE,train,p1\nihc.png,HER2,p1,IHC,train,p1\n")
+    he = tmp_path / "he.png"
+    rgb = np.random.default_rng(4).integers(50, 256, (32, 32, 3), dtype=np.uint8)
+    Image.fromarray(rgb).save(he)
+    Image.fromarray(rgb[:, ::-1]).save(tmp_path / "ihc.png")
+    cache, checkpoint = tmp_path / "cache", tmp_path / "joint.pt"
+    main(["prepare", "--manifest", str(manifest), "--config", str(config), "--output", str(cache)])
+    main(["train-joint", "--device", "cpu", "--config", str(config), "--cache", str(cache),
+          "--output", str(checkpoint), "--groups", "2", "--no-time-limit"])
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    logged = [row for row in rows if "policy_loss" in row]
+    assert len(logged) == 2 and rows[-1]["groups"] == 2
+    for row in logged:
+        assert row["accepted"] == 2
+        for name in ("flow_loss", "nce_loss", "adversarial_loss", "policy_loss",
+                     "mean_action_dab_mean_signed_error", "mean_action_dab_mean_abs_error"):
+            assert math.isfinite(row[name])
+    state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    assert state["config"]["flow_objective"] == "phase_regional_od_detail"
+    assert state["config"]["policy_reward_mode"] == "regional_mass"
+    output = tmp_path / "prediction.png"
+    main(["infer", "--checkpoint", str(checkpoint), "--device", "cpu",
+          "--image", str(he), "--marker", "HER2", "--output", str(output)])
+    with Image.open(output) as prediction:
+        assert prediction.mode == "RGB" and prediction.size == (32, 32)
