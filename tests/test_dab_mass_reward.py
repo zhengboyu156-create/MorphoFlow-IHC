@@ -84,9 +84,10 @@ def test_full_path_mass_ppo_preserves_the_scale_of_counterfactual_differences():
     optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr)
     stats = policy_update(policy, optimizer, (obs, means, actions, log_probs, advantages, baselines, weights),
                           cfg, passes=1)
-    confidence = advantages.abs() / (advantages.abs() + cfg.min_reward_spread)
     assert stats["accepted"] == 1
-    assert stats["policy_loss"] == pytest.approx(-(advantages * confidence).mean().item())
+    confidence = advantages.abs() / (advantages.abs() + cfg.min_reward_spread)
+    expected = -(advantages * confidence).mean()
+    assert stats["policy_loss"] == pytest.approx(expected.item())
 
 
 def test_candidate_uses_od_detail_cfm_and_retains_existing_generator_weights():

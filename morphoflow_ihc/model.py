@@ -65,7 +65,7 @@ def phase_regional_velocity_mse(prediction, target, window, stride):
 
 
 def phase_regional_od_detail_mse(prediction, target, basis, window, stride):
-    """Measure coarse and within-phase velocity errors in RGB optical density."""
+    """Measure regional OD velocity and within-region detail."""
     if prediction.shape != target.shape or prediction.ndim != 4:
         raise ValueError("CFM velocity tensors must have identical BCHW shapes")
     with torch.autocast(prediction.device.type, enabled=False):
@@ -75,6 +75,21 @@ def phase_regional_od_detail_mse(prediction, target, basis, window, stride):
         # variance when both use the same valid-pixel weights. Keep the full
         # weight on regional means and a smaller weight on pixel alignment.
         return torch.lerp(regional, residual.square().mean(), 0.125)
+
+
+def endpoint_dab_mass_mse(prediction, target, dab_scale):
+    """Compare rendered-path endpoint DAB abundance on a smooth relative scale."""
+    if prediction.shape != target.shape or prediction.ndim != 4 or prediction.shape[1] != 3:
+        raise ValueError("DAB endpoint states must be matching three-channel BCHW tensors")
+    scale = torch.as_tensor(dab_scale, device=prediction.device, dtype=torch.float32).reshape(-1, 1)
+    if scale.shape[0] != prediction.shape[0] or not torch.isfinite(scale).all() or (scale <= 0).any():
+        raise ValueError("DAB endpoint scales must be finite, positive and match the batch")
+    with torch.autocast(prediction.device.type, enabled=False):
+        predicted_mean = prediction[:, 1:2].float().clamp_min(0).mean(dim=(-2, -1))
+        target_mean = target[:, 1:2].float().clamp_min(0).mean(dim=(-2, -1))
+        predicted_log = torch.log1p(predicted_mean / scale)
+        target_log = torch.log1p(target_mean / scale)
+        return (predicted_log - target_log).square().mean()
 
 
 def white_grouped_velocity_mse(prediction, target_velocity, endpoint, time, basis, tissue_od, window, stride):
@@ -246,7 +261,7 @@ class StainFlow(nn.Module):
         elif self.cfg.flow_objective == "phase_regional_od_detail":
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
             flow_loss = phase_regional_od_detail_mse(
-                prediction, target_velocity, self.stain_basis, self.cfg.flow_region, stride
+                prediction, target_velocity, self.stain_basis, self.cfg.flow_region, stride,
             )
         elif self.cfg.flow_objective == "phase_regional_white":
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
@@ -261,6 +276,15 @@ class StainFlow(nn.Module):
         # PatchNCE/PatchGAN see a different distribution from deployment.
         from .trajectory import sample_rgb
         generated = sample_rgb(self, he, marker, torch.randn_like(he), policy)
+        if self.cfg.flow_dab_mass_weight:
+            # Supervise the actual rendered four-step endpoint already used by
+            # PatchNCE and PatchGAN, so the CFM expression term follows the
+            # deployment path instead of extrapolating a random bridge state.
+            generated_state = self.flow_target(generated)
+            dab_scale = torch.tensor(list(self.cfg.markers.values()), device=image.device)[marker]
+            flow_loss = flow_loss + self.cfg.flow_dab_mass_weight * endpoint_dab_mass_mse(
+                generated_state, target, dab_scale
+            )
         nce_loss = (self.morphology_loss(he, generated, reference=image) if self.cfg.nce_weight
                     else flow_loss.new_zeros(()))
         return flow_loss, nce_loss, generated

@@ -10,6 +10,7 @@ import torch.nn.functional as F
 from morphoflow_ihc.config import Config, read_config
 from morphoflow_ihc.engine import align_auxiliary_gradients, critic_logistic_loss, flow_optimizers, flow_update
 from morphoflow_ihc.model import StainFlow, VelocityPolicy
+from morphoflow_ihc.model import endpoint_dab_mass_mse, phase_regional_od_detail_mse
 from morphoflow_ihc.quality import BoundedInferenceAttention, QKVAttentionLegacy, project_stain_palette
 from morphoflow_ihc.trajectory import (
     paired_expression_reward,
@@ -36,10 +37,71 @@ def test_candidate_changes_source_and_critic_only():
     configs = Path(__file__).resolve().parents[1] / "configs"
     prior = read_config(configs / "mist_her2_dab_mass_counterfactual.json")
     assert asdict(cfg) == asdict(prior) | {"stain_source_noise": 0.05, "critic_label_smoothing": 0.1}
+    assert read_config(configs / "mist_her2_stain_palette_flow.json").flow_dab_mass_weight == 0.0
     with pytest.raises(ValueError, match="requires stain-space"):
         Config(stain_source_noise=0.05)
     with pytest.raises(ValueError, match="critic_label_smoothing"):
         Config(critic_label_smoothing=0.5)
+    with pytest.raises(ValueError, match="requires stain-space"):
+        Config(flow_dab_mass_weight=0.5)
+
+
+def test_rendered_endpoint_dab_mass_term_pushes_low_expression_toward_reference():
+    target = torch.zeros(1, 3, 32, 32)
+    target[:, 1] = 0.8
+    generated = target.clone()
+    generated[:, 1] = 0.2
+    generated.requires_grad_()
+    loss = endpoint_dab_mass_mse(generated, target, torch.tensor([0.35]))
+    gradient, = torch.autograd.grad(loss, generated)
+    assert loss > 0
+    assert gradient[:, 1].mean() < 0
+    torch.testing.assert_close(gradient[:, 0], torch.zeros_like(gradient[:, 0]))
+
+
+def test_rendered_endpoint_dab_mass_term_is_zero_at_reference_abundance():
+    endpoint = torch.zeros(2, 3, 32, 32)
+    endpoint[:, 1] = torch.tensor([0.2, 1.1]).view(2, 1, 1)
+    loss = endpoint_dab_mass_mse(
+        endpoint.clone().requires_grad_(), endpoint, torch.tensor([0.35, 0.35]))
+    torch.testing.assert_close(loss, torch.zeros_like(loss), atol=1e-8, rtol=0)
+
+
+def test_dab_endpoint_term_is_inside_the_existing_cfm_loss(monkeypatch):
+    import morphoflow_ihc.trajectory as trajectory
+
+    model = small_model(flow_dab_mass_weight=0.5, nce_weight=0.0, adversarial_weight=0.0)
+    reference_state = torch.zeros(1, 3, 32, 32)
+    reference_state[:, 0] = 0.2
+    reference_state[:, 1] = 0.8
+    image = model.render_state(reference_state)
+    he = torch.zeros_like(image)
+    marker = torch.tensor([model.cfg.marker_id("HER2")])
+
+    matched = {}
+
+    def matcher(source, target):
+        time = source.new_tensor([0.5])
+        velocity = target - source
+        matched["target_velocity"] = velocity
+        return time, torch.lerp(source, target, 0.5), velocity
+
+    monkeypatch.setattr(model.matcher, "sample_location_and_conditional_flow", matcher)
+    monkeypatch.setattr(model, "velocity", lambda time, state, condition, labels: torch.zeros_like(state))
+    fake = model.render_state(reference_state * 0.5)
+    monkeypatch.setattr(trajectory, "sample_rgb", lambda *args, **kwargs: fake)
+
+    flow_loss, nce_loss, generated = model.losses(image, he, marker)
+    target = model.flow_target(image)
+    rendered = model.flow_target(generated)
+    expected_cfm = phase_regional_od_detail_mse(
+        torch.zeros_like(target), matched["target_velocity"], model.stain_basis, model.cfg.flow_region, 2)
+    expected_endpoint = endpoint_dab_mass_mse(rendered, target, torch.tensor([0.35]))
+
+    assert flow_loss.item() > expected_cfm.item()
+    torch.testing.assert_close(flow_loss, expected_cfm + 0.5 * expected_endpoint)
+    assert nce_loss.item() == 0.0
+    assert generated is fake
 
 
 def test_source_density_gamut_multiplicative_bound_and_legacy_gaussian():
@@ -141,7 +203,8 @@ def test_auxiliary_gradient_alignment_is_global_and_keeps_cfm_descent(auxiliary)
 def test_cfm_aligned_candidate_updates_both_networks():
     model = small_model(align_auxiliary_gradients=True)
     cfg_path = Path(__file__).resolve().parents[1] / "configs/mist_her2_cfm_aligned_flow.json"
-    assert read_config(cfg_path) == replace(pilot_config(), align_auxiliary_gradients=True)
+    assert read_config(cfg_path) == replace(
+        pilot_config(), align_auxiliary_gradients=True, flow_dab_mass_weight=0.0)
     policy = VelocityPolicy(model.cfg)
     optimizer, critic_optimizer = flow_optimizers(model)
     flow_before = model.net.out[-1].weight.detach().clone()
@@ -174,7 +237,8 @@ def test_palette_projection_matches_nnls_and_limits_density_without_hue_shift():
     torch.testing.assert_close(project_stain_palette(dark, basis), dark)
     cfg_path = Path(__file__).resolve().parents[1] / "configs/mist_her2_stain_palette_flow.json"
     assert read_config(cfg_path) == replace(
-        pilot_config(), align_auxiliary_gradients=True, stain_palette_constraint=True)
+        pilot_config(), align_auxiliary_gradients=True, stain_palette_constraint=True,
+        flow_dab_mass_weight=0.0)
 
 
 def test_palette_is_shared_by_cfm_reference_critic_source_and_output():

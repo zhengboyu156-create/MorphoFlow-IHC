@@ -65,5 +65,6 @@
   "policy_control_space": "dab_only",
   "policy_reward_mode": "regional_mass",
   "policy_total_correction_budget": true,
-  "policy_stain_gamut_guard": false
+  "policy_stain_gamut_guard": false,
+  "flow_dab_mass_weight": 0.0
 }

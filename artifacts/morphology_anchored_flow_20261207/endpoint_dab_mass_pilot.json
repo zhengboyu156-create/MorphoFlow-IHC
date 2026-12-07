@@ -1,0 +1,104 @@
+{
+  "experiment": "rendered_endpoint_dab_mass_pilot",
+  "date": "2026-12-07",
+  "status": "exploratory_only_not_approved_for_formal_training",
+  "protocol": {
+    "device": "CPU",
+    "precision": "FP32",
+    "seed": 1234,
+    "training_groups": 144,
+    "training_pairs": 14,
+    "training_source_prefixes": 11,
+    "development_pairs": 11,
+    "development_source_prefixes": 8,
+    "crop_px": 128,
+    "overlap_px": 32,
+    "native_evaluation_px": 1024,
+    "fid_dimensions": 2048,
+    "official_test_used": false,
+    "formal_training_started": false,
+    "patient_independence_verified": false
+  },
+  "frozen_inputs": {
+    "split_sha256": "c7af28cad0aab0179cdb51c2cc8ccc59eafe168d4b08253962a2dc7b8b096004",
+    "train_cache_index_sha256": "64a290acb8c3db702cf4b9fa3591246ba76b769f49a29761bb153e1a1d47b5cd",
+    "dev_cache_index_sha256": "7d10bd1ae135ae1c2c7a849024d868fbbff3875286fe5ce35913fa11266b3646"
+  },
+  "formula": {
+    "generator_loss_count": 3,
+    "cfm": "phase_regional_od_detail + 0.5 * mean((log1p(mean(DAB(rendered_full_path_endpoint))/tau) - log1p(mean(DAB(paired_IHC))/tau))^2)",
+    "endpoint_reuses_existing_generated_path": true,
+    "extra_unet_forward": false,
+    "deployment_path_match": "The added term measures the same rendered four-step endpoint already consumed by PatchNCE and PatchGAN.",
+    "formal_config_weight": 0.0
+  },
+  "matched_results": {
+    "no_mass_term_palette_reference": {
+      "FID": 289.30088561963385,
+      "Rave": 0.41525164516255386,
+      "Rc": 0.8249345378888759,
+      "Rp": 0.00556875243623177,
+      "dab_global_mean_abs_error": 0.2844108979098655,
+      "tissue_white_fraction": 0.0035795326513212438,
+      "high_minus_low_generated_fiji_intden_median_gap": -13209.305529466015,
+      "checkpoint_sha256": "73af9959872330f9692ba7e9aac0be4097b752520fb5e4dc458460dfd34359c3"
+    },
+    "single_bridge_endpoint_term": {
+      "FID": 322.9919718020988,
+      "Rave": 0.4050200642481856,
+      "Rc": 0.8379611634214794,
+      "Rp": -0.02792103492510828,
+      "dab_global_mean_abs_error": 0.2497859882079659,
+      "tissue_white_fraction": 0.007263306472471376,
+      "high_minus_low_generated_fiji_intden_median_gap": -22991.634254514007,
+      "checkpoint_sha256": "e6d01173672089a4b0a40cc6eee1868ed75602fa56274ce51841be5c05e73c5e"
+    },
+    "rendered_full_path_endpoint_term": {
+      "FID": 295.845626099347,
+      "Rave": 0.5880153905720535,
+      "Rc": 0.9302573820537876,
+      "Rp": 0.2457733990903196,
+      "dab_global_mean_abs_error": 0.2542946466148634,
+      "dab_global_mean_signed_error": -0.1834203278708926,
+      "tissue_white_fraction": 0.03084775390799214,
+      "high_minus_low_generated_fiji_intden_median_gap": -10146.752092024006,
+      "Rp_without_highest_reference": 0.2071710838696854,
+      "checkpoint_sha256": "cb1904b9a72857ebc89d0e1c29a1f9b65db096826bf23beddb7fd30d1ce9fe1b",
+      "training_config_sha256": "738955aa3ec961d1ca24dffac85b21eab0a136009887339313f0990c5e419847",
+      "prediction_provenance_sha256": "46f273293349e2ca7fb06a21a340ac43553f214c68895091ae4e44d3d7c417a4",
+      "per_image_metrics_sha256": "302c566a25fb67574c23a93cdac1fe8d267ecf49fdcbd31e2fe20fb74162fd60",
+      "training_log_sha256": "b263ee9cf9641cbc52b4f3fa2f349efa742328e9bae642d8a6a6b3794ea3517b"
+    }
+  },
+  "fiji_integrity": {
+    "method": "H-DAB Colour Deconvolution Colour_2, 8-bit, uncalibrated OD, whole-image IntDen",
+    "reference_rows": 11,
+    "generated_rows": 11,
+    "expected_completion_markers": [11, 11],
+    "native_geometry_px": [1024, 1024],
+    "bit_depth": 8,
+    "exit_codes": [0, 0],
+    "reference_csv_sha256": "571bb8ad65c88617c61faf74b3bbb3edd1f8309fa7b42ed715c035500efba4e6",
+    "generated_csv_sha256": "6792b61fc7fa78eab8c45cc329623592b611bd734913122df494ccaa1f89b5c8",
+    "completion_files_sha256": "25d4f2a86deb5e2574bb3210b67bb24fcc4afb19f93a7b65a057daa874a9d18e"
+  },
+  "published_code_validation": {
+    "pytest_passed": 103,
+    "compileall_passed": true,
+    "git_diff_check_passed": true,
+    "model_py_sha256": "dab0f0437554b07f8f25bf4c2391c30905625276805d59a01500bba8beac84d5",
+    "trajectory_py_sha256": "cec50b9cf418252a376878550d581e7c05dd83fa2bd5431bc0c09080b58249c9",
+    "config_py_sha256": "7e44f16553cec94789c32ae2850588365ae4e76623814d290add8b4293e8b052"
+  },
+  "interpretation": {
+    "fid_caution": "With 11 images and 2048-dimensional Inception features, the covariance estimate is rank deficient; treat FID as exploratory.",
+    "positive_signal": "The rendered-endpoint formula raised Rave and Rp versus the single-bridge formula on the matched pilot.",
+    "failed_checks": [
+      "FID 295.85 is worse than the no-mass palette reference at 289.30.",
+      "Strong-minus-weak generated Fiji IntDen median gap remains negative.",
+      "Tissue-white fraction increased from 0.36% in the no-mass reference to 3.08%.",
+      "The final policy mean changed RGB by only about 2.16e-5 MAE; the final logged counterfactual reward delta was -4.52e-5."
+    ],
+    "decision": "Keep the formula available as an experimental implementation but set flow_dab_mass_weight=0.0 in candidate configs. Do not treat it as an effective fix or use it in formal training."
+  }
+}

@@ -20,6 +20,7 @@ class Config:
     reward_region: int | None = None
     flow_region: int | None = None
     flow_objective: str = "regional"
+    flow_dab_mass_weight: float = 0.0
     align_auxiliary_gradients: bool = False
     antialias_resampling: bool = False
     flow_space: str = "rgb"
@@ -86,6 +87,10 @@ class Config:
             self.flow_region = max(flow_regions)
         if self.flow_objective not in FLOW_OBJECTIVES:
             raise ValueError(f"flow_objective must be one of: {', '.join(FLOW_OBJECTIVES)}")
+        if not math.isfinite(self.flow_dab_mass_weight) or self.flow_dab_mass_weight < 0:
+            raise ValueError("flow_dab_mass_weight must be finite and nonnegative")
+        if self.flow_dab_mass_weight and self.flow_space != "stain":
+            raise ValueError("flow_dab_mass_weight requires stain-space generation")
         if (self.flow_region < flow_stride or self.flow_region > self.crop
                 or self.crop % self.flow_region or self.flow_region % flow_stride):
             raise ValueError("flow_region must be a U-Net-stride-aligned divisor of crop")

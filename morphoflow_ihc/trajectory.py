@@ -710,8 +710,9 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
         raise ValueError("Full-path soft quality weights must match advantages and lie in (0, 1]")
     signal_weights = advantages.abs() / (advantages.abs() + cfg.min_reward_spread)
     if cfg.policy_reward_mode == "regional_mass":
-        # Returns are bounded on a shared scale. Preserve absolute effect
-        # sizes; a weak best step should not be promoted to unit advantage.
+        # Regional-mass rewards already use a bounded shared scale. Preserve
+        # absolute effects so numerical near-ties are not promoted to unit
+        # PPO advantages by per-image normalization.
         weighted_advantages = advantages
     else:
         scale = advantages.abs().amax(dim=0, keepdim=True).clamp_min(1e-8)
