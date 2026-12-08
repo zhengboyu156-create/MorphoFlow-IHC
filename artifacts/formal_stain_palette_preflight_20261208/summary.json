@@ -1,0 +1,76 @@
+{
+  "date": "2026-12-08",
+  "status": "engineering_preflight_passed; formal_training_not_yet_started",
+  "source_commit": "aa5909d13954752780c10a4dd889f68112038d1e",
+  "branch": "fix/morphology-anchored-flow-20261207",
+  "config_file": "configs/mist_her2_formal_ppo1_stain_palette.json",
+  "config_file_sha256": "d115b6db3fed968436d98cbd161fab3423ab979ad8d09c4ade42f8ef00b51a67",
+  "effective_config_sha256": "9dbdc9ba0cd72a112d3940bbdb715c1ed0ccbc68823d54fa9597ea01ee9880f8",
+  "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+  "training_protocol": {
+    "train_pairs": 4642,
+    "batch": 1,
+    "seed": 1234,
+    "precision": "FP32",
+    "tf32": false,
+    "planned_epochs": 50,
+    "decay_epochs": 10,
+    "device": "NVIDIA GeForce RTX 5070 Ti",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8"
+  },
+  "effective_settings": {
+    "flow_objective": "phase_regional_od_detail",
+    "flow_region": 16,
+    "flow_space": "stain",
+    "stain_source_noise": 0.05,
+    "stain_palette_constraint": true,
+    "align_auxiliary_gradients": true,
+    "policy_control_space": "dab_only",
+    "policy_reward_mode": "regional_mass",
+    "policy_trajectory_mode": "full_path_counterfactual",
+    "nce_weight": 1.0,
+    "adversarial_weight": 1.0,
+    "flow_dab_mass_weight": 0.0
+  },
+  "preflight": {
+    "status": "passed",
+    "stop_reason": "target_reached within epoch 1",
+    "checkpoint_step": 4,
+    "checkpoint_sha256": "9c9d296d3a058aef9048f7f5b011fdd9bf4da91abf572c5c2d704ce59d536f23",
+    "training_log_sha256": "08ccbbbd8bbdfd1e22949d71879b9b163d3c2fa1d182240552b860c07321cda2",
+    "finite_losses": true,
+    "ppo_signal_fraction_last_logged": 0.75,
+    "policy_rgb_change_last_logged": 3.911339661044621e-07,
+    "interpretation": "Cold-start engineering smoke only; policy/image efficacy not established."
+  },
+  "inference_smoke": {
+    "status": "passed",
+    "source": "official training cohort H&E",
+    "size_px": [
+      1024,
+      1024
+    ],
+    "mode": "RGB",
+    "output_sha256": "ce4c6aab16fadf0817f7d6055b6057ac10664d104d5336dce36781bd2c6ca654",
+    "output_uploaded": false
+  },
+  "verification": {
+    "pytest_total": "105 passed",
+    "targeted_regressions": "24 passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "old_config_guard": "rejected old all-channel config as expected"
+  },
+  "old_run": {
+    "status": "stopped and preserved locally",
+    "checkpoint_step": 67000,
+    "checkpoint_sha256": "a9e3efe22d68b3242c69d8dc0f340b9c8860b2a5d076fe4f8af6262251dbaea3",
+    "archive": "D:/2222/formal_morphology_anchored_flow_fp32_seed1234_20261208/superseded_run_archive_before_palette_restart_20261208"
+  },
+  "limitations": [
+    "The preflight is not a quality result and does not show that the corrected profile fixes stain style.",
+    "The previous 11-pair pilot found better palette and texture diagnostics but did not fix strong-versus-weak DAB ordering.",
+    "The full 50-epoch run must start from initialization; no old optimizer state is resumed."
+  ]
+}

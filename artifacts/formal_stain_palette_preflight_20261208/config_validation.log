@@ -1,0 +1,75 @@
+{
+  "config_path": "D:\\2222\\formal_morphology_stainpalette_dabppo_preflight_20261208\\config.json",
+  "config_sha256": "d115b6db3fed968436d98cbd161fab3423ab979ad8d09c4ade42f8ef00b51a67",
+  "effective_config": {
+    "action_std": 0.2,
+    "action_step": 2,
+    "adversarial_weight": 1.0,
+    "align_auxiliary_gradients": true,
+    "antialias_resampling": true,
+    "channel_mult": [
+      1,
+      2,
+      2,
+      4
+    ],
+    "channels": 32,
+    "context": 128,
+    "critic_label_smoothing": 0.1,
+    "critic_lr": 0.0002,
+    "crop": 512,
+    "edge_aware_patchnce": true,
+    "flow_dab_mass_weight": 0.0,
+    "flow_lr": 0.0002,
+    "flow_objective": "phase_regional_od_detail",
+    "flow_region": 16,
+    "flow_space": "stain",
+    "intensity_weight": 0.2,
+    "markers": {
+      "HER2": 0.35
+    },
+    "min_reward_spread": 1e-05,
+    "morphology_channels": 64,
+    "morphology_width": 32,
+    "nce_patches": 64,
+    "nce_temperature": 0.07,
+    "nce_weight": 1.0,
+    "ode_steps": 4,
+    "overlap": 64,
+    "patch_projection_dim": 128,
+    "pixel_size_um": 0.4661,
+    "policy_control_space": "dab_only",
+    "policy_reward_mode": "regional_mass",
+    "policy_stain_gamut_guard": false,
+    "policy_total_correction_budget": true,
+    "policy_trajectory_mode": "full_path_counterfactual",
+    "ppo_clip": 0.15,
+    "region": 32,
+    "residual_blocks": 1,
+    "reward_region": 128,
+    "rl_lr": 1e-05,
+    "stain_d": [
+      0.268,
+      0.57,
+      0.776
+    ],
+    "stain_e": [
+      0.072,
+      0.99,
+      0.105
+    ],
+    "stain_h": [
+      0.65,
+      0.704,
+      0.286
+    ],
+    "stain_inward_gradient": true,
+    "stain_palette_constraint": true,
+    "stain_source_noise": 0.05,
+    "tissue_od": 0.1,
+    "trajectory_candidates": 4,
+    "velocity_limit": 1,
+    "velocity_rms_floor": 0.05
+  },
+  "profile": "mist_her2_formal_ppo1_stain_palette_v1"
+}

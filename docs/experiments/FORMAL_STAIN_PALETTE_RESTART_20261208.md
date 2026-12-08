@@ -44,4 +44,6 @@ The official 1,000-pair MAPS evaluation remains a final checkpoint comparison, n
 
 ## Current state
 
-This record is a launch lock. The corrected config and validator have been added; preflight and restarted formal training are pending until the committed code/config pass local tests.
+Code commit `aa5909d13954752780c10a4dd889f68112038d1e` passed all 105 repository tests, compileall and `git diff --check`. The config guard accepted this palette profile and rejected the old all-channel formal config. A four-update FP32/CUDA smoke completed on the 4,642-pair cache with finite losses, wrote a checkpoint whose embedded config matches the locked profile, and passed native 1024×1024 RGB inference. Details and hashes are in [`formal_stain_palette_preflight_20261208`](../../artifacts/formal_stain_palette_preflight_20261208/RESULTS.md). This establishes the engineering path only, not image-quality efficacy.
+
+The old run at step 67,000 was stopped and its checkpoint/config/logs preserved on D:. The new 50-epoch run has not yet started; it must use the locked config and initialize from scratch.
