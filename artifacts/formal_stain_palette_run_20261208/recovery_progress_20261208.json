@@ -1,0 +1,40 @@
+{
+  "snapshot_local": "2026-12-08 22:31:07 +08:00",
+  "process_active": true,
+  "process_id": 20084,
+  "process_cpu_seconds": 734.2,
+  "gpu_name": "NVIDIA GeForce RTX 5070 Ti",
+  "gpu_utilization_percent": 96,
+  "gpu_memory_used_mib": 4605,
+  "gpu_memory_total_mib": 16303,
+  "verified_checkpoint_step": 12001,
+  "checkpoint_sha256": "a4c0a4482abfa23c0416bf8ffc765729c0fd7d8824f653fbb4d51e7ed242b322",
+  "checkpoint_bytes": 49790367,
+  "completed_full_epochs": 2,
+  "current_epoch": 3,
+  "current_epoch_fraction": 0.5853,
+  "epoch_equivalents": 2.5853,
+  "last_logged_update": 12001,
+  "losses": {
+    "flow": 0.07375200092792511,
+    "patchnce": 0.11239942908287048,
+    "adversarial": 0.7047731280326843,
+    "critic": 0.6820070147514343
+  },
+  "ppo_signal_fraction": 1.0,
+  "mean_action_minus_zero_reward": 0.03343081474304199,
+  "gradient_safety": {
+    "critic_updates_skipped": 0,
+    "generator_updates_skipped": 0,
+    "alignment_fallbacks": 0,
+    "fp64_clip_recoveries": 0
+  },
+  "effective_config_sha256": "9dbdc9ba0cd72a112d3940bbdb715c1ed0ccbc68823d54fa9597ea01ee9880f8",
+  "model_parameters_nonfinite": 0,
+  "optimizer_state_count": {
+    "flow": 235,
+    "policy": 6,
+    "critic": 13
+  },
+  "stderr_bytes": 0
+}
