@@ -1,0 +1,20 @@
+{
+  "incident_local": "2026-12-08 19:38:42 +08:00",
+  "original_run_pid": 32512,
+  "original_code_commit": "65fd0384e3030dd62ed84f762d2b9b7f46e8331b",
+  "last_safe_step": 10000,
+  "last_safe_checkpoint_sha256": "4e8791d8987654e9ff26e95d0c90ba21811211703cf20c359157a146191e8a08",
+  "epoch_equivalents": 2.1542,
+  "last_logged_losses": {
+    "flow": 0.0563962087,
+    "critic": 0.6892777681,
+    "adversarial": 0.6802865863,
+    "patchnce": 0.1006959451
+  },
+  "exception": "RuntimeError: The total norm of order 2.0 for gradients from parameters is non-finite, so it cannot be clipped.",
+  "site": "morphoflow_ihc/engine.py flow_update generator gradient clipping",
+  "direct_cause": "FP32 generator-gradient clipping rejected a nonfinite aggregate norm before the optimizer step",
+  "specific_offending_update_or_loss": "Not recorded by the old code; the last reported scalar losses were finite, and the traceback did not distinguish nonfinite tensor values from FP32 norm overflow.",
+  "checkpoint_parameters_finite": true,
+  "checkpoint_optimizer_states_finite": true
+}

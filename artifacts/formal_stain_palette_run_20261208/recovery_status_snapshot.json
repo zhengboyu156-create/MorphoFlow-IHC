@@ -1,0 +1,20 @@
+{
+  "snapshot_local": "2026-12-08 22:15:28 +08:00",
+  "process_active": true,
+  "process_id": 20084,
+  "process_cpu_seconds": 123.9,
+  "gpu_name": "NVIDIA GeForce RTX 5070 Ti",
+  "gpu_utilization_percent": 5,
+  "gpu_memory_used_mib": 4544,
+  "gpu_memory_total_mib": 16303,
+  "resume_step": 11001,
+  "completed_full_epochs": 2,
+  "current_epoch": 3,
+  "current_epoch_fraction_at_resume": 0.3699,
+  "output_checkpoint": "D:\\2222\\formal_morphology_stainpalette_dabppo_fp32_seed1234_20261208\\formal.pt",
+  "output_checkpoint_step": 11001,
+  "output_checkpoint_sha256": "012eac77928d3f0d70fbc041e8e75fa049aff5c5f0db4c7b5141874e0a674155",
+  "save_interval_updates": 500,
+  "recovery_stdout_bytes": 2141,
+  "recovery_stderr_bytes": 0
+}

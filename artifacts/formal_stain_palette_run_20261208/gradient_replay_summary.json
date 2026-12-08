@@ -1,0 +1,23 @@
+{
+  "source_checkpoint_step": 10000,
+  "source_checkpoint_sha256": "4e8791d8987654e9ff26e95d0c90ba21811211703cf20c359157a146191e8a08",
+  "target_step": 11000,
+  "replay_status": "completed_without_gradient_clip_failure",
+  "updates_replayed": 1000,
+  "old_code_replay": true,
+  "end_checkpoint_sha256": "a05313260df2ca85b6031c83c6affb455adf3677383f4a48496465e14623b9",
+  "effective_config_sha256": "9dbdc9ba0cd72a112d3940bbdb715c1ed0ccbc68823d54fa9597ea01ee9880f8",
+  "optimizer_state_entries": {
+    "policy": 6,
+    "flow": 235,
+    "critic": 13
+  },
+  "nonfinite_model_tensors": 0,
+  "last_reported_losses": {
+    "flow": 0.0041183047,
+    "critic": 0.7010819316,
+    "adversarial": 0.5758581758,
+    "patchnce": 0.0750662908
+  },
+  "interpretation": "Failure was not reproduced in the replay; exact offending mini-batch cause remains unconfirmed."
+}

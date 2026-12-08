@@ -1,0 +1,26 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "D:\2222\worktrees\MorphoFlow-IHC-final-preflight-20261208\morphoflow_ihc\__main__.py", line 5, in <module>
+    main()
+  File "D:\2222\worktrees\MorphoFlow-IHC-final-preflight-20261208\morphoflow_ihc\cli.py", line 162, in main
+    engine.train_joint(args, cfg)
+  File "D:\2222\worktrees\MorphoFlow-IHC-final-preflight-20261208\morphoflow_ihc\engine.py", line 366, in train_joint
+    _train_joint(args, cfg, maps)
+  File "D:\2222\worktrees\MorphoFlow-IHC-final-preflight-20261208\morphoflow_ihc\engine.py", line 555, in _train_joint
+    flow_stats = flow_update(model, flow_optimizer, critic_optimizer, image, he, marker,
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\2222\worktrees\MorphoFlow-IHC-final-preflight-20261208\morphoflow_ihc\engine.py", line 295, in flow_update
+    torch.nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=scaler is None)
+  File "E:\anaconda3\Lib\site-packages\torch\nn\utils\clip_grad.py", line 38, in _no_grad_wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\anaconda3\Lib\site-packages\torch\nn\utils\clip_grad.py", line 219, in clip_grad_norm_
+    total_norm = _get_total_norm(grads, norm_type, error_if_nonfinite, foreach)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\anaconda3\Lib\site-packages\torch\nn\utils\clip_grad.py", line 38, in _no_grad_wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "E:\anaconda3\Lib\site-packages\torch\nn\utils\clip_grad.py", line 106, in _get_total_norm
+    raise RuntimeError(
+RuntimeError: The total norm of order 2.0 for gradients from `parameters` is non-finite, so it cannot be clipped. To disable this error and scale the gradients by the non-finite norm anyway, set `error_if_nonfinite=False`

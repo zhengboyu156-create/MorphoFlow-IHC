@@ -1,0 +1,19 @@
+{
+  "resume_source_step": 11000,
+  "completed_step": 11001,
+  "checkpoint_sha256": "012eac77928d3f0d70fbc041e8e75fa049aff5c5f0db4c7b5141874e0a674155",
+  "effective_config_sha256": "9dbdc9ba0cd72a112d3940bbdb715c1ed0ccbc68823d54fa9597ea01ee9880f8",
+  "flow_loss": 0.0030622184,
+  "patchnce_loss": 0.086530991,
+  "critic_loss": 0.7040378451,
+  "adversarial_loss": 0.5535529256,
+  "generator_update_skipped": 0,
+  "critic_update_skipped": 0,
+  "gradient_alignment_fallback": 0,
+  "fp64_clip_recoveries": 0,
+  "optimizer_states": [
+    "policy",
+    "flow",
+    "critic"
+  ]
+}
