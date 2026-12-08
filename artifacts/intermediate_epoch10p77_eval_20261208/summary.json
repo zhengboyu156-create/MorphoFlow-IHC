@@ -1,0 +1,108 @@
+{
+  "evaluation_date": "2026-12-08",
+  "evaluation_scope": "intermediate_checkpoint_diagnostic",
+  "maps_protocol_flag": false,
+  "metric_definition": "MAPS metric implementation; final epoch-50 guard was not enabled for this intermediate checkpoint",
+  "cohort": "official_test",
+  "n_pairs": 1000,
+  "native_size_px": [
+    1024,
+    1024
+  ],
+  "manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+  "matched_stem_sha256": "a47a9ac7f92f668788afc9110d85c67cff02df068181f6e43b8e57446d5e11f5",
+  "checkpoint": {
+    "stage": "rl",
+    "step": 50000,
+    "epoch_equivalent": 10.771219302024988,
+    "sha256": "d1568f635c2e4263393a7a127b9a79a604b69b8347e60d3dfc98611334a8b6ba"
+  },
+  "training": {
+    "source_git_commit": "5f1f5d22447fa81c2050732486a895d19a6f6685",
+    "maps_source_commit": "38074ab423a69401a4f4aa8885b01d6250b1a054",
+    "seed": 1234,
+    "target_epochs": 50,
+    "train_pairs": 4642,
+    "batch": 1,
+    "precision": "torch.float32",
+    "objective": "ppo",
+    "policy_trajectory_mode": "full_path_counterfactual",
+    "config_file": "D:/2222/formal_morphology_anchored_flow_fp32_seed1234_20261208/mist_her2_formal_ppo1.json"
+  },
+  "inference": {
+    "device": "NVIDIA GeForce RTX 5070 Ti",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "precision": "FP32_no_TF32",
+    "noise_seed_policy": "per-pair SHA-256"
+  },
+  "metrics": {
+    "SSIM": 0.19315912229075763,
+    "PSNR": 13.304399563388552,
+    "FID": 194.94421048157906,
+    "Rave": 0.02666081713699444
+  },
+  "Rave_components": {
+    "Rc": -0.0890910443954931,
+    "Rp": 0.14241267866948198
+  },
+  "stain_distribution_metrics": {
+    "dab_global_mean_abs_error": 0.2362196270279624,
+    "dab_global_mean_signed_error": 0.0051631381912053366,
+    "dab_histogram_wasserstein": 0.24938964379902948,
+    "dab_block_mean_mae_4x4": 0.26699799981177785,
+    "dab_expression_weighted_mae_4x4": 0.2883411684718815,
+    "dab_block_positive_fraction_mae_4x4": 0.2960474387488955,
+    "dab_block_mean_mae_8x8": 0.2847454285497482,
+    "dab_expression_weighted_mae_8x8": 0.32028518960673535,
+    "dab_block_positive_fraction_mae_8x8": 0.3234078463508088,
+    "dab_block_mean_mae_16x16": 0.30491701454057557,
+    "dab_expression_weighted_mae_16x16": 0.3575022508561106,
+    "dab_block_positive_fraction_mae_16x16": 0.352251356223691,
+    "dab_reference_tissue_pixels_total": 936373015
+  },
+  "diagnostics": {
+    "tissue_white_fraction": 0.0011669968782491876,
+    "tissue_white_evaluable_pairs": 1000,
+    "tissue_od": 0.1
+  },
+  "fiji": {
+    "direct_fiji": true,
+    "calibration": "Uncalibrated OD",
+    "exit_codes": [
+      0,
+      1
+    ],
+    "reference_rows": 1000,
+    "generated_rows": 1000,
+    "done_markers": [
+      "1000",
+      "1000"
+    ],
+    "all_dimensions_1024x1024_and_bit_depth_8": true,
+    "note": "Generated Fiji process returned exit code 1 after writing a complete, validated CSV; retained as an execution anomaly."
+  },
+  "integrity": {
+    "prediction_images": 1000,
+    "prediction_dimensions": "1024x1024 RGB",
+    "per_image_metric_rows": 1000,
+    "unique_pair_keys": 1000,
+    "filename_pairing": "verified by filename stem; reference JPG and generated PNG extensions differ",
+    "raw_pair_identifiers_in_uploaded_csv": false
+  },
+  "provenance": {
+    "prediction_provenance_sha256": "f40f4a7652eabd79e44568c73884a41d00b140322a56d4a9e0e924e3fb85c0e2",
+    "per_image_metrics_source_sha256": "0ea647deed7805fb914bc45eaf918903c48b43e28e2e89177208368d4ce8de79",
+    "fid_dimensions": 2048,
+    "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+    "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+    "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464"
+  },
+  "limitations": [
+    "This is the nearest available checkpoint to epoch 10, at step 50000 (10.7712 epoch equivalents), not an exact epoch-10 checkpoint.",
+    "No baseline checkpoint was evaluated in this same pass; metrics alone do not establish improvement.",
+    "The MAPS final-checkpoint guard was intentionally not enabled for this intermediate diagnostic.",
+    "FID uses 2048-dimensional features; interpret in the context of this fixed 1000-pair cohort and compare only with a protocol-matched run.",
+    "Fiji uses uncalibrated OD as recorded in the backend metadata."
+  ]
+}
