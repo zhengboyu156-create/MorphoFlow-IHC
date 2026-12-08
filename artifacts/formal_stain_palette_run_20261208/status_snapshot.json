@@ -1,0 +1,20 @@
+{
+  "snapshot_local": "2026-12-08 17:15:21 +08:00",
+  "process_active": true,
+  "process_id": 32512,
+  "process_cpu_seconds": 338.0,
+  "gpu_name": "NVIDIA GeForce RTX 5070 Ti",
+  "gpu_utilization_percent": 89,
+  "gpu_memory_used_mib": 4799,
+  "gpu_memory_total_mib": 16303,
+  "completed_updates": 1,
+  "current_epoch": 1,
+  "batches_per_epoch": 4642,
+  "completed_epoch_equivalents": 0.00021542,
+  "checkpoint_written": false,
+  "save_interval_updates": 1000,
+  "stdout_bytes": 3733,
+  "stderr_bytes": 0,
+  "effective_config_sha256": "9dbdc9ba0cd72a112d3940bbdb715c1ed0ccbc68823d54fa9597ea01ee9880f8",
+  "interpretation": "Active process and CUDA workload observed; only the first update is logged so far. This is not evidence of completed epoch or image-quality efficacy."
+}

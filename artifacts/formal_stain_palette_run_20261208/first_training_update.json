@@ -1,0 +1,16 @@
+{
+  "stage": "joint",
+  "logged_update_index": 1,
+  "current_epoch": 1,
+  "batches_per_epoch": 4642,
+  "completed_epoch_equivalents": 0.00021542,
+  "flow_loss": 0.2715955674648285,
+  "patchnce_loss": 2.2552874088287354,
+  "critic_loss": 0.7004991173744202,
+  "adversarial_loss": 1.5815664529800415,
+  "ppo_signal_fraction": 0.75,
+  "ppo_accepted_passes": 2,
+  "ppo_kl": 2.168696028093109E-06,
+  "mean_minus_zero_reward": 4.172325134277344E-07,
+  "mean_vs_zero_rgb01_mae": 9.626937469420227E-08
+}
