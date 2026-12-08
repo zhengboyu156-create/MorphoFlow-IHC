@@ -1,0 +1,47 @@
+{
+  "dataset": "MIST-HER2 MAPS official test diagnostic subset",
+  "sample_count": 128,
+  "selection_seed": 20261208,
+  "selected_stems_sha256": "cdedab0e06d307cebdf80b0dca61c62c7ef577b776b07f794ed0a9c51bc3bf69",
+  "native_size_px": [1024, 1024],
+  "final_maps_protocol_guard": false,
+  "checkpoint": {
+    "stage": "rl",
+    "step": 16001,
+    "approx_epoch": 3.447,
+    "sha256": "5f46a8a1587f307d9430eecfdf455fd6f8e0d812242715200fb75f51ebab1c37"
+  },
+  "training_config_sha256": "9dbdc9ba0cd72a112d3940bbdb715c1ed0ccbc68823d54fa9597ea01ee9880f8",
+  "inference": {
+    "precision": "FP32, TF32 disabled",
+    "seed": 1234,
+    "noise_seed_policy": "per-pair SHA-256",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti"
+  },
+  "metrics": {
+    "SSIM": 0.1859910095,
+    "PSNR": 13.5947320123,
+    "FID_2048D_n128_unstable": 177.4891538414,
+    "Rave_direct_Fiji": 0.5444917841,
+    "Rave_Rc": 0.9355709924,
+    "Rave_Rp": 0.1534125757,
+    "dab_global_mean_signed_error_pred_minus_reference": -0.1894565038,
+    "dab_global_mean_absolute_error": 0.2163489176,
+    "dab_histogram_wasserstein": 0.2155985527,
+    "dab_block_mean_mae_4x4": 0.2247159168,
+    "tissue_white_fraction": 0.0180824669
+  },
+  "fiji_validation": {
+    "reference_rows": 128,
+    "generated_rows": 128,
+    "reference_done_marker": true,
+    "generated_done_marker": true,
+    "filenames_match_by_stem": true,
+    "bad_geometry_or_bit_depth_rows": 0,
+    "process_exit_codes": [1, 1]
+  },
+  "inference_code_sha256": "12bb1f391524f4aa2a6f60e467da59a0eb4377742819dd3578b9614f86d50c56",
+  "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2"
+}
