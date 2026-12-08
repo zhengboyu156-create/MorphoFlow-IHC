@@ -500,6 +500,9 @@ def test_joint_deadline_saves_resumable_checkpoint(tmp_path, capsys, monkeypatch
             if line.startswith("{")]
     assert rows[-1]["stop_reason"] == "time_limit"
     assert rows[-1]["groups"] == 1
+    start = next(row for row in rows if row.get("event") == "start")
+    assert start["effective_config"]["flow_space"] == "stain"
+    assert len(start["effective_config_sha256"]) == 64
     batch = rows[-2]
     state = torch.load(checkpoint, weights_only=True)
     assert bool(state["run"].get("zero_action")) == zero_action

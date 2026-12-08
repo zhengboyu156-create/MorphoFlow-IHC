@@ -2,6 +2,8 @@
 
 对齐 MAPS-GAN 原版 V3（`38074ab`）的 MIST HER2 对比协议。统一数据、训练几何、轮数和评测口径，模型、优化器和损失沿用各方法自己的实现。这里保留 MorphoFlow 的联合 Flow/PPO 和原损失权重。MAPS 对比主表用 FID 与 Fiji Rave，本项目同时报告 SSIM 和 PSNR。 [MAPS 对比协议](https://github.com/zhengboyu156-create/MAPS-GAN-CGA-BES-CDM/blob/main/docs/experiments/BCI_MIST_HER2_BASELINE_PROTOCOL.md) · [MAPS 原版启动参数](https://github.com/zhengboyu156-create/MAPS-GAN-CGA-BES-CDM/blob/38074ab423a69401a4f4aa8885b01d6250b1a054/scripts/start_her2_fastcut_i3_i4.py)
 
+> **当前 MorphoFlow 正式重训配置（2026-12-08）：** `configs/mist_her2_formal_ppo1_stain_palette.json`。旧 `mist_her2_formal_ppo1.json` 是已封存的 all-channel 运行配置。启动前先运行 `python scripts/validate_formal_stain_config.py configs/mist_her2_formal_ppo1_stain_palette.json`；重训须从头开始，不可从旧 checkpoint 恢复。
+
 ## 固定训练和测试设置
 
 | 项目 | MorphoFlow 对比配置 |
@@ -13,7 +15,7 @@
 
 ```powershell
 $MistRoot = "datasets/MIST_HER2"  # 或含相同清单及 trainA/trainB/valA/valB 的路径
-$Cfg = "configs/mist_her2_formal_ppo1.json"
+$Cfg = "configs/mist_her2_formal_ppo1_stain_palette.json"
 $Cache = "cache/mist_her2_maps"
 $Run = "runs/mist_her2_maps"
 python -m morphoflow_ihc prepare --manifest "$MistRoot/manifest.csv" --config "$Cfg" --output "$Cache"
@@ -21,7 +23,7 @@ python -m morphoflow_ihc train-joint --maps-protocol --cache "$Cache" --config "
 ```
 
 训练命令默认跑到第 50 轮。预检可在独立输出路径加 `--groups 1`，只检查首步能否执行。
-> 正式 Full-path PPO 训练请使用 `configs/mist_her2_formal_ppo1.json`。该协议命令通过 `--maps-protocol` 使用 FP32 并关闭 TF32；2026-12-04 的短预检使用 BF16，只验证了配置和链路，未验证正式精度下的长程数值稳定性。不要把 BF16 预检 checkpoint 用于正式评估。
+> 当前正式染色风格重训请使用 `configs/mist_her2_formal_ppo1_stain_palette.json`，并先通过 `scripts/validate_formal_stain_config.py`。旧的 `mist_her2_formal_ppo1.json` 对应已封存的 all-channel 运行，不要用于本次重训。该协议命令通过 `--maps-protocol` 使用 FP32 并关闭 TF32；2026-12-04 的短预检使用 BF16，只验证了配置和链路，未验证正式精度下的长程数值稳定性。不要把 BF16 预检 checkpoint 用于正式评估。
 相同配置继续同一次运行时加 `--resume` 并指向该运行权重。正式测试入口会拒绝预检、旧 BF16 和未完成第 50 轮的权重。
 
 对自定义 `train-joint` 或 `train-rl` 的多样本批次，`--groups` 须结束在当前轮内的完整批次或轮末。以每轮 5 对、batch 2 为例，可在第 2、4、5、7 组停止。旧权重如停在批内，请从更早的批次边界权重续跑。

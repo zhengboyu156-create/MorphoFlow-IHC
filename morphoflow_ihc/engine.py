@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from dataclasses import asdict
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -501,8 +502,15 @@ def _train_joint(args, cfg, maps):
             scaler.load_state_dict(state["grad_scaler"])
     target_groups = group_target(args, len(dataset), groups)
     loader = make_loader(dataset, args, device, groups)
+    effective_config = asdict(cfg)
+    config_sha256 = hashlib.sha256(json.dumps(
+        effective_config, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")).hexdigest()
     print(json.dumps({"stage": "joint", "event": "start", "groups": groups,
-                      "target": target_groups, "run": run}), flush=True)
+                      "target": target_groups, "run": run,
+                      "effective_config": effective_config,
+                      "effective_config_sha256": config_sha256},
+                     sort_keys=True), flush=True)
     next_save = groups + args.save_every
     deadline = None if args.no_time_limit else time.monotonic() + 3600 * args.hours
     ppo_diagnostics = PPOTrainingDiagnostics()

@@ -1,5 +1,7 @@
 # Formal MIST HER2 Full-path FP32 Run
 
+> Historical run record. The December 8 palette-aware restart uses `configs/mist_her2_formal_ppo1_stain_palette.json`; do not treat the old all-channel configuration below as the current launch recipe.
+
 ## Launch record
 
 - Status: running; startup verified on 2026-12-04.
