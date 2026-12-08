@@ -1,0 +1,16 @@
+{
+  "logged_update_index": 1000,
+  "current_epoch": 1,
+  "batches_per_epoch": 4642,
+  "completed_epoch_equivalents": 0.21542439,
+  "flow_loss": 0.0299860630184412,
+  "patchnce_loss": 0.5251179337501526,
+  "critic_loss": 0.7300773859024048,
+  "adversarial_loss": 1.0501139163970947,
+  "ppo_signal_fraction": 1.0,
+  "ppo_accepted_passes": 2,
+  "ppo_kl": 3.269110311521217E-05,
+  "mean_minus_zero_reward": 2.5331974029541016E-05,
+  "mean_vs_zero_rgb01_mae": 0.0003929452213924378,
+  "ppo_mean_informative_fraction": 0.95825
+}
