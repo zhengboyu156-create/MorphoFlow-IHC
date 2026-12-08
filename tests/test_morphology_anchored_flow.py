@@ -8,7 +8,13 @@ import torch
 import torch.nn.functional as F
 
 from morphoflow_ihc.config import Config, read_config
-from morphoflow_ihc.engine import align_auxiliary_gradients, critic_logistic_loss, flow_optimizers, flow_update
+from morphoflow_ihc.engine import (
+    align_auxiliary_gradients,
+    clip_grad_norm_safely,
+    critic_logistic_loss,
+    flow_optimizers,
+    flow_update,
+)
 from morphoflow_ihc.model import StainFlow, VelocityPolicy
 from morphoflow_ihc.model import endpoint_dab_mass_mse, phase_regional_od_detail_mse
 from morphoflow_ihc.quality import BoundedInferenceAttention, QKVAttentionLegacy, project_stain_palette
@@ -198,6 +204,45 @@ def test_auxiliary_gradient_alignment_is_global_and_keeps_cfm_descent(auxiliary)
         param.grad.fill_(10)
     align_auxiliary_gradients(params, torch.zeros_like(flow).split(1))
     assert torch.count_nonzero(torch.cat([param.grad for param in params])) == 0
+
+
+def test_auxiliary_gradient_alignment_is_stable_for_small_fp32_flow_norm():
+    flow = torch.tensor([1e-20, 0.0], dtype=torch.float32)
+    total = torch.tensor([-1e10, 1e10], dtype=torch.float32)
+    params = [torch.nn.Parameter(torch.zeros(1, dtype=torch.float32)) for _ in range(2)]
+    for param, update in zip(params, total.split(1)):
+        param.grad = update.clone()
+
+    assert align_auxiliary_gradients(params, flow.split(1))
+    update = torch.cat([param.grad for param in params]).double()
+    flow64 = flow.double()
+    adjusted_auxiliary = update - flow64
+    assert torch.isfinite(update).all()
+    assert torch.dot(update, flow64) >= flow64.square().sum() - 1e-50
+    assert adjusted_auxiliary.norm() <= flow64.norm() + 1e-35
+
+
+def test_safe_gradient_clip_recovers_finite_fp32_norm_overflow():
+    parameter = torch.nn.Parameter(torch.zeros(3, dtype=torch.float32))
+    parameter.grad = torch.full_like(parameter, 3e38)
+
+    result = clip_grad_norm_safely([parameter], 1.0)
+
+    assert result["finite"]
+    assert result["fp64_fallback"]
+    assert torch.isfinite(parameter.grad).all()
+    assert parameter.grad.double().norm() <= 1.00001
+
+
+def test_safe_gradient_clip_rejects_nonfinite_values_without_mutating_them():
+    parameter = torch.nn.Parameter(torch.zeros(2, dtype=torch.float32))
+    parameter.grad = torch.tensor([float("nan"), 1.0], dtype=torch.float32)
+
+    result = clip_grad_norm_safely([parameter], 1.0)
+
+    assert not result["finite"]
+    assert result["nonfinite_values"] == 1
+    assert torch.isnan(parameter.grad[0])
 
 
 def test_cfm_aligned_candidate_updates_both_networks():

@@ -220,23 +220,89 @@ def critic_logistic_loss(real_logits, fake_logits, smoothing):
 @torch.no_grad()
 def align_auxiliary_gradients(parameters, flow_gradients):
     """Keep the shared network's auxiliary update within the CFM descent cone."""
-    updates = [parameter.grad for parameter in parameters]
-    auxiliary = [update - flow for update, flow in zip(updates, flow_gradients)]
-    flow_norm = torch.linalg.vector_norm(torch.stack([flow.norm() for flow in flow_gradients]))
-    dot = torch.stack([(aux * flow).sum() for aux, flow in zip(auxiliary, flow_gradients)]).sum()
-    tiny = torch.finfo(flow_norm.dtype).tiny
-    conflicting = (dot / flow_norm.square().clamp_min(tiny)).clamp(max=0)
-    aligned = [aux - conflicting * flow for aux, flow in zip(auxiliary, flow_gradients)]
-    aux_norm = torch.linalg.vector_norm(torch.stack([aux.norm() for aux in aligned]))
-    scale = (flow_norm / aux_norm.clamp_min(tiny)).clamp(max=1)
-    for update, flow, aux in zip(updates, flow_gradients, aligned):
-        update.copy_(flow + scale * aux)
+    parameters, flow_gradients = tuple(parameters), tuple(flow_gradients)
+    updates = tuple(parameter.grad for parameter in parameters)
+    if (len(updates) != len(flow_gradients) or not updates
+            or any(update is None for update in updates)):
+        return False
+
+    # Accumulate the global projection in FP64. Per-tensor FP32 norms can
+    # underflow for a small CFM gradient, making dot / norm**2 unstable.
+    flow = torch.cat([gradient.detach().reshape(-1).double() for gradient in flow_gradients])
+    total = torch.cat([gradient.detach().reshape(-1).double() for gradient in updates])
+    if not torch.isfinite(flow).all() or not torch.isfinite(total).all():
+        return False
+    flow_norm = torch.linalg.vector_norm(flow)
+    tiny = torch.finfo(flow.dtype).tiny
+    if torch.isfinite(flow_norm) and flow_norm <= tiny:
+        for update, gradient in zip(updates, flow_gradients):
+            update.copy_(gradient)
+        return False
+    if not torch.isfinite(flow_norm):
+        return False
+
+    auxiliary = total - flow
+    projection = (torch.dot(auxiliary, flow) / flow_norm).clamp(max=0)
+    aligned_auxiliary = auxiliary - projection * (flow / flow_norm)
+    auxiliary_norm = torch.linalg.vector_norm(aligned_auxiliary)
+    if not torch.isfinite(auxiliary_norm):
+        return False
+    scale = (flow_norm / auxiliary_norm.clamp_min(tiny)).clamp(max=1)
+    aligned = flow + scale * aligned_auxiliary
+    if not torch.isfinite(aligned).all():
+        return False
+
+    max_value = min(torch.finfo(update.dtype).max for update in updates)
+    if aligned.abs().max() > max_value:
+        return False
+    offset = 0
+    for update in updates:
+        end = offset + update.numel()
+        update.copy_(aligned[offset:end].view_as(update).to(dtype=update.dtype))
+        offset = end
+    return True
+
+
+def clip_grad_norm_safely(parameters, max_norm):
+    """Clip normally; retry a finite FP32 norm overflow in FP64, never step NaNs."""
+    parameters = tuple(parameters)
+    try:
+        torch.nn.utils.clip_grad_norm_(parameters, max_norm, error_if_nonfinite=True)
+        return {"finite": True, "fp64_fallback": False, "nonfinite_values": 0}
+    except RuntimeError as error:
+        if "non-finite" not in str(error):
+            raise
+    gradients = [parameter.grad for parameter in parameters if parameter.grad is not None]
+    if not gradients:
+        return {"finite": True, "fp64_fallback": False, "nonfinite_values": 0}
+    flat = torch.cat([gradient.detach().reshape(-1) for gradient in gradients])
+    finite = torch.isfinite(flat)
+    nonfinite_values = int((~finite).sum().item())
+    if nonfinite_values:
+        return {"finite": False, "fp64_fallback": False,
+                "nonfinite_values": nonfinite_values}
+
+    norm = torch.linalg.vector_norm(flat.double())
+    if not torch.isfinite(norm):
+        return {"finite": False, "fp64_fallback": False,
+                "nonfinite_values": 0, "norm_fp64_finite": False}
+    coefficient = (max_norm / (norm + 1e-12)).clamp(max=1)
+    for gradient in gradients:
+        gradient.mul_(coefficient.to(dtype=gradient.dtype))
+    return {"finite": True, "fp64_fallback": True, "nonfinite_values": 0,
+            "norm_fp64": norm.item()}
 
 
 def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=None, scaler=None, amp="auto"):
     cfg = model.cfg
     critic_enabled = cfg.adversarial_weight > 0
     scale_before = scaler.get_scale() if scaler is not None and scaler.is_enabled() else None
+    critic_update_skipped = 0
+    generator_update_skipped = 0
+    alignment_fallback = 0
+    fp64_clip_recoveries = 0
+    critic_nonfinite_gradients = 0
+    generator_nonfinite_gradients = 0
     optimizer.zero_grad(set_to_none=True)
     if critic_enabled:
         critic_optimizer.zero_grad(set_to_none=True)
@@ -263,12 +329,16 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             (scaler.scale(critic_loss) if scaler is not None else critic_loss).backward()
             if scaler is not None:
                 scaler.unscale_(critic_optimizer)
-            torch.nn.utils.clip_grad_norm_(model.critic.parameters(), 1.0,
-                                          error_if_nonfinite=scaler is None)
-            if scaler is not None:
-                scaler.step(critic_optimizer)
+            critic_clip = clip_grad_norm_safely(model.critic.parameters(), 1.0)
+            if critic_clip["finite"]:
+                fp64_clip_recoveries += int(critic_clip["fp64_fallback"])
+                if scaler is not None:
+                    scaler.step(critic_optimizer)
+                else:
+                    critic_optimizer.step()
             else:
-                critic_optimizer.step()
+                critic_update_skipped = 1
+                critic_nonfinite_gradients = critic_clip["nonfinite_values"]
             critic_optimizer.zero_grad(set_to_none=True)
 
         model.critic.eval().requires_grad_(False)
@@ -288,16 +358,37 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             # Both gradients are in the same AMP scale. GradScaler subsequently
             # checks the adjusted gradients for nonfinite values before stepping.
             if align:
-                align_auxiliary_gradients(shared, flow_gradients)
-            if scaler is not None:
-                scaler.unscale_(optimizer)
-            parameters = [param for group in optimizer.param_groups for param in group["params"]]
-            torch.nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=scaler is None)
-            if scaler is not None:
-                scaler.step(optimizer)
-                scaler.update()
-            else:
-                optimizer.step()
+                if not align_auxiliary_gradients(shared, flow_gradients):
+                    flat_flow = torch.cat([gradient.detach().reshape(-1) for gradient in flow_gradients])
+                    if torch.isfinite(flat_flow).all():
+                        for parameter, gradient in zip(shared, flow_gradients):
+                            if parameter.grad is None:
+                                parameter.grad = gradient.detach().clone()
+                            else:
+                                parameter.grad.copy_(gradient)
+                        alignment_fallback = 1
+                    else:
+                        generator_update_skipped = 1
+                        generator_nonfinite_gradients = int((~torch.isfinite(flat_flow)).sum().item())
+            if not generator_update_skipped:
+                if scaler is not None:
+                    scaler.unscale_(optimizer)
+                parameters = [param for group in optimizer.param_groups for param in group["params"]]
+                generator_clip = clip_grad_norm_safely(parameters, 1.0)
+                if generator_clip["finite"]:
+                    fp64_clip_recoveries += int(generator_clip["fp64_fallback"])
+                    if scaler is not None:
+                        scaler.step(optimizer)
+                        scaler.update()
+                    else:
+                        optimizer.step()
+                else:
+                    generator_update_skipped = 1
+                    generator_nonfinite_gradients = generator_clip["nonfinite_values"]
+            if generator_update_skipped:
+                optimizer.zero_grad(set_to_none=True)
+                if scaler is not None:
+                    scaler.update()
         finally:
             model.critic.train().requires_grad_(True)
     finally:
@@ -305,7 +396,13 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             for parameter, requires_grad in zip(policy.parameters(), policy_grad_state):
                 parameter.requires_grad_(requires_grad)
     stats = {"flow_loss": flow_loss.item(), "nce_loss": nce_loss.item(),
-             "critic_loss": critic_loss.item(), "adversarial_loss": adversarial_loss.item()}
+             "critic_loss": critic_loss.item(), "adversarial_loss": adversarial_loss.item(),
+             "critic_update_skipped": critic_update_skipped,
+             "generator_update_skipped": generator_update_skipped,
+             "gradient_alignment_fallback": alignment_fallback,
+             "fp64_clip_recoveries": fp64_clip_recoveries,
+             "critic_nonfinite_gradients": critic_nonfinite_gradients,
+             "generator_nonfinite_gradients": generator_nonfinite_gradients}
     if scale_before is not None:
         stats["amp_scale"] = scaler.get_scale()
         stats["amp_overflow"] = int(stats["amp_scale"] < scale_before)
@@ -514,6 +611,13 @@ def _train_joint(args, cfg, maps):
     next_save = groups + args.save_every
     deadline = None if args.no_time_limit else time.monotonic() + 3600 * args.hours
     ppo_diagnostics = PPOTrainingDiagnostics()
+    gradient_safety = {
+        "critic_updates_skipped": 0,
+        "generator_updates_skipped": 0,
+        "alignment_fallbacks": 0,
+        "fp64_clip_recoveries": 0,
+    }
+    consecutive_skipped_updates = 0
     for pack in batches(loader):
         if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
             break
@@ -560,6 +664,29 @@ def _train_joint(args, cfg, maps):
                  "critic_lr": critic_optimizer.param_groups[0]["lr"],
                  "policy_lr": policy_optimizer.param_groups[0]["lr"]}
         groups += he.shape[0]
+        gradient_safety["critic_updates_skipped"] += flow_stats["critic_update_skipped"]
+        gradient_safety["generator_updates_skipped"] += flow_stats["generator_update_skipped"]
+        gradient_safety["alignment_fallbacks"] += flow_stats["gradient_alignment_fallback"]
+        gradient_safety["fp64_clip_recoveries"] += flow_stats["fp64_clip_recoveries"]
+        skipped_update = bool(flow_stats["critic_update_skipped"] or flow_stats["generator_update_skipped"])
+        consecutive_skipped_updates = consecutive_skipped_updates + 1 if skipped_update else 0
+        safety_action = any((flow_stats["critic_update_skipped"], flow_stats["generator_update_skipped"],
+                             flow_stats["gradient_alignment_fallback"], flow_stats["fp64_clip_recoveries"]))
+        if safety_action:
+            if (skipped_update or flow_stats["fp64_clip_recoveries"]):
+                save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
+                                critic_optimizer=critic_optimizer, policy_objective="ppo",
+                                flow_optimizer=flow_optimizer, scaler=scaler, run=run)
+            print(json.dumps({"stage": "joint", "event": "gradient_safety", "groups": groups,
+                              "epoch": epoch_index + 1, "batch": flow_stats,
+                              "cumulative": gradient_safety}, sort_keys=True), flush=True)
+            if groups >= next_save:
+                next_save = groups + args.save_every
+        if consecutive_skipped_updates >= 3:
+            raise FloatingPointError(
+                "Three consecutive batches had a nonfinite critic or generator gradient; "
+                "the latest safe checkpoint was written before stopping"
+            )
         finished = groups >= target_groups or (deadline is not None and time.monotonic() >= deadline)
         if groups >= next_save and not finished:
             save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
@@ -568,7 +695,8 @@ def _train_joint(args, cfg, maps):
             next_save = groups + args.save_every
         if report:
             print(json.dumps({"stage": "joint", "groups": groups,
-                              "ppo_cumulative": ppo_diagnostics.as_dict(), **stats}), flush=True)
+                              "ppo_cumulative": ppo_diagnostics.as_dict(),
+                              "gradient_safety_cumulative": gradient_safety, **stats}), flush=True)
         if finished:
             break
     save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
