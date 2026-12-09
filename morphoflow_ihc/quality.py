@@ -5,9 +5,26 @@ import math
 import torch
 from torch import nn
 import torch.nn.functional as F
+from torch.nn.attention import SDPBackend, sdpa_kernel
 from torchcfm.models.unet.unet import Downsample, QKVAttentionLegacy, Upsample
 
 from .morphology import hematoxylin_map
+
+
+def _chunked_math_sdpa(q, k, v, query_chunk=256):
+    """Compute exact scaled dot-product attention with bounded score blocks."""
+    if q.ndim != 4 or k.ndim != 4 or v.ndim != 4:
+        raise ValueError("Attention query, key and value tensors must be BHLD")
+    if q.shape[:2] != k.shape[:2] or k.shape != v.shape or q.shape[-1] != k.shape[-1]:
+        raise ValueError("Attention query, key and value shapes are incompatible")
+    if query_chunk < 1:
+        raise ValueError("Attention query chunk must be positive")
+    outputs = []
+    with sdpa_kernel(SDPBackend.MATH):
+        for start in range(0, q.shape[-2], query_chunk):
+            stop = min(start + query_chunk, q.shape[-2])
+            outputs.append(F.scaled_dot_product_attention(q[..., start:stop, :], k, v))
+    return torch.cat(outputs, dim=-2)
 
 
 class BoundedInferenceAttention(QKVAttentionLegacy):
@@ -21,7 +38,14 @@ class BoundedInferenceAttention(QKVAttentionLegacy):
             # generator solver step when the backend supports this kernel.
             packed = qkv.reshape(batch, self.n_heads, 3, channels, tokens)
             q, k, v = packed.permute(2, 0, 1, 4, 3).contiguous().unbind()
-            values = F.scaled_dot_product_attention(q, k, v)
+            # PyTorch's Windows build may dispatch FP32 SDPA to its efficient
+            # CUDA backward, which can return NaNs on high-magnitude training
+            # activations. Chunked math SDPA keeps the same attention equation
+            # while bounding the score matrix and avoiding that backend.
+            if q.dtype == torch.float32:
+                values = _chunked_math_sdpa(q, k, v)
+            else:
+                values = F.scaled_dot_product_attention(q, k, v)
             return values.transpose(-2, -1).reshape(batch, -1, tokens)
         if tokens <= 4096:
             return super().forward(qkv)

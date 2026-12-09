@@ -389,6 +389,27 @@ def test_bounded_inference_attention_matches_dense_attention():
     torch.testing.assert_close(actual, expected, atol=2e-6, rtol=2e-5)
 
 
+def test_chunked_math_sdpa_matches_full_output_and_gradients():
+    import torch.nn.functional as F
+
+    from morphoflow_ihc.quality import _chunked_math_sdpa
+
+    generator = torch.Generator().manual_seed(1234)
+    inputs = [torch.randn(1, 2, length, 8, generator=generator, requires_grad=True)
+              for length in (19, 27, 27)]
+    q, k, v = inputs
+    weights = torch.randn(1, 2, 19, 8, generator=generator)
+    actual = _chunked_math_sdpa(q, k, v, query_chunk=6)
+    actual_grads = torch.autograd.grad((actual * weights).sum(), inputs)
+
+    reference_inputs = [value.detach().clone().requires_grad_(True) for value in inputs]
+    reference = F.scaled_dot_product_attention(*reference_inputs)
+    reference_grads = torch.autograd.grad((reference * weights).sum(), reference_inputs)
+    torch.testing.assert_close(actual, reference, atol=1e-6, rtol=1e-6)
+    for actual_grad, reference_grad in zip(actual_grads, reference_grads):
+        torch.testing.assert_close(actual_grad, reference_grad, atol=1e-6, rtol=1e-6)
+
+
 def test_joint_mean_action_diagnostic_detects_dab_correction():
     from morphoflow_ihc.model import StainFlow
     from morphoflow_ihc.trajectory import policy_mean_diagnostics
