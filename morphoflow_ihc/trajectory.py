@@ -10,7 +10,12 @@ from torchdiffeq import odeint
 
 from .morphology import morphology_channels, morphology_weights
 from .quality import clamp_optical_density
-from .spatial_dab import SpatialDABTarget, prepare_spatial_dab_target, spatial_dab_error
+from .spatial_dab import (
+    SpatialDABTarget,
+    prepare_spatial_dab_target,
+    spatial_dab_error,
+    spatial_dab_error_map,
+)
 
 
 @dataclass(frozen=True)
@@ -301,8 +306,10 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
 
     Each counterfactual shares the full path's prefix and per-step Gaussian
     exploration noise. At the ablated step its action is zero; later policy
-    means are recomputed on the counterfactual state. The returned advantage
-    for step k is the paired terminal reward difference R(full)-R(path without k).
+    means are recomputed on the counterfactual state. For regional-mass reward,
+    each leave-one-step-out advantage is a soft spatial approximation whose
+    action-grid mean equals R(full)-R(path without k). Cells are not strict
+    causal effects because actions and network features interact.
     """
     cfg = model.cfg
     times = grid(model, noise)
@@ -322,7 +329,7 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         mean = policy_mean_action(policy, observation, cfg)
         epsilon = torch.randn_like(mean)
         action = mean + cfg.action_std * epsilon
-        log_prob = action_distribution(mean, cfg.action_std).log_prob(action)
+        log_prob = Normal(mean.float(), cfg.action_std).log_prob(action)
         dt = times[index + 1] - times[index]
         state = state + dt * corrected_velocity(
             model, base, action, state=state, dt=dt
@@ -340,10 +347,16 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         )
     prepared = reward_reference(reference, cfg, marker, he=h, paired_targets=paired_targets)
     full_dab = rgb_to_dab(full_rgb, cfg)
-    # Reuse the same endpoint decomposition for coarse reward and fine support.
-    full_reward = paired_expression_reward(
-        model, full_rgb, reference, marker, prepared=prepared, estimated_dab=full_dab
-    )
+    # Reuse the endpoint DAB projection for scalar reward and spatial credit.
+    if cfg.policy_reward_mode == "regional_mass":
+        full_reward_stats = paired_expression_reward_with_credit(
+            model, full_rgb, reference, marker, prepared=prepared, estimated_dab=full_dab,
+        )
+    else:
+        full_reward_stats = {"reward": paired_expression_reward(
+            model, full_rgb, reference, marker, prepared=prepared, estimated_dab=full_dab
+        )}
+    full_reward = full_reward_stats["reward"]
     fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
                                      paired_targets=paired_targets)
     full_support = paired_expression_reward_components(
@@ -370,11 +383,20 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
             )
         counterfactual_rgb = model.render_state(counterfactual_state)
         counterfactual_dab = rgb_to_dab(counterfactual_rgb, cfg)
-        baseline_reward = paired_expression_reward(
-            model, counterfactual_rgb, reference, marker, prepared=prepared,
-            estimated_dab=counterfactual_dab,
+        if cfg.policy_reward_mode == "regional_mass":
+            baseline_reward_stats = paired_expression_reward_with_credit(
+                model, counterfactual_rgb, reference, marker, prepared=prepared,
+                estimated_dab=counterfactual_dab,
+            )
+        else:
+            baseline_reward_stats = {"reward": paired_expression_reward(
+                model, counterfactual_rgb, reference, marker, prepared=prepared,
+                estimated_dab=counterfactual_dab,
+            )}
+        baseline_reward = baseline_reward_stats["reward"]
+        spatial_advantage = _counterfactual_spatial_advantage(
+            full_reward_stats, baseline_reward_stats, cfg, means[ablated_step].shape[-2:]
         )
-        advantage = full_reward - baseline_reward
         baseline_support = paired_expression_reward_components(
             model, counterfactual_rgb, reference, marker, prepared=fine_prepared,
             estimated_dab=counterfactual_dab,
@@ -386,7 +408,7 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
             full_support, full_white, baseline_support, baseline_white
         )
         baselines.append(baseline_reward)
-        advantages.append(advantage)
+        advantages.append(spatial_advantage)
         quality_weights.append(quality_weight)
 
     return (
@@ -468,8 +490,71 @@ def _regional_mass_statistics(predicted_amounts, target_amounts, valid, scale):
     return distance, torch.stack(biases).mean(0)
 
 
+def _regional_mass_distance_map(predicted_amounts, target_amounts, valid, scale, window, image_size):
+    """Distribute the regional-mass distance over pixels with an exact image sum."""
+    height, width = image_size
+    batch = scale.shape[0]
+    contribution = scale.new_zeros((batch, 1, height, width))
+    scale = scale.float().clamp_min(1e-8)
+    half = max(1, window // 2)
+    phases = ((0, 0), (0, half), (half, 0), (half, half))
+    for (top, left), predicted, target, area in zip(
+        phases, predicted_amounts, target_amounts, valid
+    ):
+        total_area = area.flatten(1).sum(1).view(batch, 1, 1, 1).clamp_min(1)
+        error = (predicted - target).square() / (predicted + target + scale)
+        density = error / (total_area * scale * (4 * window * window))
+        padded = density.repeat_interleave(window, -2).repeat_interleave(window, -1)
+        contribution += padded[..., top:top + height, left:left + width]
+    return contribution
+
+
+def _pool_error_map(error_map, target_sum, output_size):
+    """Pool a nonnegative error map while preserving its scalar sum as mean."""
+    if error_map.ndim != 4 or target_sum.shape != (error_map.shape[0],):
+        raise ValueError("Spatial credit maps need BCHW errors and one scalar per image")
+    pixels = error_map.shape[-2] * error_map.shape[-1]
+    pooled = F.adaptive_avg_pool2d(error_map.float() * pixels, output_size)
+    mean = pooled.mean(dim=(-2, -1), keepdim=True)
+    scale = target_sum.float().reshape(-1, 1, 1, 1)
+    return torch.where(mean > 1e-12, pooled * (scale / mean.clamp_min(1e-12)),
+                       torch.zeros_like(pooled))
+
+
+def _counterfactual_spatial_advantage(full, counterfactual, cfg, action_grid):
+    """Approximate per-action-cell credit from already-rendered endpoints.
+
+    For regional-mass reward, each endpoint map decomposes the same additive
+    mass and local distance used by the scalar reward. The transform below
+    makes the mean cell advantage exactly equal the scalar reward difference.
+    This is a spatial credit approximation; it is not a cell-wise causal effect.
+    """
+    full_reward = full["reward"]
+    counter_reward = counterfactual["reward"]
+    if "dab_mass_distance_map" not in full or "dab_mass_distance_map" not in counterfactual:
+        scalar = full_reward - counter_reward
+        return scalar[:, None, None, None].expand(-1, 1, *action_grid)
+
+    def distance_grid(stats):
+        mass_map = stats["dab_mass_distance_map"]
+        mass_sum = mass_map.flatten(1).sum(1)
+        distance = _pool_error_map(mass_map, mass_sum, action_grid)
+        local_map = stats.get("dab_spatial_error_map")
+        if local_map is not None:
+            local_sum = local_map.flatten(1).sum(1)
+            local = _pool_error_map(local_map, local_sum, action_grid)
+            distance = distance + cfg.policy_dab_spatial_weight * local
+        return distance
+
+    full_distance = distance_grid(full)
+    counter_distance = distance_grid(counterfactual)
+    return (counter_distance - full_distance) * (
+        full_reward * counter_reward
+    )[:, None, None, None]
+
+
 def _paired_expression_reward(model, generated, reference, marker, *, prepared=None, he=None,
-                              estimated_dab=None, components=False):
+                              estimated_dab=None, components=False, return_credit_maps=False):
     cfg = model.cfg
     estimated = rgb_to_dab(generated, cfg) if estimated_dab is None else estimated_dab
     if prepared is None:
@@ -481,11 +566,26 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
     if mass_mode:
         mass_distance, mass_bias = _regional_mass_statistics(predicted_amounts, target_amounts, valid, thresholds)
         distance = mass_distance
+        local_error_map = None
         if spatial is not None:
-            local_error = spatial_dab_error(estimated, spatial)
+            local_error_map = (spatial_dab_error_map(estimated, spatial)
+                               if return_credit_maps else None)
+            local_error = (local_error_map.flatten(1).sum(1) if local_error_map is not None
+                           else spatial_dab_error(estimated, spatial))
             distance = distance + cfg.policy_dab_spatial_weight * local_error
         mass_reward = (1 + distance).reciprocal()
+        mass_distance_map = None
+        if return_credit_maps:
+            mass_distance_map = _regional_mass_distance_map(
+                predicted_amounts, target_amounts, valid, thresholds, cfg.reward_region,
+                estimated.shape[-2:],
+            )
         if not components:
+            if return_credit_maps:
+                result = {"reward": mass_reward, "dab_mass_distance_map": mass_distance_map}
+                if spatial is not None:
+                    result["dab_spatial_error_map"] = local_error_map
+                return result
             return mass_reward
     predicted_fractions = pool(torch.sigmoid((estimated - thresholds) / 0.05))
 
@@ -521,8 +621,12 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
     if mass_mode:
         result["reward"] = mass_reward
         result["dab_mean_signed_error"] = mass_bias
+        if return_credit_maps:
+            result["dab_mass_distance_map"] = mass_distance_map
         if spatial is not None:
             result["dab_spatial_error"] = local_error
+            if return_credit_maps:
+                result["dab_spatial_error_map"] = local_error_map
     return result
 
 
@@ -537,11 +641,21 @@ def paired_expression_reward(model, generated, reference, marker, *, prepared=No
                                      estimated_dab=estimated_dab)
 
 
+def paired_expression_reward_with_credit(model, generated, reference, marker, *, prepared=None, he=None,
+                                          estimated_dab=None):
+    """Return the regional-mass reward and its additive endpoint error maps."""
+    if model.cfg.policy_reward_mode != "regional_mass":
+        raise ValueError("Spatial endpoint credit maps require regional_mass reward")
+    return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, he=he,
+                                     estimated_dab=estimated_dab, return_credit_maps=True)
+
+
 def paired_expression_reward_components(model, generated, reference, marker, *, prepared=None, he=None,
-                                        estimated_dab=None):
+                                        estimated_dab=None, return_credit_maps=False):
     """Return the training reward and regional support/amount diagnostics."""
     return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, he=he,
-                                     estimated_dab=estimated_dab, components=True)
+                                     estimated_dab=estimated_dab, components=True,
+                                     return_credit_maps=return_credit_maps)
 
 
 def reference_tissue_mask(reference, cfg):
@@ -793,35 +907,44 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
     if (observations.ndim != 5 or observations.shape[0] != cfg.ode_steps
             or old_means.shape[:2] != observations.shape[:2]
             or actions.shape[:2] != observations.shape[:2]
-            or old_log_prob.shape != advantages.shape
-            or advantages.shape != baselines.shape
-            or advantages.shape != observations.shape[:2]):
+            or old_log_prob.shape != actions.shape
+            or advantages.ndim != 5
+            or advantages.shape[:2] != observations.shape[:2]
+            or advantages.shape[2] != 1
+            or advantages.shape[-2:] != actions.shape[-2:]
+            or baselines.shape != observations.shape[:2]
+            or quality_weights.shape != observations.shape[:2]):
         raise ValueError("Full-path PPO experience must have matching [steps, batch, ...] tensors")
     if not torch.isfinite(advantages).all() or not torch.isfinite(baselines).all():
         raise FloatingPointError("Nonfinite leave-one-step-out return")
-    if (quality_weights.shape != advantages.shape or not torch.isfinite(quality_weights).all()
+    if (not torch.isfinite(quality_weights).all()
             or (quality_weights <= 0).any() or (quality_weights > 1).any()):
         raise ValueError("Full-path soft quality weights must match advantages and lie in (0, 1]")
     signal_weights = advantages.abs() / (advantages.abs() + cfg.min_reward_spread)
     if cfg.policy_reward_mode == "regional_mass":
-        # Regional-mass rewards already use a bounded shared scale. Preserve
-        # absolute effects so numerical near-ties are not promoted to unit
-        # PPO advantages by per-image normalization.
+        # Regional-mass maps are additive and their mean equals the scalar
+        # reward difference; preserve that scale rather than normalizing each
+        # image's strongest cell to unit magnitude.
         weighted_advantages = advantages
     else:
-        scale = advantages.abs().amax(dim=0, keepdim=True).clamp_min(1e-8)
+        scale = advantages.abs().amax(dim=(0, 2, 3, 4), keepdim=True).clamp_min(1e-8)
         weighted_advantages = (advantages / scale).clamp(-1, 1)
-    sample_weights = signal_weights * quality_weights
+    sample_weights = signal_weights * quality_weights[:, :, None, None, None]
     informative = advantages.abs() >= cfg.min_reward_spread
+    informative_by_image = informative.flatten(2).any(-1)
     stats = {
         "reward": baselines.mean().item(),
         "spread": advantages.abs().mean().item(),
         "spread_median": advantages.abs().median().item(),
         "signal_fraction": informative.float().mean().item(),
-        "groups_with_any_signal": int(informative.any(dim=0).sum().item()),
-        "candidate0_win_rate": (advantages > 0).float().mean().item(),
-        "counterfactual_loo_advantage": advantages.mean().item(),
+        "groups_with_any_signal": int(informative_by_image.any(dim=0).sum().item()),
+        "candidate0_win_rate": (
+            advantages.mean(dim=(2, 3, 4)) > 0
+        ).float().mean().item(),
+        "counterfactual_loo_advantage": advantages.mean(dim=(2, 3, 4)).mean().item(),
         "counterfactual_loo_advantage_abs": advantages.abs().mean().item(),
+        "spatial_advantage_positive_fraction": (advantages > 0).float().mean().item(),
+        "spatial_advantage_abs_mean": advantages.abs().mean().item(),
         "mean_soft_quality_weight": float(quality_weights.mean()),
         "accepted": 0,
         "policy_loss": 0.0,
@@ -831,12 +954,13 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
     flat_obs = observations.reshape(-1, *observations.shape[2:])
     flat_means = old_means.reshape(-1, *old_means.shape[2:]).detach()
     flat_actions = actions.reshape(-1, *actions.shape[2:])
-    flat_log_prob = old_log_prob.reshape(-1)
-    flat_advantages = weighted_advantages.reshape(-1)
-    flat_weights = sample_weights.reshape(-1)
+    flat_log_prob = old_log_prob.reshape(-1, *old_log_prob.shape[2:])
+    flat_advantages = weighted_advantages.reshape(-1, *weighted_advantages.shape[2:])
+    flat_weights = sample_weights.reshape(-1, *sample_weights.shape[2:])
     for _ in range(passes):
         optimizer.zero_grad(set_to_none=True)
-        dist = action_distribution(policy_mean_action(policy, flat_obs, cfg), cfg.action_std)
+        mean = policy_mean_action(policy, flat_obs, cfg)
+        dist = Normal(mean.float(), cfg.action_std)
         ratio = (dist.log_prob(flat_actions) - flat_log_prob).clamp(-30, 30).exp()
         selected_advantage = flat_advantages
         surrogate = torch.minimum(

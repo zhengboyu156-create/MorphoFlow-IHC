@@ -907,9 +907,10 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data(rewar
     observations, means, actions, log_probs, advantages, baselines, quality_weights = experience
     assert observations.shape == (4, 1, 13, 4, 4)
     assert means.shape == actions.shape == (4, 1, 1, 4, 4)
-    assert log_probs.shape == advantages.shape == baselines.shape == (4, 1)
+    assert log_probs.shape == actions.shape
+    assert advantages.shape == (4, 1, 1, 4, 4)
+    assert baselines.shape == quality_weights.shape == (4, 1)
     assert torch.isfinite(advantages).all() and torch.isfinite(baselines).all()
-    assert quality_weights.shape == advantages.shape
     assert torch.all((quality_weights > 0) & (quality_weights <= 1))
     optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr)
     stats = policy_update(policy, optimizer, experience, cfg, passes=1)

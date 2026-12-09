@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
+from torch.distributions import Normal
 from PIL import Image
 
 from morphoflow_ihc.cli import main
@@ -17,6 +18,7 @@ from morphoflow_ihc.trajectory import (
     action_distribution,
     paired_expression_reward,
     paired_expression_reward_components,
+    _counterfactual_spatial_advantage,
     policy_mean_action,
     policy_update,
     reference_tissue_mask,
@@ -105,18 +107,21 @@ def test_reusing_dab_targets_and_tissue_mask_preserves_rewards_exactly():
     torch.testing.assert_close(expected, reused, rtol=0, atol=0)
 
 
-def test_full_path_mass_ppo_preserves_the_scale_of_counterfactual_differences():
+@pytest.mark.parametrize("grid_size", [2, 4])
+def test_full_path_mass_ppo_preserves_scale_across_action_grid_sizes(grid_size):
     cfg = mass_config()
     policy = VelocityPolicy(cfg)
-    obs = torch.zeros(cfg.ode_steps, 1, 13, 2, 2)
+    obs = torch.zeros(cfg.ode_steps, 1, 13, grid_size, grid_size)
     with torch.no_grad():
         flat_means = policy_mean_action(policy, obs.flatten(0, 1), cfg)
-        means = flat_means.unsqueeze(1)
+        means = flat_means.reshape(cfg.ode_steps, 1, *flat_means.shape[1:])
         actions = means + 0.1
-        log_probs = action_distribution(flat_means, cfg.action_std).log_prob(actions.squeeze(1)).unsqueeze(1)
-    advantages = torch.tensor([[0.001], [0.002], [-0.001], [0.003]])
-    weights = torch.ones_like(advantages)
-    baselines = torch.full_like(advantages, 0.8)
+        log_probs = Normal(means, cfg.action_std).log_prob(actions)
+    advantages = torch.tensor([0.001, 0.002, -0.001, 0.003]).view(4, 1, 1, 1, 1).expand(
+        cfg.ode_steps, 1, 1, grid_size, grid_size
+    )
+    weights = torch.ones((cfg.ode_steps, 1))
+    baselines = torch.full_like(weights, 0.8)
     optimizer = torch.optim.AdamW(policy.parameters(), lr=cfg.rl_lr)
     stats = policy_update(policy, optimizer, (obs, means, actions, log_probs, advantages, baselines, weights),
                           cfg, passes=1)
@@ -124,6 +129,43 @@ def test_full_path_mass_ppo_preserves_the_scale_of_counterfactual_differences():
     confidence = advantages.abs() / (advantages.abs() + cfg.min_reward_spread)
     expected = -(advantages * confidence).mean()
     assert stats["policy_loss"] == pytest.approx(expected.item())
+
+
+@pytest.mark.parametrize("image_size", [(32, 32), (25, 29)])
+def test_spatial_mass_credit_preserves_scalar_advantage_and_localizes_error(image_size):
+    cfg = mass_config()
+    model = SimpleNamespace(cfg=cfg)
+    marker = torch.zeros(1, dtype=torch.long)
+    height, width = image_size
+    target_dab = torch.zeros(1, 1, height, width)
+    target_dab[:, :, 2:4, 2:4] = 1.4
+    wrong_dab = target_dab.clone()
+    wrong_dab[:, :, 2:4, 2:4] = 0
+    wrong_dab[:, :, height - 12:height - 10, width - 12:width - 10] = 1.4
+    reference = render(target_dab[0, 0], cfg)
+    prepared = reward_reference(reference, cfg, marker)
+    full = paired_expression_reward_components(
+        model, reference, reference, marker, prepared=prepared,
+        estimated_dab=target_dab, return_credit_maps=True,
+    )
+    counterfactual = paired_expression_reward_components(
+        model, render(wrong_dab[0, 0], cfg), reference, marker, prepared=prepared,
+        estimated_dab=wrong_dab, return_credit_maps=True,
+    )
+
+    full_mass_distance = full["dab_mass_distance_map"].flatten(1).sum(1)
+    cf_mass_distance = counterfactual["dab_mass_distance_map"].flatten(1).sum(1)
+    torch.testing.assert_close(full_mass_distance, full["reward"].reciprocal() - 1,
+                               atol=1e-6, rtol=1e-5)
+    torch.testing.assert_close(cf_mass_distance, counterfactual["reward"].reciprocal() - 1,
+                               atol=1e-6, rtol=1e-5)
+
+    advantage = _counterfactual_spatial_advantage(full, counterfactual, cfg, (4, 4))
+    torch.testing.assert_close(advantage.mean(dim=(-2, -1)).flatten(),
+                               full["reward"] - counterfactual["reward"],
+                               atol=1e-6, rtol=1e-5)
+    assert advantage.std() > 0
+    assert torch.isfinite(advantage).all()
 
 
 def test_candidate_uses_od_detail_cfm_and_retains_existing_generator_weights():
@@ -170,6 +212,17 @@ def test_mass_reward_candidate_trains_saves_and_renders_through_cli(tmp_path, ca
     assert state["config"]["policy_reward_mode"] == "regional_mass"
     assert state["config"]["flow_dab_spatial_weight"] == cfg.flow_dab_spatial_weight
     assert state["config"]["policy_dab_spatial_weight"] == cfg.policy_dab_spatial_weight
+    assert state["run"]["full_path_ppo_update"] == "factorized_cellwise_credit_v1"
+    legacy_checkpoint = tmp_path / "legacy_scalar_ppo.pt"
+    legacy_state = dict(state)
+    legacy_state["run"] = dict(state["run"])
+    legacy_state["run"].pop("full_path_ppo_update")
+    torch.save(legacy_state, legacy_checkpoint)
+    with pytest.raises(SystemExit, match="2"):
+        main(["train-joint", "--device", "cpu", "--config", str(config), "--cache", str(cache),
+              "--output", str(legacy_checkpoint), "--groups", "2", "--no-time-limit",
+              "--resume", str(legacy_checkpoint)])
+    assert "different policy update objective" in capsys.readouterr().err
     output = tmp_path / "prediction.png"
     main(["infer", "--checkpoint", str(checkpoint), "--device", "cpu",
           "--image", str(he), "--marker", "HER2", "--output", str(output)])

@@ -576,6 +576,10 @@ def _train_joint(args, cfg, maps):
         "objective": "ppo",
         "policy_weight_decay": 0.0,
     }
+    if cfg.policy_trajectory_mode == "full_path_counterfactual":
+        # The cell-wise likelihood/credit update changes the policy objective;
+        # never silently resume optimizer moments from the previous scalar PPO.
+        run["full_path_ppo_update"] = "factorized_cellwise_credit_v1"
     # Ordinary joint checkpoints retain the original run signature.
     if args.zero_action:
         run["zero_action"] = True
@@ -592,6 +596,12 @@ def _train_joint(args, cfg, maps):
             raise ValueError("Joint training can resume only from a train-joint checkpoint")
         if bool(previous_run.get("zero_action")) != args.zero_action:
             raise ValueError("Joint training resume requires the same --zero-action setting")
+        if ("full_path_ppo_update" in run
+                and previous_run.get("full_path_ppo_update") != run["full_path_ppo_update"]):
+            raise ValueError(
+                "Full-path PPO checkpoint uses a different policy update objective; "
+                "start a fresh run or resume a checkpoint created by the same objective"
+            )
         check_resume(state, run)
         flow_optimizer.load_state_dict(state["flow_optimizer"])
         if not restore_critic_optimizer(critic_optimizer, state):

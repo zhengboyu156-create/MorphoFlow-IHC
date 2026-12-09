@@ -14,6 +14,7 @@ from morphoflow_ihc.spatial_dab import (
     spatial_dab_error,
 )
 from morphoflow_ihc.trajectory import (
+    _counterfactual_spatial_advantage,
     prepare_paired_dab_targets,
     paired_expression_reward_components,
     rgb_to_dab,
@@ -180,6 +181,37 @@ def test_same_regional_mass_with_wrong_location_loses_reward_and_has_correct_gra
     assert predicted.grad[0, 0, 2, 2] < 0    # Add stain where it is missing.
     assert predicted.grad[0, 0, 4, 4] > 0    # Remove stain where it was added.
     assert torch.isfinite(predicted.grad).all()
+
+
+def test_spatial_loo_credit_localizes_a_within_region_membrane_error():
+    cfg = replace(candidate_config(dab_alignment_max_shift=0),
+                  policy_dab_spatial_weight=0.25, policy_reward_mode="regional_mass")
+    marker = torch.zeros(1, dtype=torch.long)
+    h = torch.full((1, 1, 32, 32), 0.2)
+    target_dab = torch.zeros_like(h)
+    target_dab[:, :, 2:4, 2:4] = 0.8
+    misplaced_dab = torch.zeros_like(h)
+    misplaced_dab[:, :, 4:6, 4:6] = 0.8
+    he = render(h, torch.zeros_like(h), cfg)
+    reference = render(h, target_dab, cfg)
+    paired = prepare_paired_dab_targets(reference, he, marker, cfg, need_spatial=True)
+    prepared = reward_reference(reference, cfg, marker, he=he, paired_targets=paired)
+    model = SimpleNamespace(cfg=cfg)
+    full = paired_expression_reward_components(
+        model, reference, reference, marker, prepared=prepared,
+        estimated_dab=rgb_to_dab(reference, cfg), return_credit_maps=True,
+    )
+    wrong_rgb = render(h, misplaced_dab, cfg)
+    wrong = paired_expression_reward_components(
+        model, wrong_rgb, reference, marker, prepared=prepared,
+        estimated_dab=rgb_to_dab(wrong_rgb, cfg), return_credit_maps=True,
+    )
+
+    advantage = _counterfactual_spatial_advantage(full, wrong, cfg, (4, 4))
+    torch.testing.assert_close(advantage.mean(dim=(-2, -1)).flatten(),
+                               full["reward"] - wrong["reward"], atol=1e-6, rtol=1e-5)
+    assert full["reward"].item() > wrong["reward"].item()
+    assert advantage[0, 0, 0, 0] > advantage[0, 0, 1:, :].max()
 
 
 def test_flow_uses_local_error_on_the_existing_rendered_path(monkeypatch):
