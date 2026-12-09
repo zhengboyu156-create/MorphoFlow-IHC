@@ -126,13 +126,17 @@ class _InwardDensityClamp(torch.autograd.Function):
         return gradient.masked_fill(points_outward, 0), None
 
 
+def clamp_optical_density(density, upper, *, inward_gradient=False):
+    if inward_gradient and density.requires_grad:
+        return _InwardDensityClamp.apply(density, upper)
+    return density.clamp(0, upper)
+
+
 def decode_stain_state(state, basis, *, inward_gradient=False):
     """Render the integrated state as bounded RGB, keeping colors in gamut."""
     with torch.autocast(state.device.type, enabled=False):
         density = torch.einsum("ij,bjhw->bihw", basis.float(), state.float())
-        upper = math.log(256)
-        density = (_InwardDensityClamp.apply(density, upper)
-                   if inward_gradient and density.requires_grad else density.clamp(0, upper))
+        density = clamp_optical_density(density, math.log(256), inward_gradient=inward_gradient)
         return ((256 * torch.exp(-density) - 1) / 255 * 2 - 1).clamp(-1, 1)
 
 

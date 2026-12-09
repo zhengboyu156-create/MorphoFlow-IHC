@@ -80,7 +80,7 @@ def main():
         _, reference, he = dataset[(index_by_pair[pair_id], sample_seed)]
         he, reference = he.unsqueeze(0).to(device), reference.unsqueeze(0).to(device)
         noise = torch.randn(he.shape, generator=torch.Generator().manual_seed(sample_seed)).to(device)
-        coarse = reward_reference(reference, cfg, marker)
+        coarse = reward_reference(reference, cfg, marker, he=he)
         fine = reward_reference(reference, cfg, marker, window=cfg.region)
         outputs = {}
         with torch.inference_mode():

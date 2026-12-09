@@ -1,0 +1,149 @@
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+from morphoflow_ihc.config import read_config
+from morphoflow_ihc.model import StainFlow
+from morphoflow_ihc.quality import decode_stain_state, stain_basis
+from morphoflow_ihc.spatial_dab import prepare_spatial_dab_target, spatial_dab_error
+from morphoflow_ihc.trajectory import paired_expression_reward_components, rgb_to_dab, reward_reference
+
+
+def candidate_config(**overrides):
+    path = Path(__file__).resolve().parents[1] / "configs" / "mist_her2_spatial_dab.json"
+    return replace(read_config(path), crop=32, context=16, region=8, reward_region=16,
+                   overlap=8, channel_mult=(1, 1), **overrides)
+
+
+def render(hematoxylin, dab, cfg):
+    state = torch.cat((hematoxylin, dab, torch.zeros_like(dab)), dim=1)
+    return decode_stain_state(state, stain_basis(cfg))
+
+
+def test_candidate_retains_real_color_and_raw_critic_reference():
+    cfg = candidate_config()
+    model = StainFlow(cfg)
+    legacy = StainFlow(replace(cfg, stain_palette_constraint=True, flow_dab_spatial_weight=0.0,
+                               policy_dab_spatial_weight=0.0))
+    samples = torch.tensor([[220, 220, 220], [80, 150, 180], [180, 90, 120],
+                            [0, 0, 0], [255, 255, 255]]).T[None, :, None, :]
+    rgb = samples.float().div(127.5).sub(1)
+    torch.testing.assert_close(model.render_state(model.flow_target(rgb)), rgb, atol=1e-6, rtol=0)
+    torch.testing.assert_close(model.critic_reference(rgb), rgb, atol=0, rtol=0)
+    assert (legacy.render_state(legacy.flow_target(rgb)) - rgb).abs().max() > 0.05
+
+
+def test_translation_comes_from_paired_h_not_from_dab():
+    cfg = candidate_config()
+    marker = torch.zeros(2, dtype=torch.long)
+    h = torch.zeros(2, 1, 32, 32)
+    h[:, :, 8:16, 8:12] = 0.45
+    h[:, :, 12:22, 18:24] = 0.7
+    dab = torch.zeros_like(h)
+    dab[:, :, 10:12, 8:14] = 0.8
+    shifts = ((-2, 4), (4, -2))
+    translated_h = torch.stack([
+        torch.roll(image, shift, dims=(-2, -1)) for image, shift in zip(h, shifts)
+    ])
+    translated_dab = torch.stack([
+        torch.roll(image, shift, dims=(-2, -1)) for image, shift in zip(dab, shifts)
+    ])
+    he = render(h, torch.zeros_like(h), cfg)
+    reference = render(translated_h, translated_dab, cfg)
+    target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
+    assert target.shift_xy.tolist() == [[4, -2], [-2, 4]]
+    aligned = spatial_dab_error(rgb_to_dab(render(h, dab, cfg), cfg), target)
+    shifted = spatial_dab_error(rgb_to_dab(render(h, translated_dab, cfg), cfg), target)
+    assert torch.all(aligned < 1e-8)
+    assert torch.all(shifted > 0.1)
+
+
+def test_same_regional_mass_with_wrong_location_loses_reward_and_has_correct_gradients():
+    cfg = candidate_config(dab_alignment_max_shift=0)
+    marker = torch.zeros(1, dtype=torch.long)
+    h = torch.full((1, 1, 32, 32), 0.2)
+    dab = torch.zeros_like(h)
+    dab[:, :, 2:4, 2:4] = 0.8
+    misplaced = torch.zeros_like(dab)
+    misplaced[:, :, 4:6, 4:6] = 0.8
+    he = render(h, torch.zeros_like(h), cfg)
+    reference = render(h, dab, cfg)
+    correct, wrong = reference, render(h, misplaced, cfg)
+    regional = SimpleNamespace(cfg=replace(cfg, policy_dab_spatial_weight=0.0))
+    score = paired_expression_reward_components
+    torch.testing.assert_close(score(regional, correct, reference, marker)["reward"],
+                               score(regional, wrong, reference, marker)["reward"], rtol=0, atol=1e-7)
+
+    model = SimpleNamespace(cfg=cfg)
+    with pytest.raises(ValueError, match="paired H&E"):
+        reward_reference(reference, cfg, marker)
+    prepared = reward_reference(reference, cfg, marker, he=he)
+    assert score(model, correct, reference, marker, prepared=prepared)["reward"].item() == pytest.approx(1.0)
+    assert score(model, wrong, reference, marker, prepared=prepared)["reward"].item() < 0.99
+
+    target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
+    predicted = (misplaced + 0.02).requires_grad_()
+    loss = spatial_dab_error(rgb_to_dab(render(h, predicted, cfg), cfg), target).mean()
+    loss.backward()
+    assert predicted.grad[0, 0, 2, 2] < 0    # Add stain where it is missing.
+    assert predicted.grad[0, 0, 4, 4] > 0    # Remove stain where it was added.
+    assert torch.isfinite(predicted.grad).all()
+
+
+def test_flow_uses_local_error_on_the_existing_rendered_path(monkeypatch):
+    from morphoflow_ihc import trajectory
+
+    cfg = candidate_config(nce_weight=0.0, dab_alignment_max_shift=0)
+    model = StainFlow(cfg)
+    marker = torch.zeros(1, dtype=torch.long)
+    h = torch.full((1, 1, 32, 32), 0.2)
+    dab = torch.zeros_like(h)
+    dab[:, :, 4:8, 4:8] = 0.8
+    he = render(h, torch.zeros_like(h), cfg)
+    reference = render(h, dab, cfg)
+    concentration = torch.full_like(h, 0.05, requires_grad=True)
+    generated = render(h, concentration, cfg)
+    calls = []
+
+    def sample_rgb(*_):
+        calls.append(True)
+        return generated
+
+    monkeypatch.setattr(trajectory, "sample_rgb", sample_rgb)
+    torch.manual_seed(11)
+    with_spatial, _, returned = model.losses(reference, he, marker)
+    assert returned is generated and len(calls) == 1
+    model.cfg = replace(cfg, flow_dab_spatial_weight=0.0)
+    torch.manual_seed(11)
+    base, _, _ = model.losses(reference, he, marker)
+    target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
+    expected = cfg.flow_dab_spatial_weight * spatial_dab_error(rgb_to_dab(generated, cfg), target).mean()
+    torch.testing.assert_close(with_spatial - base, expected)
+    with_spatial.backward()
+    assert concentration.grad[0, 0, 4, 4] < 0
+
+
+def test_inward_gradient_recovers_missing_dab_without_changing_forward_score():
+    cfg = candidate_config(dab_alignment_max_shift=0)
+    h = torch.full((1, 1, 32, 32), 0.6)
+    dab = torch.zeros_like(h)
+    dab[:, :, 4:8, 4:8] = 0.8
+    he = render(h, torch.zeros_like(h), cfg)
+    reference = render(h, dab, cfg)
+    target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg),
+                                        cfg, torch.zeros(1, dtype=torch.long))
+    concentration = torch.full_like(h, -0.05, requires_grad=True)
+    generated = render(h, concentration, cfg)
+    regular = rgb_to_dab(generated, cfg)
+    inward = rgb_to_dab(generated, cfg, inward_gradient=True)
+    assert not regular.any()
+    torch.testing.assert_close(inward, regular, atol=0, rtol=0)
+    (grad_before,) = torch.autograd.grad(spatial_dab_error(regular, target).mean(),
+                                         concentration, retain_graph=True)
+    (grad_after,) = torch.autograd.grad(spatial_dab_error(inward, target).mean(), concentration)
+    assert not grad_before.any()
+    assert grad_after[0, 0, 4, 4] < 0
+    assert grad_after[0, 0, 8, 8] == 0

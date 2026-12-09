@@ -12,6 +12,7 @@ from torchcfm.models.unet.unet import UNetModel
 from .config import Config
 from .morphology import LocalMorphologyFPN, hematoxylin_map, morphology_channels
 from .patchnce import PatchSampleF, paired_patchnce
+from .spatial_dab import prepare_spatial_dab_target, spatial_dab_error
 from .quality import (
     BoundedInferenceAttention,
     antialias_unet,
@@ -274,9 +275,17 @@ class StainFlow(nn.Module):
         # losses that is used at inference. A CFM bridge state z contains part
         # of the paired IHC target; using it as the auxiliary fake would make
         # PatchNCE/PatchGAN see a different distribution from deployment.
-        from .trajectory import sample_rgb
+        from .trajectory import rgb_to_dab, sample_rgb
         generated = sample_rgb(self, he, marker, torch.randn_like(he), policy)
-        if self.cfg.flow_dab_mass_weight:
+        if self.cfg.flow_dab_spatial_weight:
+            with torch.no_grad():
+                local_target = prepare_spatial_dab_target(
+                    he, image, rgb_to_dab(image, self.cfg), self.cfg, marker
+                )
+            estimated_dab = rgb_to_dab(generated, self.cfg, inward_gradient=self.cfg.stain_inward_gradient)
+            local_error = spatial_dab_error(estimated_dab, local_target).mean()
+            flow_loss = flow_loss + self.cfg.flow_dab_spatial_weight * local_error
+        elif self.cfg.flow_dab_mass_weight:
             # Supervise the actual rendered four-step endpoint already used by
             # PatchNCE and PatchGAN, so the CFM expression term follows the
             # deployment path instead of extrapolating a random bridge state.

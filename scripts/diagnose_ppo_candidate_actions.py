@@ -75,7 +75,7 @@ def diagnose_one(model, policy, dataset, pair_id, dataset_index, *, device, cand
         (candidates, he.shape[0], policy_action_channels(model.cfg),
          he.shape[-2] // model.cfg.region, he.shape[-1] // model.cfg.region),
         generator=generator, device=device)
-    prepared = reward_reference(reference, model.cfg, marker)
+    prepared = reward_reference(reference, model.cfg, marker, he=he)
     rows = []
 
     with torch.inference_mode():

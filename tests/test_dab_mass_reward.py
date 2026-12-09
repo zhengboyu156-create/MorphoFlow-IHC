@@ -99,9 +99,10 @@ def test_candidate_uses_od_detail_cfm_and_retains_existing_generator_weights():
         Config(policy_reward_mode="regional_mass")
 
 
-def test_mass_reward_candidate_trains_saves_and_renders_through_cli(tmp_path, capsys):
+@pytest.mark.parametrize("profile", ["dab_mass_counterfactual", "spatial_dab"])
+def test_mass_reward_candidate_trains_saves_and_renders_through_cli(tmp_path, capsys, profile):
     configs = Path(__file__).resolve().parents[1] / "configs"
-    cfg = replace(read_config(configs / "mist_her2_dab_mass_counterfactual.json"),
+    cfg = replace(read_config(configs / f"mist_her2_{profile}.json"),
                   crop=32, region=8, context=16, overlap=8, reward_region=16,
                   channel_mult=(1, 1))
     config = tmp_path / "candidate.json"
@@ -125,9 +126,14 @@ def test_mass_reward_candidate_trains_saves_and_renders_through_cli(tmp_path, ca
         for name in ("flow_loss", "nce_loss", "adversarial_loss", "policy_loss",
                      "mean_action_dab_mean_signed_error", "mean_action_dab_mean_abs_error"):
             assert math.isfinite(row[name])
+        if profile == "spatial_dab":
+            assert math.isfinite(row["mean_action_dab_spatial_error"])
+            assert math.isfinite(row["zero_action_dab_spatial_error"])
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
     assert state["config"]["flow_objective"] == "phase_regional_od_detail"
     assert state["config"]["policy_reward_mode"] == "regional_mass"
+    assert state["config"]["flow_dab_spatial_weight"] == cfg.flow_dab_spatial_weight
+    assert state["config"]["policy_dab_spatial_weight"] == cfg.policy_dab_spatial_weight
     output = tmp_path / "prediction.png"
     main(["infer", "--checkpoint", str(checkpoint), "--device", "cpu",
           "--image", str(he), "--marker", "HER2", "--output", str(output)])

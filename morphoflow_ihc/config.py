@@ -21,6 +21,7 @@ class Config:
     flow_region: int | None = None
     flow_objective: str = "regional"
     flow_dab_mass_weight: float = 0.0
+    flow_dab_spatial_weight: float = 0.0
     align_auxiliary_gradients: bool = False
     antialias_resampling: bool = False
     flow_space: str = "rgb"
@@ -38,6 +39,8 @@ class Config:
     policy_trajectory_mode: str = "single_step"
     policy_control_space: str = "all"
     policy_reward_mode: str = "support_amount"
+    policy_dab_spatial_weight: float = 0.0
+    dab_alignment_max_shift: int = 4
     policy_total_correction_budget: bool = False
     policy_stain_gamut_guard: bool = False
     nce_weight: float = 0.1
@@ -91,6 +94,16 @@ class Config:
             raise ValueError("flow_dab_mass_weight must be finite and nonnegative")
         if self.flow_dab_mass_weight and self.flow_space != "stain":
             raise ValueError("flow_dab_mass_weight requires stain-space generation")
+        spatial_weights = (self.flow_dab_spatial_weight, self.policy_dab_spatial_weight)
+        if any(not math.isfinite(weight) or weight < 0 for weight in spatial_weights):
+            raise ValueError("Spatial DAB weights must be finite and nonnegative")
+        if any(spatial_weights) and self.flow_space != "stain":
+            raise ValueError("Spatial DAB supervision requires stain-space generation")
+        if self.flow_dab_spatial_weight and self.flow_dab_mass_weight:
+            raise ValueError("Choose one of the spatial and global DAB endpoint objectives")
+        if (type(self.dab_alignment_max_shift) is not int or self.dab_alignment_max_shift % 2
+                or not 0 <= self.dab_alignment_max_shift <= 8):
+            raise ValueError("dab_alignment_max_shift must be an even pixel count between 0 and 8")
         if (self.flow_region < flow_stride or self.flow_region > self.crop
                 or self.crop % self.flow_region or self.flow_region % flow_stride):
             raise ValueError("flow_region must be a U-Net-stride-aligned divisor of crop")
@@ -136,6 +149,8 @@ class Config:
             raise ValueError("policy_reward_mode must be support_amount or regional_mass")
         if self.policy_reward_mode == "regional_mass" and self.policy_trajectory_mode != "full_path_counterfactual":
             raise ValueError("regional_mass reward requires full_path_counterfactual")
+        if self.policy_dab_spatial_weight and self.policy_reward_mode != "regional_mass":
+            raise ValueError("policy_dab_spatial_weight requires regional_mass reward")
         if any(type(value) is not bool for value in (
                 self.policy_total_correction_budget, self.policy_stain_gamut_guard)):
             raise ValueError("Policy correction controls must be booleans")

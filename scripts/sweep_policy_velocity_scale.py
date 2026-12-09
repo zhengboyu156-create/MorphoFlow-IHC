@@ -88,7 +88,7 @@ def main():
             epsilon = torch.randn((args.candidates, *mean.shape), generator=action_generator, device=device)
             actions = mean.unsqueeze(0) + cfg.action_std * epsilon
             no_action = model.render_state(integrate(model, he, marker, model.initial_state(he, noise), times))
-            prepared = reward_reference(reference, cfg, marker)
+            prepared = reward_reference(reference, cfg, marker, he=he)
             reward_ref_dab = rgb_to_dab(reference, cfg)
             for limit in limits:
                 cfg.velocity_limit = limit

@@ -8,6 +8,8 @@ import torch.nn.functional as F
 from torchdiffeq import odeint
 
 from .morphology import morphology_channels, morphology_weights
+from .quality import clamp_optical_density
+from .spatial_dab import prepare_spatial_dab_target, spatial_dab_error
 
 
 def regional_average(values, window):
@@ -204,7 +206,7 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
             )
         return model.render_state(next_state)
 
-    prepared = reward_reference(reference, cfg, marker)
+    prepared = reward_reference(reference, cfg, marker, he=h)
     baseline = finish_tail(baseline_state)
     baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
     fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region)
@@ -294,7 +296,7 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
         epsilons.append(epsilon)
 
     full_rgb = model.render_state(state)
-    prepared = reward_reference(reference, cfg, marker)
+    prepared = reward_reference(reference, cfg, marker, he=h)
     full_reward = paired_expression_reward(
         model, full_rgb, reference, marker, prepared=prepared
     )
@@ -376,8 +378,15 @@ def action_distribution(mean, std):
     return Independent(Normal(mean.float(), std), reinterpreted_batch_ndims=3)
 
 
-def reward_reference(reference, cfg, marker, *, window=None):
+def reward_reference(reference, cfg, marker, *, window=None, he=None):
     target = rgb_to_dab(reference, cfg).detach()
+    spatial = None
+    # Explicit windows are used by the support diagnostics. Prepare the local
+    # term only for the main reward, once per paired crop.
+    if window is None and cfg.policy_dab_spatial_weight:
+        if he is None:
+            raise ValueError("Spatial DAB reward needs the paired H&E for alignment")
+        spatial = prepare_spatial_dab_target(he, reference, target, cfg, marker)
     window = cfg.reward_region if window is None else window
     thresholds = target.new_tensor(list(cfg.markers.values()))[marker].view(-1, 1, 1, 1)
     valid = regional_average(torch.ones_like(target[:1]), window)
@@ -385,7 +394,7 @@ def reward_reference(reference, cfg, marker, *, window=None):
         return [total / area for total, area in zip(regional_average(values, window), valid)]
 
     return (thresholds, pool, valid, pool(torch.sigmoid((target - thresholds) / 0.05)), pool(target),
-            [fraction > 0.01 for fraction in pool((target > thresholds).float())])
+            [fraction > 0.01 for fraction in pool((target > thresholds).float())], spatial)
 
 
 def _regional_mass_statistics(predicted_amounts, target_amounts, valid, scale):
@@ -398,20 +407,25 @@ def _regional_mass_statistics(predicted_amounts, target_amounts, valid, scale):
         distances.append((error * area).flatten(1).sum(1) / total_area)
         biases.append((residual * area).flatten(1).sum(1) / total_area)
     distance = torch.stack(distances).mean(0) / scale.flatten(1).squeeze(1)
-    return (1 + distance).reciprocal(), torch.stack(biases).mean(0)
+    return distance, torch.stack(biases).mean(0)
 
 
-def _paired_expression_reward(model, generated, reference, marker, *, prepared=None, components=False):
+def _paired_expression_reward(model, generated, reference, marker, *, prepared=None, he=None, components=False):
     cfg = model.cfg
     estimated = rgb_to_dab(generated, cfg)
     if prepared is None:
-        prepared = reward_reference(reference, cfg, marker)
-    thresholds, pool, valid, target_fractions, target_amounts, active_windows = prepared
+        prepared = reward_reference(reference, cfg, marker, he=he)
+    thresholds, pool, valid, target_fractions, target_amounts, active_windows, spatial = prepared
     # Include empty/background windows so extra DAB outside tissue is penalized.
     predicted_amounts = pool(estimated)
     mass_mode = cfg.policy_reward_mode == "regional_mass"
     if mass_mode:
-        mass_reward, mass_bias = _regional_mass_statistics(predicted_amounts, target_amounts, valid, thresholds)
+        mass_distance, mass_bias = _regional_mass_statistics(predicted_amounts, target_amounts, valid, thresholds)
+        distance = mass_distance
+        if spatial is not None:
+            local_error = spatial_dab_error(estimated, spatial)
+            distance = distance + cfg.policy_dab_spatial_weight * local_error
+        mass_reward = (1 + distance).reciprocal()
         if not components:
             return mass_reward
     predicted_fractions = pool(torch.sigmoid((estimated - thresholds) / 0.05))
@@ -448,21 +462,23 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
     if mass_mode:
         result["reward"] = mass_reward
         result["dab_mean_signed_error"] = mass_bias
+        if spatial is not None:
+            result["dab_spatial_error"] = local_error
     return result
 
 
-def paired_expression_reward(model, generated, reference, marker, *, prepared=None):
+def paired_expression_reward(model, generated, reference, marker, *, prepared=None, he=None):
     """Configured regional DAB reward from paired IHC.
 
     Coarse regional pooling reduces sensitivity to local serial-section shifts;
     it does not establish exact cell-wise correspondence or correct large warps.
     """
-    return _paired_expression_reward(model, generated, reference, marker, prepared=prepared)
+    return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, he=he)
 
 
-def paired_expression_reward_components(model, generated, reference, marker, *, prepared=None):
+def paired_expression_reward_components(model, generated, reference, marker, *, prepared=None, he=None):
     """Return the training reward and regional support/amount diagnostics."""
-    return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, components=True)
+    return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, he=he, components=True)
 
 
 def paired_tissue_white_fraction(generated, reference, cfg):
@@ -497,7 +513,7 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
     """Compare deployment and zero actions at the same state on the same batch."""
     if model.cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}:
         guided, baseline = sample_policy_pair(model, he, marker, noise, policy)
-        prepared = reward_reference(reference, model.cfg, marker)
+        prepared = reward_reference(reference, model.cfg, marker, he=he)
         mass_stats = {}
         if model.cfg.policy_reward_mode == "regional_mass":
             guided_stats = paired_expression_reward_components(model, guided, reference, marker, prepared=prepared)
@@ -511,6 +527,11 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
                 "mean_action_dab_mean_abs_error": guided_bias.abs().mean().item(),
                 "zero_action_dab_mean_abs_error": baseline_bias.abs().mean().item(),
             }
+            if model.cfg.policy_dab_spatial_weight:
+                mass_stats.update(
+                    mean_action_dab_spatial_error=guided_stats["dab_spatial_error"].mean().item(),
+                    zero_action_dab_spatial_error=baseline_stats["dab_spatial_error"].mean().item(),
+                )
         else:
             guided_reward = paired_expression_reward(model, guided, reference, marker, prepared=prepared)
             baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
@@ -534,7 +555,7 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
     action = policy_mean_action(policy, observation, model.cfg)
     guided = finish_action(model, he, marker, times, state, base, action)
     baseline = finish_action(model, he, marker, times, state, base, torch.zeros_like(action))
-    prepared = reward_reference(reference, model.cfg, marker)
+    prepared = reward_reference(reference, model.cfg, marker, he=he)
     guided_reward = paired_expression_reward(model, guided, reference, marker, prepared=prepared)
     baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
     fine = reward_reference(reference, model.cfg, marker, window=model.cfg.region)
@@ -568,7 +589,7 @@ def collect(model, policy, he, reference, marker, *, direct=False):
     dist = action_distribution(mean, cfg.action_std)
     actions = dist.rsample((cfg.trajectory_candidates,)) if direct else dist.sample((cfg.trajectory_candidates,))
     log_prob = dist.log_prob(actions)
-    prepared = reward_reference(reference, cfg, marker)
+    prepared = reward_reference(reference, cfg, marker, he=he)
     rewards = []
     for action in actions:
         rgb = finish_action(model, he, marker, times, state, base, action)
@@ -763,12 +784,12 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
     return stats
 
 
-def rgb_to_dab(image, cfg):
+def rgb_to_dab(image, cfg, *, inward_gradient=False):
     with torch.autocast(image.device.type, enabled=False):
-        return _rgb_to_dab_fp32(image, cfg)
+        return _rgb_to_dab_fp32(image, cfg, inward_gradient=inward_gradient)
 
 
-def _rgb_to_dab_fp32(image, cfg):
+def _rgb_to_dab_fp32(image, cfg, *, inward_gradient=False):
     rgb = ((image.float()+1)/2).clamp(0, 1)
     od = -torch.log((rgb * 255 + 1) / 256)
     h = F.normalize(od.new_tensor(cfg.stain_h), dim=0)
@@ -780,5 +801,12 @@ def _rgb_to_dab_fp32(image, cfg):
     boundary = (concentrations < 0).any(1, keepdim=True)
     candidates = projections.clamp_min(0)
     edge = candidates.argmax(1, keepdim=True)
-    edge_dab = torch.where(edge == 1, candidates[:, 1:2], 0.0)
-    return torch.where(boundary, edge_dab, concentrations[:, 1:2])
+    signed_dab = concentrations[:, 1:2]
+    zero_dab = 0.0
+    if inward_gradient and signed_dab.requires_grad:
+        # Preserve the NNLS forward result on the H-only edge but allow the
+        # endpoint loss to increase a negative DAB coefficient toward zero.
+        proxy = clamp_optical_density(signed_dab, math.inf, inward_gradient=True)
+        zero_dab = proxy - proxy.detach()
+    edge_dab = torch.where(edge == 1, candidates[:, 1:2], zero_dab)
+    return torch.where(boundary, edge_dab, signed_dab)
