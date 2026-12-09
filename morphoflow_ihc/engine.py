@@ -576,7 +576,8 @@ def _train_joint(args, cfg, maps):
         "objective": "ppo",
         "policy_weight_decay": 0.0,
     }
-    if cfg.policy_trajectory_mode == "full_path_counterfactual":
+    if (not args.zero_action
+            and cfg.policy_trajectory_mode == "full_path_counterfactual"):
         # The cell-wise likelihood/credit update changes the policy objective;
         # never silently resume optimizer moments from the previous scalar PPO.
         run["full_path_ppo_update"] = "factorized_cellwise_credit_v1"
