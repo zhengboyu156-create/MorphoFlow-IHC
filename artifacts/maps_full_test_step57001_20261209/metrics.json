@@ -1,0 +1,32 @@
+{
+  "cohort": "MIST-HER2 MAPS official test",
+  "pair_count": 1000,
+  "native_size_px": [1024, 1024],
+  "final_maps_protocol_guard": false,
+  "checkpoint": {
+    "stage": "rl",
+    "step": 57001,
+    "approx_epoch": 12.279,
+    "sha256": "8b76ee28aaf2eda73cf8daf17f5f4f61ae977162061862cfddf438834be182ce"
+  },
+  "training_config_sha256": "9dbdc9ba0cd72a112d3940bbdb715c1ed0ccbc68823d54fa9597ea01ee9880f8",
+  "training_run": {"seed": 1234, "batch": 1, "precision": "FP32", "tf32": false, "epochs_planned": 50, "policy_trajectory_mode": "full_path_counterfactual"},
+  "inference": {"seed": 1234, "noise_seed_policy": "per-pair SHA-256", "precision": "FP32, TF32 disabled", "gpu": "NVIDIA GeForce RTX 5070 Ti", "torch": "2.7.1+cu128", "cuda": "12.8"},
+  "metrics": {
+    "SSIM": 0.1582596907,
+    "PSNR": 12.9386958801,
+    "FID_2048D": 128.3698814311,
+    "Rave_direct_Fiji": 0.4962540283,
+    "Rave_Rc": 0.8136379374,
+    "Rave_Rp": 0.1788701192,
+    "dab_global_mean_signed_error_pred_minus_reference": 0.0032756159,
+    "dab_global_mean_absolute_error": 0.2301562631,
+    "dab_histogram_wasserstein": 0.2425985081,
+    "dab_block_mean_mae_4x4": 0.2603504549,
+    "tissue_white_fraction": 0.0000104528
+  },
+  "fiji_integrity": {"reference_rows": 1000, "generated_rows": 1000, "filename_stems_match": true, "invalid_geometry_or_bit_depth_rows": 0, "done_markers_present": true, "exit_codes": [1, 1]},
+  "visual_review": {"count": 12, "selection_seed": 20261209, "summary": "Uneven stain intensity: positive membranes can be weak or missing, while other outputs contain brown signal absent or weak in the reference."},
+  "inference_code_sha256": "12bb1f391524f4aa2a6f60e467da59a0eb4377742819dd3578b9614f86d50c56",
+  "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2"
+}
