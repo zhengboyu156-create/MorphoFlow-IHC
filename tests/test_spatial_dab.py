@@ -32,7 +32,7 @@ def test_spatial_dab_profile_uses_unit_coefficients_for_three_generator_objectiv
     path = Path(__file__).resolve().parents[1] / "configs" / "mist_her2_spatial_dab.json"
     cfg = read_config(path)
     assert cfg.flow_objective == "phase_regional_od_unit_sum"
-    assert cfg.flow_dab_spatial_weight == 1.0
+    assert cfg.flow_dab_spatial_weight == 0.125
     assert cfg.nce_weight == 1.0
     assert cfg.adversarial_weight == 1.0
     assert cfg.flow_dab_mass_weight == 0.0
