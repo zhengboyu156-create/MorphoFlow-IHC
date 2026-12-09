@@ -1,0 +1,48 @@
+{
+  "pairs": 128,
+  "tissue_pixels": 119118693,
+  "lab_grid_samples": 7436053,
+  "rgb_mean_raw_ihc": [
+    180.24673659742052,
+    175.34735965412247,
+    181.229707187939
+  ],
+  "rgb_mean_palette_projected_reference": [
+    186.51062034402946,
+    169.00839187347364,
+    184.05803659212413
+  ],
+  "rgb_mean_generated": [
+    187.26045045675576,
+    166.4340771099629,
+    175.96844879753675
+  ],
+  "lab_mean_raw_ihc": [
+    71.72416890904937,
+    3.4122829204120637,
+    -2.30697138250351
+  ],
+  "lab_mean_palette_projected_reference": [
+    70.75002260531294,
+    9.653156775591432,
+    -5.226695699059065
+  ],
+  "lab_mean_generated": [
+    69.97288983389159,
+    9.74666176385879,
+    -2.1263898854854153
+  ],
+  "lab_a_delta_projection_vs_raw": 6.240873855179368,
+  "lab_a_delta_generated_vs_raw": 6.334378843446725,
+  "per_pair_lab_a_projection_delta": {
+    "mean": 6.14781659655273,
+    "median": 6.2783732414245605,
+    "gt2": 128
+  },
+  "per_pair_lab_a_generation_delta": {
+    "mean": 6.30267757200636,
+    "median": 6.12512469291687,
+    "gt2": 127
+  },
+  "method": "128 deterministic random official-test IHC references; exact H/DAB basis projection and decoder from quality.py; reference tissue mask max OD >= 0.1; CIELAB sampled every 4 px."
+}

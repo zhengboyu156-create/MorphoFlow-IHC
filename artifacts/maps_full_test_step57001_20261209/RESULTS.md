@@ -32,3 +32,13 @@ The near-zero signed DAB mean does not show that staining is spatially correct: 
 - Training remains incomplete; this intermediate evaluation must not be reported as the final 50-epoch result.
 
 The accompanying contact sheet shows 12 fixed random reference/prediction pairs. Full predictions, source images, per-image rows and model weights remain on the local D: drive and are not included in this Git artifact.
+
+## Follow-up: palette-constraint and red-cast diagnosis
+
+The saved step-57,001 checkpoint confirms stain_palette_constraint=true. The active run used the dedicated stain-palette config; the base config file that omits this field is not the run config. Therefore, the earlier claim that the active run did not enable palette projection was incorrect.
+
+A direct audit of the exact H/DAB projection and decoder on 128 deterministically sampled reference IHC tiles found that projection alone raises mean CIELAB a* by **6.24** relative to raw IHC; all 128 sampled tiles shifted by more than +2 a*. Generated outputs on the same sample averaged +6.33 a* versus raw IHC. On all 1,000 evaluation pairs, generated tissue averaged +6.10 a* and 965/1,000 pairs had a per-image shift above +2 a*. This directly implicates the current fixed-basis palette projection as the main source of the red cast; it is enabled, but its fixed basis does not preserve the dataset's observed hue.
+
+The 12-image comparison still shows a separate detail problem: DAB membranes are weakened in some positives and appear as speckling in some weak-reference cases. The training objective uses phase-regional OD velocity loss with a 12.5% pixel-detail interpolation, morphology PatchNCE, a local adversarial critic, and PPO's 128-pixel regional DAB-mass reward. It has no direct fine-scale paired DAB texture/membrane-shape target. This is a design-based explanation for the texture mismatch; the current evaluation does not establish one exclusive cause.
+
+Aggregate color diagnostics, the direct projection reproduction, and the saved checkpoint configuration are in color_cast_diagnostic.json, palette_projection_diagnostic.json and palette_config_confirmation.json. No model code or weights are changed by this follow-up.

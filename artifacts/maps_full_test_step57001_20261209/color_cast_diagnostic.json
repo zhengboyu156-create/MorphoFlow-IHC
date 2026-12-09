@@ -1,0 +1,46 @@
+{
+  "pairs": 1000,
+  "tissue_pixels": 936373015,
+  "lab_subsampled_tissue_pixels": 58464276,
+  "reference_tissue_rgb_mean": [
+    177.04009663926507,
+    171.58339861919237,
+    177.0077968212273
+  ],
+  "prediction_tissue_rgb_mean": [
+    187.25574061956496,
+    166.56369606828108,
+    176.21212901890385
+  ],
+  "prediction_minus_reference_rgb_mean": [
+    10.215643980299888,
+    -5.0197025509112905,
+    -0.795667802323436
+  ],
+  "reference_tissue_lab_mean": [
+    70.34896425598922,
+    3.6102681989018435,
+    -1.9773791697270504
+  ],
+  "prediction_tissue_lab_mean": [
+    70.00372049439112,
+    9.715020279618795,
+    -2.2166951056886597
+  ],
+  "prediction_minus_reference_lab_mean": [
+    -0.34524376159809833,
+    6.104752080716951,
+    -0.23931593596160927
+  ],
+  "per_image_lab_a_delta_mean": {
+    "mean": 6.027541810721159,
+    "median": 6.044705152511597,
+    "positive_gt_2": 965,
+    "negative_lt_minus2": 6
+  },
+  "per_image_lab_b_delta_mean": {
+    "mean": -0.010626128572737798,
+    "median": 1.1196401119232178
+  },
+  "method": "Reference-IHC tissue mask from max OD >= 0.1; RGB weighted over all tissue pixels; CIELAB on deterministic 4x grid; prediction minus reference."
+}

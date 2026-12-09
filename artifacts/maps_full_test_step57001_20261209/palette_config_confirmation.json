@@ -1,0 +1,10 @@
+{
+  "evaluated_checkpoint_step": 57001,
+  "checkpoint_sha256": "8b76ee28aaf2eda73cf8daf17f5f4f61ae977162061862cfddf438834be182ce",
+  "actual_training_config_path": "D:/2222/formal_morphology_stainpalette_dabppo_fp32_seed1234_20261208/mist_her2_formal_ppo1_stain_palette.json",
+  "actual_config_raw_sha256": "d115b6db3fed968436d98cbd161fab3423ab979ad8d09c4ade42f8ef00b51a67",
+  "checkpoint_effective_config_sha256": "9dbdc9ba0cd72a112d3940bbdb715c1ed0ccbc68823d54fa9597ea01ee9880f8",
+  "stain_palette_constraint": true,
+  "base_dataclass_default_when_omitted": false,
+  "flow_space": "stain"
+}
