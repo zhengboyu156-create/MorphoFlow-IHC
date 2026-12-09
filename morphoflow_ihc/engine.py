@@ -24,6 +24,7 @@ from .trajectory import (
     direct_policy_update,
     policy_mean_diagnostics,
     policy_update,
+    prepare_paired_dab_targets,
     regional_average,
     sample_policy_pair,
     sample_rgb,
@@ -293,7 +294,8 @@ def clip_grad_norm_safely(parameters, max_norm):
             "norm_fp64": norm.item()}
 
 
-def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=None, scaler=None, amp="auto"):
+def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=None, scaler=None,
+                amp="auto", paired_targets=None):
     cfg = model.cfg
     critic_enabled = cfg.adversarial_weight > 0
     scale_before = scaler.get_scale() if scaler is not None and scaler.is_enabled() else None
@@ -316,7 +318,8 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
     try:
         with precision(he.device, amp):
             flow_loss, nce_loss, fake, loss_diagnostics = model.losses(
-                image, he, marker, policy=policy, return_diagnostics=True
+                image, he, marker, policy=policy, return_diagnostics=True,
+                paired_targets=paired_targets,
             )
             if critic_enabled:
                 critic_loss = critic_logistic_loss(
@@ -639,27 +642,38 @@ def _train_joint(args, cfg, maps):
 
         # Log the first batch, checkpoint intervals, and the last planned batch.
         report = groups == 0 or groups + he.shape[0] >= min(next_save, target_groups)
+        paired_targets = None
+        if not args.zero_action or cfg.flow_dab_spatial_weight:
+            paired_targets = prepare_paired_dab_targets(
+                image, he, marker, cfg,
+                need_spatial=bool(cfg.flow_dab_spatial_weight or
+                                  (not args.zero_action and cfg.policy_dab_spatial_weight)),
+            )
         policy_stats = {}
         if not args.zero_action:
             torch.manual_seed(args.seed + groups)
             model.eval().requires_grad_(False)
             try:
                 with precision(device, args.amp), torch.no_grad():
-                    experience = collect(model, policy, he, image, marker, direct=False)
+                    experience = collect(model, policy, he, image, marker, direct=False,
+                                         paired_targets=paired_targets)
                 policy_stats = policy_update(policy, policy_optimizer, experience, cfg)
                 ppo_diagnostics.add(policy_stats, he.shape[0])
                 if report:
                     # Match deployment precision and reuse this comparison's noise for both actions.
                     diagnostic_rng = torch.Generator(device=device).manual_seed(args.seed + groups)
                     noise = torch.randn(he.shape, generator=diagnostic_rng, device=device)
-                    policy_stats.update(policy_mean_diagnostics(model, policy, he, image, marker, noise))
+                    policy_stats.update(policy_mean_diagnostics(
+                        model, policy, he, image, marker, noise, paired_targets=paired_targets
+                    ))
             finally:
                 model.train().requires_grad_(True)
 
         # The updated policy guides the auxiliary rollout. CFM still trains the base velocity.
         torch.manual_seed(args.seed + groups)
         flow_stats = flow_update(model, flow_optimizer, critic_optimizer, image, he, marker,
-                                 policy=None if args.zero_action else policy, scaler=scaler, amp=args.amp)
+                                 policy=None if args.zero_action else policy, scaler=scaler, amp=args.amp,
+                                 paired_targets=paired_targets)
         stats = {**policy_stats, **flow_stats,
                  "epoch": epoch_index + 1, "lr_factor": lr_factor,
                  "flow_lr": flow_optimizer.param_groups[0]["lr"],
@@ -787,6 +801,13 @@ def train_policy(args):
             for param_group in current_optimizer.param_groups:
                 param_group["lr"] = base_lr * lr_factor
         direct = objective == "direct"
+        paired_targets = None
+        if not args.zero_action or cfg.flow_dab_spatial_weight:
+            paired_targets = prepare_paired_dab_targets(
+                image, he, marker, cfg,
+                need_spatial=bool(cfg.flow_dab_spatial_weight or
+                                  (not args.zero_action and cfg.policy_dab_spatial_weight)),
+            )
         # Keep this rollout's environment fixed through its policy update.
         model.eval().requires_grad_(False)
         try:
@@ -796,7 +817,8 @@ def train_policy(args):
                          "accepted": 0, "policy_loss": 0.0, "kl": 0.0}
             else:
                 with precision(device, args.amp), torch.set_grad_enabled(direct):
-                    experience = collect(model, policy, he, image, marker, direct=direct)
+                    experience = collect(model, policy, he, image, marker, direct=direct,
+                                         paired_targets=paired_targets)
                 if direct:
                     stats = direct_policy_update(policy, optimizer, experience, cfg, scaler=scaler)
                 else:
@@ -807,7 +829,7 @@ def train_policy(args):
         torch.manual_seed(args.seed + groups)
         stats.update(flow_update(model, flow_optimizer, critic_optimizer, image, he, marker,
                                  policy=None if args.zero_action else policy,
-                                 scaler=scaler, amp=args.amp))
+                                 scaler=scaler, amp=args.amp, paired_targets=paired_targets))
         stats["objective"] = objective
         stats["lr_factor"] = lr_factor
         stats["policy_lr"] = optimizer.param_groups[0]["lr"]

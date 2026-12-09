@@ -245,7 +245,8 @@ class StainFlow(nn.Module):
                                temperature=self.cfg.nce_temperature,
                                edges=edges)
 
-    def losses(self, image, he, marker, policy=None, *, return_diagnostics=False):
+    def losses(self, image, he, marker, policy=None, *, return_diagnostics=False,
+               paired_targets=None):
         target = self.flow_target(image)
         t, z, target_velocity = self.matcher.sample_location_and_conditional_flow(
             self.initial_state(he, torch.randn_like(target)), target
@@ -279,10 +280,15 @@ class StainFlow(nn.Module):
         generated = sample_rgb(self, he, marker, torch.randn_like(he), policy)
         diagnostics = {}
         if self.cfg.flow_dab_spatial_weight:
-            with torch.no_grad():
-                local_target = prepare_spatial_dab_target(
-                    he, image, rgb_to_dab(image, self.cfg), self.cfg, marker
-                )
+            local_target = None if paired_targets is None else paired_targets.spatial_target
+            if local_target is None:
+                with torch.no_grad():
+                    reference_dab = (rgb_to_dab(image, self.cfg) if paired_targets is None
+                                     or paired_targets.reference_dab is None
+                                     else paired_targets.reference_dab)
+                    local_target = prepare_spatial_dab_target(
+                        he, image, reference_dab, self.cfg, marker
+                    )
             estimated_dab = rgb_to_dab(generated, self.cfg, inward_gradient=self.cfg.stain_inward_gradient)
             local_error = spatial_dab_error(estimated_dab, local_target).mean()
             flow_loss = flow_loss + self.cfg.flow_dab_spatial_weight * local_error

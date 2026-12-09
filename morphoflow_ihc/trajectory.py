@@ -1,5 +1,6 @@
 """Paired RGB flow reward and one-step group PPO."""
 
+from dataclasses import dataclass
 import math
 
 import torch
@@ -9,7 +10,30 @@ from torchdiffeq import odeint
 
 from .morphology import morphology_channels, morphology_weights
 from .quality import clamp_optical_density
-from .spatial_dab import prepare_spatial_dab_target, spatial_dab_error
+from .spatial_dab import SpatialDABTarget, prepare_spatial_dab_target, spatial_dab_error
+
+
+@dataclass(frozen=True)
+class PairedDABTargets:
+    """Read-only DAB targets shared by PPO rewards and the generator update."""
+
+    reference_dab: torch.Tensor | None
+    spatial_target: SpatialDABTarget | None
+
+
+@torch.no_grad()
+def prepare_paired_dab_targets(reference, he, marker, cfg, *, need_reference=True,
+                               need_spatial=False):
+    """Build deterministic paired targets once for a training batch."""
+    reference_dab = None
+    if need_reference or need_spatial:
+        reference_dab = rgb_to_dab(reference, cfg).detach()
+    spatial_target = None
+    if need_spatial:
+        if reference_dab is None:
+            raise ValueError("Spatial DAB targets require a reference DAB map")
+        spatial_target = prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker)
+    return PairedDABTargets(reference_dab, spatial_target)
 
 
 def regional_average(values, window):
@@ -170,7 +194,7 @@ def _policy_step(model, policy, h, marker, state, time, next_time, structure, ac
     return next_state, base, observation
 
 
-def sample_counterfactual_step(model, policy, h, marker, noise, reference):
+def sample_counterfactual_step(model, policy, h, marker, noise, reference, *, paired_targets=None):
     """Sample one time-local action and compare it with zero at the same trajectory state.
 
     The prefix and all later policy-mean actions are shared by the intervention
@@ -206,15 +230,18 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
             )
         return model.render_state(next_state)
 
-    reference_dab = rgb_to_dab(reference, cfg).detach()
-    prepared = reward_reference(reference, cfg, marker, he=h, target_dab=reference_dab)
+    if paired_targets is None:
+        paired_targets = prepare_paired_dab_targets(
+            reference, h, marker, cfg, need_spatial=bool(cfg.policy_dab_spatial_weight)
+        )
+    prepared = reward_reference(reference, cfg, marker, he=h, paired_targets=paired_targets)
     baseline = finish_tail(baseline_state)
     baseline_dab = rgb_to_dab(baseline, cfg)
     baseline_reward = paired_expression_reward(
         model, baseline, reference, marker, prepared=prepared, estimated_dab=baseline_dab
     )
     fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
-                                     target_dab=reference_dab)
+                                     paired_targets=paired_targets)
     baseline_support = paired_expression_reward_components(
         model, baseline, reference, marker, prepared=fine_prepared, estimated_dab=baseline_dab
     )["support_score"]
@@ -269,7 +296,7 @@ def sample_policy_step_mask(model, policy, h, marker, noise, active_steps):
 
 
 @torch.no_grad()
-def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
+def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, *, paired_targets=None):
     """Collect one stochastic full-policy path and leave-one-time-step-out returns.
 
     Each counterfactual shares the full path's prefix and per-step Gaussian
@@ -307,15 +334,18 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
         epsilons.append(epsilon)
 
     full_rgb = model.render_state(state)
-    reference_dab = rgb_to_dab(reference, cfg).detach()
-    prepared = reward_reference(reference, cfg, marker, he=h, target_dab=reference_dab)
+    if paired_targets is None:
+        paired_targets = prepare_paired_dab_targets(
+            reference, h, marker, cfg, need_spatial=bool(cfg.policy_dab_spatial_weight)
+        )
+    prepared = reward_reference(reference, cfg, marker, he=h, paired_targets=paired_targets)
     full_dab = rgb_to_dab(full_rgb, cfg)
     # Reuse the same endpoint decomposition for coarse reward and fine support.
     full_reward = paired_expression_reward(
         model, full_rgb, reference, marker, prepared=prepared, estimated_dab=full_dab
     )
     fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
-                                     target_dab=reference_dab)
+                                     paired_targets=paired_targets)
     full_support = paired_expression_reward_components(
         model, full_rgb, reference, marker, prepared=fine_prepared, estimated_dab=full_dab
     )["support_score"]
@@ -399,15 +429,22 @@ def action_distribution(mean, std):
     return Independent(Normal(mean.float(), std), reinterpreted_batch_ndims=3)
 
 
-def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab=None):
+def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab=None,
+                     paired_targets=None):
+    if paired_targets is not None:
+        if paired_targets.reference_dab is None:
+            raise ValueError("Paired reward targets need a reference DAB map")
+        target_dab = paired_targets.reference_dab
     target = (rgb_to_dab(reference, cfg) if target_dab is None else target_dab).detach()
     spatial = None
     # Explicit windows are used by the support diagnostics. Prepare the local
     # term only for the main reward, once per paired crop.
     if window is None and cfg.policy_dab_spatial_weight:
-        if he is None:
-            raise ValueError("Spatial DAB reward needs the paired H&E for alignment")
-        spatial = prepare_spatial_dab_target(he, reference, target, cfg, marker)
+        spatial = None if paired_targets is None else paired_targets.spatial_target
+        if spatial is None:
+            if he is None:
+                raise ValueError("Spatial DAB reward needs the paired H&E for alignment")
+            spatial = prepare_spatial_dab_target(he, reference, target, cfg, marker)
     window = cfg.reward_region if window is None else window
     thresholds = target.new_tensor(list(cfg.markers.values()))[marker].view(-1, 1, 1, 1)
     valid = regional_average(torch.ones_like(target[:1]), window)
@@ -546,7 +583,7 @@ def soft_quality_weight(support, white, baseline_support, baseline_white):
 
 
 @torch.no_grad()
-def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
+def policy_mean_diagnostics(model, policy, he, reference, marker, noise, *, paired_targets=None):
     """Compare deployment and zero actions at the same state on the same batch."""
     if model.cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}:
         guided, baseline = sample_policy_pair(model, he, marker, noise, policy)
@@ -558,9 +595,13 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
         baseline = finish_action(model, he, marker, times, state, base, torch.zeros_like(action))
 
     cfg = model.cfg
-    reference_dab = rgb_to_dab(reference, cfg).detach()
-    prepared = reward_reference(reference, cfg, marker, he=he, target_dab=reference_dab)
-    fine = reward_reference(reference, cfg, marker, window=cfg.region, target_dab=reference_dab)
+    if paired_targets is None:
+        paired_targets = prepare_paired_dab_targets(
+            reference, he, marker, cfg, need_spatial=bool(cfg.policy_dab_spatial_weight)
+        )
+    prepared = reward_reference(reference, cfg, marker, he=he, paired_targets=paired_targets)
+    fine = reward_reference(reference, cfg, marker, window=cfg.region,
+                            paired_targets=paired_targets)
     guided_dab, baseline_dab = rgb_to_dab(guided, cfg), rgb_to_dab(baseline, cfg)
     guided_stats = paired_expression_reward_components(
         model, guided, reference, marker, prepared=prepared, estimated_dab=guided_dab
@@ -600,17 +641,19 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
     return diagnostics
 
 
-def collect(model, policy, he, reference, marker, *, direct=False):
+def collect(model, policy, he, reference, marker, *, direct=False, paired_targets=None):
     if model.cfg.policy_trajectory_mode == "full_path_counterfactual":
         if direct:
             raise ValueError("full_path_counterfactual currently uses the PPO objective")
         return sample_full_path_counterfactual(
-            model, policy, he, marker, torch.randn_like(he), reference
+            model, policy, he, marker, torch.randn_like(he), reference,
+            paired_targets=paired_targets,
         )
     if model.cfg.policy_trajectory_mode == "counterfactual_time":
         if direct:
             raise ValueError("counterfactual_time currently uses the PPO objective")
-        return sample_counterfactual_step(model, policy, he, marker, torch.randn_like(he), reference)
+        return sample_counterfactual_step(model, policy, he, marker, torch.randn_like(he), reference,
+                                          paired_targets=paired_targets)
     cfg = model.cfg
     noise = torch.randn_like(he)
     times = grid(model, noise)
@@ -619,7 +662,7 @@ def collect(model, policy, he, reference, marker, *, direct=False):
     dist = action_distribution(mean, cfg.action_std)
     actions = dist.rsample((cfg.trajectory_candidates,)) if direct else dist.sample((cfg.trajectory_candidates,))
     log_prob = dist.log_prob(actions)
-    prepared = reward_reference(reference, cfg, marker, he=he)
+    prepared = reward_reference(reference, cfg, marker, he=he, paired_targets=paired_targets)
     rewards = []
     for action in actions:
         rgb = finish_action(model, he, marker, times, state, base, action)

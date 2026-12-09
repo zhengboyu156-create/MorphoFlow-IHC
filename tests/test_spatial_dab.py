@@ -13,6 +13,7 @@ from morphoflow_ihc.spatial_dab import (
     spatial_dab_error,
 )
 from morphoflow_ihc.trajectory import (
+    prepare_paired_dab_targets,
     paired_expression_reward_components,
     rgb_to_dab,
     reward_reference,
@@ -179,6 +180,34 @@ def test_flow_uses_local_error_on_the_existing_rendered_path(monkeypatch):
     torch.testing.assert_close(with_spatial - base, expected)
     with_spatial.backward()
     assert concentration.grad[0, 0, 4, 4] < 0
+
+
+def test_paired_alignment_target_is_shared_by_reward_and_flow(monkeypatch):
+    import morphoflow_ihc.model as model_module
+    from morphoflow_ihc import trajectory
+
+    cfg = candidate_config(flow_dab_spatial_weight=0.125, policy_dab_spatial_weight=0.25,
+                           nce_weight=0.0, adversarial_weight=0.0, dab_alignment_max_shift=0)
+    model = StainFlow(cfg)
+    marker = torch.zeros(1, dtype=torch.long)
+    he = render(torch.full((1, 1, 32, 32), 0.2), torch.zeros(1, 1, 32, 32), cfg)
+    reference = render(torch.full((1, 1, 32, 32), 0.2),
+                       torch.full((1, 1, 32, 32), 0.4), cfg)
+    targets = prepare_paired_dab_targets(reference, he, marker, cfg, need_spatial=True)
+    prepared = reward_reference(reference, cfg, marker, he=he, paired_targets=targets)
+    assert prepared[-1] is targets.spatial_target
+
+    generated = reference.clone()
+    monkeypatch.setattr(trajectory, "sample_rgb", lambda *args: generated)
+    monkeypatch.setattr(
+        model_module, "prepare_spatial_dab_target",
+        lambda *args: (_ for _ in ()).throw(AssertionError("alignment recomputed")),
+    )
+    flow_loss, _, _, diagnostics = model.losses(
+        reference, he, marker, return_diagnostics=True, paired_targets=targets
+    )
+    assert torch.isfinite(flow_loss)
+    assert diagnostics["flow_local_dab_loss"] >= 0
 
 
 def test_inward_gradient_recovers_missing_dab_without_changing_forward_score():
