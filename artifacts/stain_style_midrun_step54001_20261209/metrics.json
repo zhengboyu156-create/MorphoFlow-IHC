@@ -1,0 +1,52 @@
+{
+  "cohort": "MIST-HER2 MAPS official test diagnostic subset",
+  "sample_count": 128,
+  "native_size_px": [1024, 1024],
+  "matched_stem_sha256": "cdedab0e06d307cebdf80b0dca61c62c7ef577b776b07f794ed0a9c51bc3bf69",
+  "selection_seed": 20261208,
+  "final_maps_protocol_guard": false,
+  "training_config_sha256": "9dbdc9ba0cd72a112d3940bbdb715c1ed0ccbc68823d54fa9597ea01ee9880f8",
+  "inference_code_sha256": "12bb1f391524f4aa2a6f60e467da59a0eb4377742819dd3578b9614f86d50c56",
+  "checkpoints": {
+    "step_16001": {"approx_epoch": 3.447, "sha256": "5f46a8a1587f307d9430eecfdf455fd6f8e0d812242715200fb75f51ebab1c37"},
+    "step_54001": {"approx_epoch": 11.633, "sha256": "116b2bb07e524f21ddb53e61d4a1716d1cf1f590381d9ce3117233f2294581a9"},
+    "latest_saved_at_check": {"step": 54501, "approx_epoch": 11.741, "training_process_active": true}
+  },
+  "metrics_same_128_pairs": {
+    "step_16001": {
+      "SSIM": 0.1859910095,
+      "PSNR": 13.5947320123,
+      "FID_2048D_n128_unstable": 177.4891538414,
+      "Rave_direct_Fiji": 0.5444917841,
+      "Rave_Rc": 0.9355709924,
+      "Rave_Rp": 0.1534125757,
+      "dab_global_mean_signed_error_pred_minus_reference": -0.1894565038,
+      "dab_global_mean_absolute_error": 0.2163489176,
+      "dab_histogram_wasserstein": 0.2155985527,
+      "dab_block_mean_mae_4x4": 0.2247159168,
+      "tissue_white_fraction": 0.0180824669
+    },
+    "step_54001": {
+      "SSIM": 0.1724175820,
+      "PSNR": 13.4650025495,
+      "FID_2048D_n128_unstable": 208.8050485059,
+      "Rave_direct_Fiji": 0.5474986240,
+      "Rave_Rc": 0.9170757639,
+      "Rave_Rp": 0.1779214841,
+      "dab_global_mean_signed_error_pred_minus_reference": -0.1998553513,
+      "dab_global_mean_absolute_error": 0.2278689364,
+      "dab_histogram_wasserstein": 0.2285766425,
+      "dab_block_mean_mae_4x4": 0.2315358638,
+      "tissue_white_fraction": 0.0000024593
+    }
+  },
+  "fiji_integrity": {
+    "reference_rows": 128,
+    "generated_rows": 128,
+    "filename_stems_match": true,
+    "invalid_geometry_or_bit_depth_rows": 0,
+    "done_markers_present": true,
+    "exit_codes": [1, 1]
+  },
+  "inference": {"precision": "FP32, TF32 disabled", "seed": 1234, "noise_seed_policy": "per-pair SHA-256", "gpu": "NVIDIA GeForce RTX 5070 Ti"}
+}
