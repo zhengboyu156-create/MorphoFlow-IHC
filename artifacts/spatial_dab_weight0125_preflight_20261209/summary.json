@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "status": "engineering_preflight_passed",
+  "code_commit": "194f05f0d9dab91045bced99485c4376d48e2551",
+  "effective_config_sha256": "384002b355db597c9f0388178f9f04900abb3ecdb3f1093bef7c6f7a0069b97e",
+  "config": {
+    "flow_dab_spatial_weight": 0.125,
+    "policy_dab_spatial_weight": 0.25,
+    "flow_dab_mass_weight": 0.0,
+    "nce_weight": 1.0,
+    "adversarial_weight": 1.0,
+    "flow_objective": "phase_regional_od_unit_sum"
+  },
+  "environment": {
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "cuda": "12.8",
+    "pytorch": "2.7.1+cu128"
+  },
+  "data": {
+    "dataset": "MIST-HER2",
+    "training_pairs": 4642,
+    "split": "official_train",
+    "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+    "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+    "training_manifest_content_sha256": "bba26774d5047b08607e592c7bd01055106174475e1ba7c82d76c67277098ff0",
+    "official_test_images_read_or_evaluated": false
+  },
+  "checks": {
+    "pytest": {
+      "passed": 127,
+      "failed": 0
+    },
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "cuda_training_exit_code": 0,
+    "stderr_empty": true,
+    "finite_loss_records": 5,
+    "all_logged_losses_finite": true,
+    "generator_updates_skipped": 0,
+    "critic_updates_skipped": 0,
+    "generator_nonfinite_gradients": 0,
+    "critic_nonfinite_gradients": 0
+  },
+  "short_run": {
+    "initialization": "fresh",
+    "seed": 1234,
+    "precision": "fp32",
+    "batch_size": 1,
+    "crop_size": 512,
+    "batch_updates_completed": 100,
+    "epoch_equivalent_progress": 0.021542,
+    "wall_seconds": 158.603,
+    "timestamped_interval_updates": 75,
+    "timestamped_interval_seconds": 100.717,
+    "seconds_per_update_including_interval_checkpoint_io": 1.3429,
+    "projected_50_epoch_hours": 86.58,
+    "ppo_signal_update_fraction": 1.0,
+    "mean_absolute_loo_advantage": 0.0006323188891474274,
+    "mean_reported_kl": 0.000004894045760579502,
+    "accepted_optimizer_passes": 200,
+    "kl_rollbacks": 0
+  },
+  "checkpoint": {
+    "uploaded": false,
+    "step": 100,
+    "stage": "rl",
+    "policy_objective": "ppo",
+    "loaded_with_project_loader": true,
+    "optimizer_state_entries": {
+      "flow": 235,
+      "critic": 13,
+      "policy": 6
+    },
+    "sha256": "8e1601e99e5c8a1a56198d619cdbee39e7b4540416ba4372b1d3279a39baddc2"
+  },
+  "image_quality_metrics_run": false,
+  "formal_training_started": false
+}
