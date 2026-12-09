@@ -304,6 +304,10 @@ class StainFlow(nn.Module):
                     local_target.tile_margin.mean().item()
                     if local_target.tile_margin.numel() else 1.0
                 ),
+                "dab_alignment_boundary_mass_mean": (
+                    local_target.tile_boundary_mass.mean().item()
+                    if local_target.tile_boundary_mass.numel() else 0.0
+                ),
             }
         elif self.cfg.flow_dab_mass_weight:
             # Supervise the actual rendered four-step endpoint already used by

@@ -78,9 +78,14 @@ def test_translation_comes_from_paired_h_not_from_dab():
     target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
     torch.testing.assert_close(target.shift_xy, torch.tensor([[4.0, -2.0], [-2.0, 4.0]]),
                                atol=1e-3, rtol=0)
+    assert target.tile_boundary_mass.max() > 0.8
+    assert target.tile_confidence.max() > 0
+    assert target.tile_confidence.max() < target.tile_similarity.max()
     aligned = spatial_dab_error(rgb_to_dab(render(h, dab, cfg), cfg), target)
     shifted = spatial_dab_error(rgb_to_dab(render(h, translated_dab, cfg), cfg), target)
-    assert torch.all(aligned < 0.003)
+    # Boundary hits are deliberately softened because the true shift may be
+    # larger than the configured search range.
+    assert torch.all(aligned < 0.01)
     assert torch.all(shifted > 0.1)
 
 
@@ -206,6 +211,7 @@ def test_flow_uses_local_error_on_the_existing_rendered_path(monkeypatch):
     assert 0 <= diagnostics["dab_alignment_confident_fraction"] <= 1
     assert 0 <= diagnostics["dab_alignment_similarity_mean"] <= 1
     assert diagnostics["dab_alignment_margin_mean"] >= 0
+    assert 0 <= diagnostics["dab_alignment_boundary_mass_mean"] <= 1
     assert diagnostics["flow_local_dab_loss"] > 0
     model.cfg = replace(cfg, flow_dab_spatial_weight=0.0)
     torch.manual_seed(11)

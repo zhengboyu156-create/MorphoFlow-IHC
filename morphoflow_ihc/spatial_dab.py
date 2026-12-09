@@ -24,6 +24,7 @@ class SpatialDABTarget:
     tile_shifts: torch.Tensor
     tile_similarity: torch.Tensor
     tile_margin: torch.Tensor
+    tile_boundary_mass: torch.Tensor
     tile_confidence: torch.Tensor
     tile_origins: torch.Tensor
 
@@ -90,6 +91,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         tile_shifts = dab.new_zeros((batch, 0, 2))
         tile_similarity = dab.new_ones((batch, 0))
         tile_margin = dab.new_ones((batch, 0))
+        tile_boundary_mass = dab.new_zeros((batch, 0))
         tile_confidence = dab.new_ones((batch, 0))
         tile_origins = torch.zeros((0, 2), device=he.device, dtype=torch.long)
 
@@ -136,6 +138,12 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             tile_similarity, tile_margin, tile_confidence = _alignment_confidence(correlations)
             probabilities = torch.softmax(correlations / _ALIGNMENT_TEMPERATURE, dim=-1)
             offset_tensor = torch.as_tensor(offsets, device=he.device, dtype=torch.long)
+            boundary_offsets = offset_tensor.abs().eq(margin).any(dim=-1).to(probabilities.dtype)
+            tile_boundary_mass = (probabilities * boundary_offsets).sum(dim=-1)
+            # A best match at the search limit may be censored by an actually
+            # larger displacement. Soften its pixel supervision without
+            # rejecting the tile or discarding the coarse-statistics path.
+            tile_confidence = tile_confidence * (1 - 0.5 * tile_boundary_mass)
             expected_offset = torch.einsum("bno,od->bnd", probabilities, offset_tensor.float())
 
             dab_flat = dab[:, 0].reshape(batch, -1)
@@ -175,7 +183,8 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
         return SpatialDABTarget(
             dab, unregistered_dab, weights, confidence, scale, margin, shift_xy,
-            tile_shifts, tile_similarity, tile_margin, tile_confidence, tile_origins,
+            tile_shifts, tile_similarity, tile_margin, tile_boundary_mass,
+            tile_confidence, tile_origins,
         )
 
 
