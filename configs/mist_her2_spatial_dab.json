@@ -69,5 +69,6 @@
   "flow_dab_mass_weight": 0.0,
   "flow_dab_spatial_weight": 0.125,
   "policy_dab_spatial_weight": 0.25,
-  "dab_alignment_max_shift": 4
+  "dab_alignment_max_shift": 4,
+  "dab_alignment_tile_size": 128
 }

@@ -245,7 +245,7 @@ class StainFlow(nn.Module):
                                temperature=self.cfg.nce_temperature,
                                edges=edges)
 
-    def losses(self, image, he, marker, policy=None):
+    def losses(self, image, he, marker, policy=None, *, return_diagnostics=False):
         target = self.flow_target(image)
         t, z, target_velocity = self.matcher.sample_location_and_conditional_flow(
             self.initial_state(he, torch.randn_like(target)), target
@@ -277,6 +277,7 @@ class StainFlow(nn.Module):
         # PatchNCE/PatchGAN see a different distribution from deployment.
         from .trajectory import rgb_to_dab, sample_rgb
         generated = sample_rgb(self, he, marker, torch.randn_like(he), policy)
+        diagnostics = {}
         if self.cfg.flow_dab_spatial_weight:
             with torch.no_grad():
                 local_target = prepare_spatial_dab_target(
@@ -285,6 +286,15 @@ class StainFlow(nn.Module):
             estimated_dab = rgb_to_dab(generated, self.cfg, inward_gradient=self.cfg.stain_inward_gradient)
             local_error = spatial_dab_error(estimated_dab, local_target).mean()
             flow_loss = flow_loss + self.cfg.flow_dab_spatial_weight * local_error
+            diagnostics = {
+                "flow_local_dab_loss": local_error.detach().item(),
+                "dab_alignment_confidence_mean": local_target.confidence.mean().item(),
+                "dab_alignment_confident_fraction": (local_target.confidence >= 0.5).float().mean().item(),
+                "dab_alignment_similarity_mean": (
+                    local_target.tile_confidence.mean().item()
+                    if local_target.tile_confidence.numel() else 1.0
+                ),
+            }
         elif self.cfg.flow_dab_mass_weight:
             # Supervise the actual rendered four-step endpoint already used by
             # PatchNCE and PatchGAN, so the CFM expression term follows the
@@ -296,6 +306,8 @@ class StainFlow(nn.Module):
             )
         nce_loss = (self.morphology_loss(he, generated, reference=image) if self.cfg.nce_weight
                     else flow_loss.new_zeros(()))
+        if return_diagnostics:
+            return flow_loss, nce_loss, generated, diagnostics
         return flow_loss, nce_loss, generated
 
 

@@ -41,6 +41,7 @@ class Config:
     policy_reward_mode: str = "support_amount"
     policy_dab_spatial_weight: float = 0.0
     dab_alignment_max_shift: int = 4
+    dab_alignment_tile_size: int = 128
     policy_total_correction_budget: bool = False
     policy_stain_gamut_guard: bool = False
     nce_weight: float = 0.1
@@ -104,6 +105,9 @@ class Config:
         if (type(self.dab_alignment_max_shift) is not int or self.dab_alignment_max_shift % 2
                 or not 0 <= self.dab_alignment_max_shift <= 8):
             raise ValueError("dab_alignment_max_shift must be an even pixel count between 0 and 8")
+        if (type(self.dab_alignment_tile_size) is not int or self.dab_alignment_tile_size < 16
+                or self.dab_alignment_tile_size % 8):
+            raise ValueError("dab_alignment_tile_size must be a multiple of 8 and at least 16 pixels")
         if (self.flow_region < flow_stride or self.flow_region > self.crop
                 or self.crop % self.flow_region or self.flow_region % flow_stride):
             raise ValueError("flow_region must be a U-Net-stride-aligned divisor of crop")

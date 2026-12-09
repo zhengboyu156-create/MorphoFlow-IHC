@@ -8,8 +8,15 @@ import torch
 from morphoflow_ihc.config import read_config
 from morphoflow_ihc.model import StainFlow
 from morphoflow_ihc.quality import decode_stain_state, stain_basis
-from morphoflow_ihc.spatial_dab import prepare_spatial_dab_target, spatial_dab_error
-from morphoflow_ihc.trajectory import paired_expression_reward_components, rgb_to_dab, reward_reference
+from morphoflow_ihc.spatial_dab import (
+    prepare_spatial_dab_target,
+    spatial_dab_error,
+)
+from morphoflow_ihc.trajectory import (
+    paired_expression_reward_components,
+    rgb_to_dab,
+    reward_reference,
+)
 
 
 def candidate_config(**overrides):
@@ -54,11 +61,52 @@ def test_translation_comes_from_paired_h_not_from_dab():
     he = render(h, torch.zeros_like(h), cfg)
     reference = render(translated_h, translated_dab, cfg)
     target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
-    assert target.shift_xy.tolist() == [[4, -2], [-2, 4]]
+    torch.testing.assert_close(target.shift_xy, torch.tensor([[4.0, -2.0], [-2.0, 4.0]]),
+                               atol=1e-3, rtol=0)
     aligned = spatial_dab_error(rgb_to_dab(render(h, dab, cfg), cfg), target)
     shifted = spatial_dab_error(rgb_to_dab(render(h, translated_dab, cfg), cfg), target)
-    assert torch.all(aligned < 1e-8)
+    assert torch.all(aligned < 0.003)
     assert torch.all(shifted > 0.1)
+
+
+def test_local_alignment_confidence_is_high_on_matching_texture_and_soft_on_blank_tiles():
+    cfg = replace(candidate_config(), crop=128, reward_region=32, overlap=16,
+                  dab_alignment_tile_size=64)
+    marker = torch.zeros(1, dtype=torch.long)
+    h = torch.zeros(1, 1, 128, 128)
+    h[:, :, 8:24, 8:14] = 0.45
+    h[:, :, 17:31, 18:26] = 0.7
+    h[:, :, 42:52, 10:23] = 0.35
+    dab = torch.zeros_like(h)
+    dab[:, :, 10:16, 8:20] = 0.8
+    he = render(h, torch.zeros_like(h), cfg)
+    reference = render(h, dab, cfg)
+    target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
+    assert target.tile_confidence.shape[1] > 1
+    assert target.tile_confidence.max() > 0.8
+    assert target.tile_confidence.min() < 1e-4
+    assert target.confidence.min() == 0
+    assert target.confidence.max() > 0.5
+
+
+def test_ambiguous_registration_uses_local_dab_texture_statistics_without_rejecting_tile():
+    cfg = candidate_config()
+    marker = torch.zeros(1, dtype=torch.long)
+    he = render(torch.full((1, 1, 32, 32), 0.2), torch.zeros(1, 1, 32, 32), cfg)
+    target_dab = torch.zeros(1, 1, 32, 32)
+    target_dab[:, :, 4:8, 4:8] = 0.8
+    reference = render(torch.full_like(target_dab, 0.2), target_dab, cfg)
+    target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
+
+    assert target.confidence.max() == 0  # Blank H structure makes pixel correspondence ambiguous.
+    torch.testing.assert_close(spatial_dab_error(target_dab, target), torch.zeros(1), atol=1e-6, rtol=0)
+    shifted = torch.roll(target_dab, shifts=(4, 4), dims=(-2, -1))
+    torch.testing.assert_close(spatial_dab_error(shifted, target), torch.zeros(1), atol=1e-6, rtol=0)
+
+    # Same local mean but missing within-tile variation must still be penalized.
+    uniform = torch.zeros_like(target_dab)
+    uniform[:, :, :16, :16] = target_dab.sum() / (16 * 16)
+    assert spatial_dab_error(uniform, target).item() > 0.01
 
 
 def test_same_regional_mass_with_wrong_location_loses_reward_and_has_correct_gradients():
@@ -82,7 +130,9 @@ def test_same_regional_mass_with_wrong_location_loses_reward_and_has_correct_gra
         reward_reference(reference, cfg, marker)
     prepared = reward_reference(reference, cfg, marker, he=he)
     assert score(model, correct, reference, marker, prepared=prepared)["reward"].item() == pytest.approx(1.0)
-    assert score(model, wrong, reference, marker, prepared=prepared)["reward"].item() < 0.99
+    wrong_score = score(model, wrong, reference, marker, prepared=prepared)
+    assert wrong_score["reward"].item() < 0.99
+    assert wrong_score["dab_spatial_error"].item() > 0
 
     target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
     predicted = (misplaced + 0.02).requires_grad_()
@@ -114,8 +164,13 @@ def test_flow_uses_local_error_on_the_existing_rendered_path(monkeypatch):
 
     monkeypatch.setattr(trajectory, "sample_rgb", sample_rgb)
     torch.manual_seed(11)
-    with_spatial, _, returned = model.losses(reference, he, marker)
+    with_spatial, _, returned, diagnostics = model.losses(
+        reference, he, marker, return_diagnostics=True
+    )
     assert returned is generated and len(calls) == 1
+    assert 0 <= diagnostics["dab_alignment_confidence_mean"] <= 1
+    assert 0 <= diagnostics["dab_alignment_confident_fraction"] <= 1
+    assert diagnostics["flow_local_dab_loss"] > 0
     model.cfg = replace(cfg, flow_dab_spatial_weight=0.0)
     torch.manual_seed(11)
     base, _, _ = model.losses(reference, he, marker)

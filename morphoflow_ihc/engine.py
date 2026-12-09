@@ -315,7 +315,9 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         policy.requires_grad_(False)
     try:
         with precision(he.device, amp):
-            flow_loss, nce_loss, fake = model.losses(image, he, marker, policy=policy)
+            flow_loss, nce_loss, fake, loss_diagnostics = model.losses(
+                image, he, marker, policy=policy, return_diagnostics=True
+            )
             if critic_enabled:
                 critic_loss = critic_logistic_loss(
                     model.critic(model.critic_reference(image), marker),
@@ -395,7 +397,7 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         if policy is not None:
             for parameter, requires_grad in zip(policy.parameters(), policy_grad_state):
                 parameter.requires_grad_(requires_grad)
-    stats = {"flow_loss": flow_loss.item(), "nce_loss": nce_loss.item(),
+    stats = {**loss_diagnostics, "flow_loss": flow_loss.item(), "nce_loss": nce_loss.item(),
              "critic_loss": critic_loss.item(), "adversarial_loss": adversarial_loss.item(),
              "critic_update_skipped": critic_update_skipped,
              "generator_update_skipped": generator_update_skipped,

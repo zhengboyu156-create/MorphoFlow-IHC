@@ -1,4 +1,4 @@
-"""Local DAB supervision with translation estimated from paired hematoxylin."""
+"""Confidence-weighted local DAB targets for paired serial-section images."""
 
 from dataclasses import dataclass
 
@@ -8,81 +8,209 @@ import torch.nn.functional as F
 from .morphology import hematoxylin_map
 
 
-# Average 2x2 pixels before matching or scoring. Offsets remain in native
-# pixels in the config, while the search and loss use this shared grid.
 _STRIDE = 2
+_ALIGNMENT_TEMPERATURE = 0.05
 
 
 @dataclass(frozen=True)
 class SpatialDABTarget:
     dab: torch.Tensor
+    unregistered_dab: torch.Tensor
     weights: torch.Tensor
+    confidence: torch.Tensor
     scale: torch.Tensor
     margin: int
     shift_xy: torch.Tensor
+    tile_shifts: torch.Tensor
+    tile_confidence: torch.Tensor
+    tile_origins: torch.Tensor
 
 
-def _crop(image, margin, dy=0, dx=0):
-    height, width = image.shape[-2:]
-    return image[..., margin + dy:height - margin + dy, margin + dx:width - margin + dx]
+def _tile_starts(length, tile, stride):
+    if length <= tile:
+        return [0]
+    starts = list(range(0, length - tile + 1, stride))
+    if starts[-1] != length - tile:
+        starts.append(length - tile)
+    return starts
 
 
-def _normalize_structure(image):
-    flattened = image.flatten(start_dim=-3)
-    centered = flattened - flattened.mean(dim=-1, keepdim=True)
-    return F.normalize(centered, dim=-1, eps=1e-6)
+def _raised_cosine(height, width, device):
+    y = torch.hann_window(height, periodic=False, device=device).clamp_min(1e-3)
+    x = torch.hann_window(width, periodic=False, device=device).clamp_min(1e-3)
+    return y[:, None] * x[None, :]
+
+
+def _balanced_pixel_weights(dab, valid, scale):
+    positive = ((dab - scale) / 0.05).sigmoid() * valid
+    negative = (1 - ((dab - scale) / 0.05).sigmoid()) * valid
+    weights = (positive / positive.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8)
+               + negative / negative.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8))
+    return weights / weights.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8)
 
 
 @torch.no_grad()
 def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
-    """Choose one H&E-to-IHC translation per crop before scoring any output."""
+    """Align paired H/DAB structure by small local shifts, with soft confidence.
+
+    The matcher sees only paired H&E/IHC hematoxylin structure. A low or
+    ambiguous correlation continuously reduces local supervision; it never
+    rejects a crop. The coarser regional-mass reward remains available.
+    """
     with torch.autocast(he.device.type, enabled=False):
         dab = F.avg_pool2d(reference_dab.float(), _STRIDE)
+        unregistered_dab = dab.clone()
+        batch, _, height, width = dab.shape
         margin = cfg.dab_alignment_max_shift // _STRIDE
-        if he.shape != reference.shape or min(dab.shape[-2:]) <= 2 * margin:
+        if he.shape != reference.shape or min(height, width) <= 2 * margin:
             raise ValueError("Spatial DAB needs paired images with a nonempty common crop")
+
+        coverage = dab.new_ones((batch, 1, height, width))
+        confidence = coverage.clone()
+        shift_xy = dab.new_zeros((batch, 2))
+        tile_shifts = dab.new_zeros((batch, 0, 2))
+        tile_confidence = dab.new_ones((batch, 0))
+        tile_origins = torch.zeros((0, 2), device=he.device, dtype=torch.long)
+
         if margin:
             def structure(rgb, domain):
                 h = F.avg_pool2d(hematoxylin_map(rgb, cfg, domain), _STRIDE)
                 return h - F.avg_pool2d(h, 5, stride=1, padding=2, count_include_pad=False)
 
-            source = _normalize_structure(_crop(structure(he, "HE"), margin))
+            source = structure(he, "HE")
             target = structure(reference, "IHC")
-            # Put the smallest displacement first so uninformative ties select zero.
+            tile = min(max(8, cfg.dab_alignment_tile_size // _STRIDE), height, width)
+            stride = max(1, tile // 2)
             offsets = sorted(
                 ((dy, dx) for dy in range(-margin, margin + 1)
                  for dx in range(-margin, margin + 1)),
                 key=lambda shift: shift[0] ** 2 + shift[1] ** 2,
             )
-            windows = torch.stack([_crop(target, margin, dy, dx) for dy, dx in offsets], dim=1)
-            correlation = (_normalize_structure(windows) * source[:, None]).sum(dim=-1)
-            selected = torch.as_tensor(offsets, device=he.device)[correlation.argmax(dim=1)]
-            # Gather just the chosen DAB crop. No padding enters the spatial loss.
-            height, width = dab.shape[-2:]
-            rows = torch.arange(margin, height - margin, device=he.device)
-            cols = torch.arange(margin, width - margin, device=he.device)
-            rows = rows[None, :, None] + selected[:, 0, None, None]
-            cols = cols[None, None, :] + selected[:, 1, None, None]
-            batch = torch.arange(dab.shape[0], device=he.device)[:, None, None]
-            dab = dab[batch, 0, rows, cols][:, None]
-            shift_xy = selected.flip(-1) * _STRIDE
-        else:
-            shift_xy = torch.zeros((dab.shape[0], 2), device=he.device, dtype=torch.long)
+            origins = [
+                (y0, x0)
+                for y0 in _tile_starts(height, tile, stride)
+                for x0 in _tile_starts(width, tile, stride)
+            ]
+            origins = torch.as_tensor(origins, device=he.device, dtype=torch.long)
+            inner = tile - 2 * margin
+            coordinates = torch.arange(inner, device=he.device)
+            rows = origins[:, 0, None, None] + margin + coordinates[None, :, None]
+            cols = origins[:, 1, None, None] + margin + coordinates[None, None, :]
+            rows = rows.expand(-1, inner, inner)
+            cols = cols.expand(-1, inner, inner)
+            base_indices = (rows * width + cols).reshape(len(origins), -1)
+            source_flat = source[:, 0].reshape(batch, -1)
+            target_flat = target[:, 0].reshape(batch, -1)
+            source_patches = source_flat[:, base_indices]
+            source_patches = source_patches - source_patches.mean(dim=-1, keepdim=True)
+            source_patches = F.normalize(source_patches, dim=-1, eps=1e-6)
+
+            correlations = []
+            for dy, dx in offsets:
+                target_patches = target_flat[:, base_indices + dy * width + dx]
+                target_patches = target_patches - target_patches.mean(dim=-1, keepdim=True)
+                target_patches = F.normalize(target_patches, dim=-1, eps=1e-6)
+                correlations.append((source_patches * target_patches).sum(dim=-1))
+            correlations = torch.stack(correlations, dim=-1)
+            best_values = correlations.max(dim=-1).values
+            probabilities = torch.softmax(correlations / _ALIGNMENT_TEMPERATURE, dim=-1)
+            offset_tensor = torch.as_tensor(offsets, device=he.device, dtype=torch.long)
+            tile_confidence = best_values.clamp(0, 1)
+            expected_offset = torch.einsum("bno,od->bnd", probabilities, offset_tensor.float())
+
+            dab_flat = dab[:, 0].reshape(batch, -1)
+            sampled = dab.new_zeros((batch, len(origins), base_indices.shape[-1]))
+            expanded_dab = dab_flat[:, None, :].expand(-1, len(origins), -1)
+            for offset_index, (dy, dx) in enumerate(offsets):
+                shifted_indices = (base_indices + dy * width + dx)[None].expand(batch, -1, -1)
+                shifted_dab = torch.gather(expanded_dab, 2, shifted_indices)
+                sampled += shifted_dab * probabilities[..., offset_index, None]
+            window = _raised_cosine(inner, inner, he.device).reshape(1, 1, -1)
+            support = window.expand(batch, len(origins), -1)
+            weighted_confidence = support * tile_confidence[..., None]
+            destinations = base_indices.reshape(1, 1, -1).expand(batch, 1, -1)
+
+            dab_sum = torch.zeros((batch, 1, height * width), device=he.device, dtype=dab.dtype)
+            confidence_sum = torch.zeros_like(dab_sum)
+            window_sum = torch.zeros_like(dab_sum)
+            dab_sum.scatter_add_(2, destinations, (sampled * weighted_confidence).reshape(batch, 1, -1))
+            confidence_sum.scatter_add_(2, destinations, weighted_confidence.reshape(batch, 1, -1))
+            window_sum.scatter_add_(2, destinations, support.reshape(batch, 1, -1))
+            dab_sum = dab_sum.reshape_as(dab)
+            confidence_sum = confidence_sum.reshape_as(dab)
+            window_sum = window_sum.reshape_as(dab)
+            dab = torch.where(confidence_sum > 0,
+                              dab_sum / confidence_sum.clamp_min(1e-8), dab)
+            confidence = (confidence_sum / window_sum.clamp_min(1e-8)).clamp(0, 1)
+            tile_shifts = expected_offset.flip(-1) * _STRIDE
+            tile_origins = origins * _STRIDE
+            shift_weights = tile_confidence[..., None]
+            shift_xy = ((tile_shifts.float() * shift_weights).sum(dim=1)
+                        / shift_weights.sum(dim=1).clamp_min(1e-8))
 
         scale = dab.new_tensor(list(cfg.markers.values()))[marker].view(-1, 1, 1, 1)
-        positive = ((dab - scale) / 0.05).sigmoid()
-        negative = 1 - positive
-        axes = (-2, -1)
-        weights = (positive / positive.sum(dim=axes, keepdim=True).clamp_min(1e-8)
-                   + negative / negative.sum(dim=axes, keepdim=True).clamp_min(1e-8))
-        weights = weights / weights.sum(dim=axes, keepdim=True).clamp_min(1e-8)
-        return SpatialDABTarget(dab, weights, scale, margin, shift_xy)
+        # Keep a local-statistics path active even in tiles whose paired
+        # morphology is ambiguous; confidence controls which spatial scale is
+        # trusted rather than rejecting the tile from supervision.
+        weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
+        return SpatialDABTarget(
+            dab, unregistered_dab, weights, confidence, scale, margin, shift_xy,
+            tile_shifts, tile_confidence, tile_origins,
+        )
+
+
+def _pixel_huber(predicted_dab, target):
+    predicted = F.avg_pool2d(predicted_dab.float(), _STRIDE)
+    if predicted.shape != target.dab.shape:
+        raise ValueError("Predicted and paired DAB maps must have matching geometry")
+    residual = (predicted - target.dab) / target.scale
+    return F.smooth_l1_loss(residual, torch.zeros_like(residual), reduction="none")
+
+
+def spatial_dab_error_map(predicted_dab, target):
+    """Return fine DAB error where aligned and 16 px statistics elsewhere."""
+    with torch.autocast(predicted_dab.device.type, enabled=False):
+        predicted = F.avg_pool2d(predicted_dab.float(), _STRIDE)
+        if predicted.shape != target.dab.shape:
+            raise ValueError("Predicted and paired DAB maps must have matching geometry")
+
+        # Fine pixel correspondence is only trusted in tiles with matching
+        # hematoxylin structure. Ambiguous tiles still supervise local amount
+        # and texture, but do not force a particular membrane pixel to match.
+        fine_error = F.smooth_l1_loss(
+            (predicted - target.dab) / target.scale,
+            torch.zeros_like(predicted), reduction="none",
+        )
+        fine = fine_error * target.weights * target.confidence
+
+        block = max(1, 16 // _STRIDE)
+        pooling = dict(kernel_size=block, stride=block, ceil_mode=True, count_include_pad=False)
+        predicted_mean = F.avg_pool2d(predicted, **pooling)
+        target_mean = F.avg_pool2d(target.unregistered_dab, **pooling)
+        predicted_second = F.avg_pool2d(predicted.square(), **pooling)
+        target_second = F.avg_pool2d(target.unregistered_dab.square(), **pooling)
+        predicted_std = (predicted_second - predicted_mean.square()).clamp_min(1e-8).sqrt()
+        target_std = (target_second - target_mean.square()).clamp_min(1e-8).sqrt()
+        mean_error = F.smooth_l1_loss(
+            (predicted_mean - target_mean) / target.scale,
+            torch.zeros_like(predicted_mean), reduction="none",
+        )
+        texture_error = F.smooth_l1_loss(
+            (predicted_std - target_std) / target.scale,
+            torch.zeros_like(predicted_std), reduction="none",
+        )
+        local_error = mean_error + 0.5 * texture_error
+
+        confidence_block = F.avg_pool2d(target.confidence, **pooling)
+        weight_mass = F.avg_pool2d(target.weights, **pooling)
+        valid_count = F.avg_pool2d(torch.ones_like(target.weights), **pooling) * (block * block)
+        block_weights = weight_mass * valid_count
+        block_density = ((1 - confidence_block) * local_error * block_weights
+                         / valid_count.clamp_min(1))
+        coarse = F.interpolate(block_density, size=predicted.shape[-2:], mode="nearest")
+        return fine + coarse
 
 
 def spatial_dab_error(predicted_dab, target):
-    """Return a per-image balanced Huber error in marker OD units."""
-    with torch.autocast(predicted_dab.device.type, enabled=False):
-        predicted = _crop(F.avg_pool2d(predicted_dab.float(), _STRIDE), target.margin)
-        residual = (predicted - target.dab) / target.scale
-        error = F.smooth_l1_loss(residual, torch.zeros_like(residual), reduction="none")
-        return (error * target.weights).flatten(1).sum(1)
+    """Return balanced per-image local DAB error in marker OD units."""
+    return spatial_dab_error_map(predicted_dab, target).flatten(1).sum(1)
