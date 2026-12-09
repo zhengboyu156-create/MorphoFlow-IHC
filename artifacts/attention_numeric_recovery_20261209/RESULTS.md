@@ -30,4 +30,8 @@ The training attention now uses exact FP32 math SDPA in 256-query chunks for thi
 
 The stable attention path measured 1.189 s for generator/critic update versus 0.854 s in the earlier single-crop breakdown. This is a component-level tradeoff, not a measured end-to-end post-fix epoch speed. The remaining full-path rollout and local-target preparation still need to be included in the resumed-run throughput.
 
-Verification: the new output-and-gradient equivalence test passed, the full suite passed (125 tests), compilation and `git diff --check` passed, and the exact failed-crop CUDA update passed. This is a targeted recovery check, not proof that every training sample is numerically safe or that image quality improves. The formal run must resume from step 943 and remain monitored.
+Verification: the new output-and-gradient equivalence test passed, the full suite passed (125 tests), compilation and `git diff --check` passed, and the exact failed-crop CUDA update passed. This is a targeted recovery check, not proof that every training sample is numerically safe or that image quality improves; the resumed run still requires monitoring.
+
+## Resumed run
+
+Attempt 3 resumed the step-943 checkpoint at 2026-12-09 17:37:42 local time with the same cache, config, seed, FP32 precision and 50-epoch MAPS 40+10 schedule; no time cap is set. The training process was alive at the first status check, stderr was empty, and the GPU reported 87% utilization with 4,823 MiB allocated. The first resumed loss has not yet appeared in the log: the next scheduled progress/checkpoint record is at update 1,943. Completion time remains unknown until post-fix throughput is measured.
