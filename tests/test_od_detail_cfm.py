@@ -5,7 +5,11 @@ import pytest
 import torch
 
 from morphoflow_ihc.config import Config, read_config
-from morphoflow_ihc.model import phase_regional_od_detail_mse, phase_regional_velocity_mse
+from morphoflow_ihc.model import (
+    phase_regional_od_detail_mse,
+    phase_regional_od_unit_sum_mse,
+    phase_regional_velocity_mse,
+)
 from morphoflow_ihc.quality import stain_basis
 
 
@@ -34,6 +38,20 @@ def test_od_detail_cfm_penalizes_stripes_that_cancel_inside_windows():
     assert torch.all((prediction.grad * prediction)[..., 16:-16, 16:-16] > 0)
 
 
+def test_unit_sum_od_cfm_adds_region_and_pixel_errors_without_mixing_coefficients():
+    basis = stain_basis(Config(flow_space="stain"))
+    torch.manual_seed(38)
+    prediction = torch.randn(2, 3, 32, 40)
+    target = torch.randn_like(prediction) * 0.4
+    residual = torch.einsum("ij,bjhw->bihw", basis, prediction - target)
+    regional = phase_regional_velocity_mse(residual, torch.zeros_like(residual), 16, 8)
+    pixel = residual.square().mean()
+
+    loss = phase_regional_od_unit_sum_mse(prediction, target, basis, 16, 8)
+
+    torch.testing.assert_close(loss, regional + pixel)
+
+
 def test_od_detail_candidate_changes_only_cfm():
     configs = Path(__file__).resolve().parents[1] / "configs"
     base = asdict(read_config(configs / "mist_her2_formal_ppo1_dab_axis_pilot.json"))
@@ -41,3 +59,5 @@ def test_od_detail_candidate_changes_only_cfm():
     assert candidate == base | {"flow_objective": "phase_regional_od_detail"}
     with pytest.raises(ValueError, match="requires stain-space flow"):
         Config(flow_objective="phase_regional_od_detail")
+    with pytest.raises(ValueError, match="requires stain-space flow"):
+        Config(flow_objective="phase_regional_od_unit_sum")

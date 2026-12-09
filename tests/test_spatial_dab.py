@@ -28,6 +28,16 @@ def candidate_config(**overrides):
                    overlap=8, channel_mult=(1, 1), **overrides)
 
 
+def test_spatial_dab_profile_uses_unit_coefficients_for_three_generator_objectives():
+    path = Path(__file__).resolve().parents[1] / "configs" / "mist_her2_spatial_dab.json"
+    cfg = read_config(path)
+    assert cfg.flow_objective == "phase_regional_od_unit_sum"
+    assert cfg.flow_dab_spatial_weight == 1.0
+    assert cfg.nce_weight == 1.0
+    assert cfg.adversarial_weight == 1.0
+    assert cfg.flow_dab_mass_weight == 0.0
+
+
 def test_config_rejects_alignment_tiles_without_search_context():
     with pytest.raises(ValueError, match="alignment crop/tile"):
         Config(crop=24, region=8, reward_region=8, flow_region=8, context=16,

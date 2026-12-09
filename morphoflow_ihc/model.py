@@ -78,6 +78,17 @@ def phase_regional_od_detail_mse(prediction, target, basis, window, stride):
         return torch.lerp(regional, residual.square().mean(), 0.125)
 
 
+def phase_regional_od_unit_sum_mse(prediction, target, basis, window, stride):
+    """One stain-flow objective with unit coefficients for region and pixel OD."""
+    if prediction.shape != target.shape or prediction.ndim != 4:
+        raise ValueError("CFM velocity tensors must have identical BCHW shapes")
+    with torch.autocast(prediction.device.type, enabled=False):
+        residual = torch.einsum("ij,bjhw->bihw", basis.float(), prediction.float() - target.float())
+        regional = phase_regional_velocity_mse(residual, torch.zeros_like(residual), window, stride)
+        pixel = residual.square().mean()
+        return regional + pixel
+
+
 def endpoint_dab_mass_mse(prediction, target, dab_scale):
     """Compare rendered-path endpoint DAB abundance on a smooth relative scale."""
     if prediction.shape != target.shape or prediction.ndim != 4 or prediction.shape[1] != 3:
@@ -263,6 +274,11 @@ class StainFlow(nn.Module):
         elif self.cfg.flow_objective == "phase_regional_od_detail":
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
             flow_loss = phase_regional_od_detail_mse(
+                prediction, target_velocity, self.stain_basis, self.cfg.flow_region, stride,
+            )
+        elif self.cfg.flow_objective == "phase_regional_od_unit_sum":
+            stride = 2 ** (len(self.cfg.channel_mult) - 1)
+            flow_loss = phase_regional_od_unit_sum_mse(
                 prediction, target_velocity, self.stain_basis, self.cfg.flow_region, stride,
             )
         elif self.cfg.flow_objective == "phase_regional_white":

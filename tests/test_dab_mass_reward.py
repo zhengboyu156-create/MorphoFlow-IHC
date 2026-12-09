@@ -208,7 +208,11 @@ def test_mass_reward_candidate_trains_saves_and_renders_through_cli(tmp_path, ca
             assert math.isfinite(row["mean_action_dab_spatial_error"])
             assert math.isfinite(row["zero_action_dab_spatial_error"])
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-    assert state["config"]["flow_objective"] == "phase_regional_od_detail"
+    expected_flow_objective = (
+        "phase_regional_od_unit_sum" if profile == "spatial_dab"
+        else "phase_regional_od_detail"
+    )
+    assert state["config"]["flow_objective"] == expected_flow_objective
     assert state["config"]["policy_reward_mode"] == "regional_mass"
     assert state["config"]["flow_dab_spatial_weight"] == cfg.flow_dab_spatial_weight
     assert state["config"]["policy_dab_spatial_weight"] == cfg.policy_dab_spatial_weight

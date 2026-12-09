@@ -6,7 +6,10 @@ import math
 from pathlib import Path
 
 
-FLOW_OBJECTIVES = ("regional", "phase_regional", "phase_regional_white", "phase_regional_od_detail", "pixel")
+FLOW_OBJECTIVES = (
+    "regional", "phase_regional", "phase_regional_white",
+    "phase_regional_od_detail", "phase_regional_od_unit_sum", "pixel",
+)
 
 
 @dataclass
@@ -132,7 +135,9 @@ class Config:
         if type(self.stain_palette_constraint) is not bool or (
                 self.stain_palette_constraint and self.flow_space != "stain"):
             raise ValueError("stain_palette_constraint is a boolean and requires stain-space flow when enabled")
-        if self.flow_objective in {"phase_regional_white", "phase_regional_od_detail"} and self.flow_space != "stain":
+        if self.flow_objective in {
+            "phase_regional_white", "phase_regional_od_detail", "phase_regional_od_unit_sum",
+        } and self.flow_space != "stain":
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:
             raise ValueError("align_auxiliary_gradients must be a boolean")
