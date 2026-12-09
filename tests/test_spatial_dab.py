@@ -230,4 +230,5 @@ def test_inward_gradient_recovers_missing_dab_without_changing_forward_score():
     (grad_after,) = torch.autograd.grad(spatial_dab_error(inward, target).mean(), concentration)
     assert not grad_before.any()
     assert grad_after[0, 0, 4, 4] < 0
-    assert grad_after[0, 0, 8, 8] == 0
+    # RGB/OD round-tripping leaves tiny FP32 residue outside target support.
+    assert abs(grad_after[0, 0, 8, 8].item()) < 1e-8
