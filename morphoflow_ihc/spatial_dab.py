@@ -22,6 +22,8 @@ class SpatialDABTarget:
     margin: int
     shift_xy: torch.Tensor
     tile_shifts: torch.Tensor
+    tile_similarity: torch.Tensor
+    tile_margin: torch.Tensor
     tile_confidence: torch.Tensor
     tile_origins: torch.Tensor
 
@@ -49,6 +51,24 @@ def _balanced_pixel_weights(dab, valid, scale):
     return weights / weights.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8)
 
 
+def _alignment_confidence(correlations):
+    """Return peak similarity, peak margin, and a continuous match confidence.
+
+    A high best correlation is insufficient when several offsets fit equally
+    well. The margin term reduces confidence for repeated or ambiguous
+    structure, while the similarity term rejects weak matches. Neither term
+    makes a hard sample or action decision.
+    """
+    if correlations.shape[-1] < 2:
+        raise ValueError("Alignment confidence needs at least two candidate offsets")
+    top_two = correlations.topk(2, dim=-1).values
+    similarity = top_two[..., 0]
+    margin = (top_two[..., 0] - top_two[..., 1]).clamp_min(0)
+    uniqueness = -torch.expm1(-margin / _ALIGNMENT_TEMPERATURE)
+    confidence = similarity.clamp(0, 1) * uniqueness
+    return similarity, margin, confidence.clamp(0, 1)
+
+
 @torch.no_grad()
 def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
     """Align paired H/DAB structure by small local shifts, with soft confidence.
@@ -65,10 +85,11 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         if he.shape != reference.shape or min(height, width) <= 2 * margin:
             raise ValueError("Spatial DAB needs paired images with a nonempty common crop")
 
-        coverage = dab.new_ones((batch, 1, height, width))
-        confidence = coverage.clone()
+        confidence = dab.new_ones((batch, 1, height, width))
         shift_xy = dab.new_zeros((batch, 2))
         tile_shifts = dab.new_zeros((batch, 0, 2))
+        tile_similarity = dab.new_ones((batch, 0))
+        tile_margin = dab.new_ones((batch, 0))
         tile_confidence = dab.new_ones((batch, 0))
         tile_origins = torch.zeros((0, 2), device=he.device, dtype=torch.long)
 
@@ -112,10 +133,9 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
                 target_patches = F.normalize(target_patches, dim=-1, eps=1e-6)
                 correlations.append((source_patches * target_patches).sum(dim=-1))
             correlations = torch.stack(correlations, dim=-1)
-            best_values = correlations.max(dim=-1).values
+            tile_similarity, tile_margin, tile_confidence = _alignment_confidence(correlations)
             probabilities = torch.softmax(correlations / _ALIGNMENT_TEMPERATURE, dim=-1)
             offset_tensor = torch.as_tensor(offsets, device=he.device, dtype=torch.long)
-            tile_confidence = best_values.clamp(0, 1)
             expected_offset = torch.einsum("bno,od->bnd", probabilities, offset_tensor.float())
 
             dab_flat = dab[:, 0].reshape(batch, -1)
@@ -155,16 +175,8 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
         return SpatialDABTarget(
             dab, unregistered_dab, weights, confidence, scale, margin, shift_xy,
-            tile_shifts, tile_confidence, tile_origins,
+            tile_shifts, tile_similarity, tile_margin, tile_confidence, tile_origins,
         )
-
-
-def _pixel_huber(predicted_dab, target):
-    predicted = F.avg_pool2d(predicted_dab.float(), _STRIDE)
-    if predicted.shape != target.dab.shape:
-        raise ValueError("Predicted and paired DAB maps must have matching geometry")
-    residual = (predicted - target.dab) / target.scale
-    return F.smooth_l1_loss(residual, torch.zeros_like(residual), reduction="none")
 
 
 def spatial_dab_error_map(predicted_dab, target):

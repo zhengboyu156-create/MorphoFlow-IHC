@@ -5,10 +5,11 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from morphoflow_ihc.config import read_config
+from morphoflow_ihc.config import Config, read_config
 from morphoflow_ihc.model import StainFlow
 from morphoflow_ihc.quality import decode_stain_state, stain_basis
 from morphoflow_ihc.spatial_dab import (
+    _alignment_confidence,
     prepare_spatial_dab_target,
     spatial_dab_error,
 )
@@ -24,6 +25,19 @@ def candidate_config(**overrides):
     path = Path(__file__).resolve().parents[1] / "configs" / "mist_her2_spatial_dab.json"
     return replace(read_config(path), crop=32, context=16, region=8, reward_region=16,
                    overlap=8, channel_mult=(1, 1), **overrides)
+
+
+def test_config_rejects_alignment_tiles_without_search_context():
+    with pytest.raises(ValueError, match="alignment crop/tile"):
+        Config(crop=24, region=8, reward_region=8, flow_region=8, context=16,
+               overlap=8, channel_mult=(1, 1), dab_alignment_max_shift=8,
+               dab_alignment_tile_size=16)
+
+    # The minimum valid geometry keeps eight pooled pixels after both shift borders.
+    valid = Config(crop=32, region=8, reward_region=8, flow_region=8, context=16,
+                   overlap=8, channel_mult=(1, 1), dab_alignment_max_shift=8,
+                   dab_alignment_tile_size=32)
+    assert valid.dab_alignment_max_shift == 8
 
 
 def render(hematoxylin, dab, cfg):
@@ -85,9 +99,28 @@ def test_local_alignment_confidence_is_high_on_matching_texture_and_soft_on_blan
     target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
     assert target.tile_confidence.shape[1] > 1
     assert target.tile_confidence.max() > 0.8
+    assert target.tile_similarity.max() > 0.8
+    assert target.tile_margin.max() > 0
     assert target.tile_confidence.min() < 1e-4
     assert target.confidence.min() == 0
     assert target.confidence.max() > 0.5
+
+
+def test_alignment_confidence_requires_both_similarity_and_a_unique_offset():
+    correlations = torch.tensor([
+        [0.95, 0.10, -0.20, -0.10],  # Strong, unambiguous match.
+        [0.95, 0.94, 0.10, 0.00],   # Strong but ambiguous repeated structure.
+        [0.08, 0.07, 0.06, 0.00],   # Weak match, even with a nonzero margin.
+        [0.00, 0.00, 0.00, 0.00],   # Featureless/equal offsets.
+    ])
+    similarity, margin, confidence = _alignment_confidence(correlations)
+
+    torch.testing.assert_close(similarity, torch.tensor([0.95, 0.95, 0.08, 0.0]))
+    assert margin[0] > margin[1] > 0
+    assert confidence[0] > 0.9
+    assert 0 < confidence[1] < confidence[0] * 0.25
+    assert confidence[2] < 0.02
+    assert confidence[3] == 0
 
 
 def test_ambiguous_registration_uses_local_dab_texture_statistics_without_rejecting_tile():
@@ -171,6 +204,8 @@ def test_flow_uses_local_error_on_the_existing_rendered_path(monkeypatch):
     assert returned is generated and len(calls) == 1
     assert 0 <= diagnostics["dab_alignment_confidence_mean"] <= 1
     assert 0 <= diagnostics["dab_alignment_confident_fraction"] <= 1
+    assert 0 <= diagnostics["dab_alignment_similarity_mean"] <= 1
+    assert diagnostics["dab_alignment_margin_mean"] >= 0
     assert diagnostics["flow_local_dab_loss"] > 0
     model.cfg = replace(cfg, flow_dab_spatial_weight=0.0)
     torch.manual_seed(11)

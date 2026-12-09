@@ -297,8 +297,12 @@ class StainFlow(nn.Module):
                 "dab_alignment_confidence_mean": local_target.confidence.mean().item(),
                 "dab_alignment_confident_fraction": (local_target.confidence >= 0.5).float().mean().item(),
                 "dab_alignment_similarity_mean": (
-                    local_target.tile_confidence.mean().item()
-                    if local_target.tile_confidence.numel() else 1.0
+                    local_target.tile_similarity.mean().item()
+                    if local_target.tile_similarity.numel() else 1.0
+                ),
+                "dab_alignment_margin_mean": (
+                    local_target.tile_margin.mean().item()
+                    if local_target.tile_margin.numel() else 1.0
                 ),
             }
         elif self.cfg.flow_dab_mass_weight:

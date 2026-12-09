@@ -113,6 +113,11 @@ class Config:
             raise ValueError("flow_region must be a U-Net-stride-aligned divisor of crop")
         if self.crop < 24 or self.crop % (2 ** (len(self.channel_mult) - 1)):
             raise ValueError("crop is too small for PatchGAN or incompatible with U-Net downsampling")
+        alignment_tile = min(max(8, self.dab_alignment_tile_size // 2), self.crop // 2)
+        if alignment_tile - self.dab_alignment_max_shift < 8:
+            raise ValueError(
+                "DAB alignment crop/tile must leave at least 8 pooled pixels after the shift border"
+            )
         if self.context <= self.region or self.context % self.region:
             raise ValueError("context must span multiple region cells")
         if not 0 <= self.overlap < self.crop:
