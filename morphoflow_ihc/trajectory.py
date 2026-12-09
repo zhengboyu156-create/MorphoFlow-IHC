@@ -206,14 +206,20 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
             )
         return model.render_state(next_state)
 
-    prepared = reward_reference(reference, cfg, marker, he=h)
+    reference_dab = rgb_to_dab(reference, cfg).detach()
+    prepared = reward_reference(reference, cfg, marker, he=h, target_dab=reference_dab)
     baseline = finish_tail(baseline_state)
-    baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
-    fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region)
+    baseline_dab = rgb_to_dab(baseline, cfg)
+    baseline_reward = paired_expression_reward(
+        model, baseline, reference, marker, prepared=prepared, estimated_dab=baseline_dab
+    )
+    fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
+                                     target_dab=reference_dab)
     baseline_support = paired_expression_reward_components(
-        model, baseline, reference, marker, prepared=fine_prepared
+        model, baseline, reference, marker, prepared=fine_prepared, estimated_dab=baseline_dab
     )["support_score"]
-    baseline_white = paired_tissue_white_fraction(baseline, reference, cfg)
+    tissue_mask = reference_tissue_mask(reference, cfg)
+    baseline_white = paired_tissue_white_fraction(baseline, reference, cfg, tissue_mask=tissue_mask)
     rewards = []
     quality_weights = []
     for action in actions:
@@ -221,11 +227,16 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference):
             model, base, action, state=selected_state, dt=dt
         )
         rendered = finish_tail(next_state)
-        rewards.append(paired_expression_reward(model, rendered, reference, marker, prepared=prepared))
+        rendered_dab = rgb_to_dab(rendered, cfg)
+        rewards.append(paired_expression_reward(
+            model, rendered, reference, marker, prepared=prepared, estimated_dab=rendered_dab
+        ))
         candidate_support = paired_expression_reward_components(
-            model, rendered, reference, marker, prepared=fine_prepared
+            model, rendered, reference, marker, prepared=fine_prepared, estimated_dab=rendered_dab
         )["support_score"]
-        candidate_white = paired_tissue_white_fraction(rendered, reference, cfg)
+        candidate_white = paired_tissue_white_fraction(
+            rendered, reference, cfg, tissue_mask=tissue_mask
+        )
         quality_weights.append(soft_quality_weight(
             candidate_support, candidate_white, baseline_support, baseline_white
         ))
@@ -296,15 +307,20 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
         epsilons.append(epsilon)
 
     full_rgb = model.render_state(state)
-    prepared = reward_reference(reference, cfg, marker, he=h)
+    reference_dab = rgb_to_dab(reference, cfg).detach()
+    prepared = reward_reference(reference, cfg, marker, he=h, target_dab=reference_dab)
+    full_dab = rgb_to_dab(full_rgb, cfg)
+    # Reuse the same endpoint decomposition for coarse reward and fine support.
     full_reward = paired_expression_reward(
-        model, full_rgb, reference, marker, prepared=prepared
+        model, full_rgb, reference, marker, prepared=prepared, estimated_dab=full_dab
     )
-    fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region)
+    fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
+                                     target_dab=reference_dab)
     full_support = paired_expression_reward_components(
-        model, full_rgb, reference, marker, prepared=fine_prepared
+        model, full_rgb, reference, marker, prepared=fine_prepared, estimated_dab=full_dab
     )["support_score"]
-    full_white = paired_tissue_white_fraction(full_rgb, reference, cfg)
+    tissue_mask = reference_tissue_mask(reference, cfg)
+    full_white = paired_tissue_white_fraction(full_rgb, reference, cfg, tissue_mask=tissue_mask)
 
     baselines, advantages, quality_weights = [], [], []
     for ablated_step in range(cfg.ode_steps):
@@ -323,14 +339,19 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference):
                 model, base, action, state=counterfactual_state, dt=dt
             )
         counterfactual_rgb = model.render_state(counterfactual_state)
+        counterfactual_dab = rgb_to_dab(counterfactual_rgb, cfg)
         baseline_reward = paired_expression_reward(
-            model, counterfactual_rgb, reference, marker, prepared=prepared
+            model, counterfactual_rgb, reference, marker, prepared=prepared,
+            estimated_dab=counterfactual_dab,
         )
         advantage = full_reward - baseline_reward
         baseline_support = paired_expression_reward_components(
-            model, counterfactual_rgb, reference, marker, prepared=fine_prepared
+            model, counterfactual_rgb, reference, marker, prepared=fine_prepared,
+            estimated_dab=counterfactual_dab,
         )["support_score"]
-        baseline_white = paired_tissue_white_fraction(counterfactual_rgb, reference, cfg)
+        baseline_white = paired_tissue_white_fraction(
+            counterfactual_rgb, reference, cfg, tissue_mask=tissue_mask
+        )
         quality_weight = soft_quality_weight(
             full_support, full_white, baseline_support, baseline_white
         )
@@ -378,8 +399,8 @@ def action_distribution(mean, std):
     return Independent(Normal(mean.float(), std), reinterpreted_batch_ndims=3)
 
 
-def reward_reference(reference, cfg, marker, *, window=None, he=None):
-    target = rgb_to_dab(reference, cfg).detach()
+def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab=None):
+    target = (rgb_to_dab(reference, cfg) if target_dab is None else target_dab).detach()
     spatial = None
     # Explicit windows are used by the support diagnostics. Prepare the local
     # term only for the main reward, once per paired crop.
@@ -410,9 +431,10 @@ def _regional_mass_statistics(predicted_amounts, target_amounts, valid, scale):
     return distance, torch.stack(biases).mean(0)
 
 
-def _paired_expression_reward(model, generated, reference, marker, *, prepared=None, he=None, components=False):
+def _paired_expression_reward(model, generated, reference, marker, *, prepared=None, he=None,
+                              estimated_dab=None, components=False):
     cfg = model.cfg
-    estimated = rgb_to_dab(generated, cfg)
+    estimated = rgb_to_dab(generated, cfg) if estimated_dab is None else estimated_dab
     if prepared is None:
         prepared = reward_reference(reference, cfg, marker, he=he)
     thresholds, pool, valid, target_fractions, target_amounts, active_windows, spatial = prepared
@@ -467,32 +489,47 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
     return result
 
 
-def paired_expression_reward(model, generated, reference, marker, *, prepared=None, he=None):
+def paired_expression_reward(model, generated, reference, marker, *, prepared=None, he=None,
+                             estimated_dab=None):
     """Configured regional DAB reward from paired IHC.
 
     Coarse regional pooling reduces sensitivity to local serial-section shifts;
     it does not establish exact cell-wise correspondence or correct large warps.
     """
-    return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, he=he)
+    return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, he=he,
+                                     estimated_dab=estimated_dab)
 
 
-def paired_expression_reward_components(model, generated, reference, marker, *, prepared=None, he=None):
+def paired_expression_reward_components(model, generated, reference, marker, *, prepared=None, he=None,
+                                        estimated_dab=None):
     """Return the training reward and regional support/amount diagnostics."""
-    return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, he=he, components=True)
+    return _paired_expression_reward(model, generated, reference, marker, prepared=prepared, he=he,
+                                     estimated_dab=estimated_dab, components=True)
 
 
-def paired_tissue_white_fraction(generated, reference, cfg):
+def reference_tissue_mask(reference, cfg):
+    """Compute the paired reference tissue mask once for reuse across rollouts."""
+    if reference.ndim != 4 or reference.shape[1] != 3:
+        raise ValueError("Tissue mask expects BCHW RGB reference images")
+    with torch.autocast(reference.device.type, enabled=False):
+        ref_rgb = ((reference.float() + 1) / 2).clamp(0, 1)
+        ref_od = -torch.log((ref_rgb * 255 + 1) / 256)
+        return ref_od.amax(dim=1, keepdim=True) >= cfg.tissue_od
+
+
+def paired_tissue_white_fraction(generated, reference, cfg, *, tissue_mask=None):
     """Measure the inference PNG white boundary on reference-tissue pixels."""
     if generated.shape != reference.shape or generated.ndim != 4 or generated.shape[1] != 3:
         raise ValueError("White-clipping gate expects paired BCHW RGB images")
+    if tissue_mask is None:
+        tissue_mask = reference_tissue_mask(reference, cfg)
+    elif tissue_mask.shape != generated[:, :1].shape or tissue_mask.device != generated.device:
+        raise ValueError("Precomputed tissue mask must match the paired image batch and device")
     with torch.autocast(generated.device.type, enabled=False):
-        ref_rgb = ((reference.float() + 1) / 2).clamp(0, 1)
-        ref_od = -torch.log((ref_rgb * 255 + 1) / 256)
-        tissue = ref_od.amax(dim=1, keepdim=True) >= cfg.tissue_od
         pred_u8 = ((generated.float().clamp(-1, 1) + 1) * 127.5).round()
         white = (pred_u8 >= 255).any(dim=1, keepdim=True)
-        numerator = (white & tissue).flatten(1).sum(1).float()
-        denominator = tissue.flatten(1).sum(1).clamp_min(1).float()
+        numerator = (white & tissue_mask).flatten(1).sum(1).float()
+        denominator = tissue_mask.flatten(1).sum(1).clamp_min(1).float()
         return numerator / denominator
 
 
@@ -513,61 +550,54 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise):
     """Compare deployment and zero actions at the same state on the same batch."""
     if model.cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}:
         guided, baseline = sample_policy_pair(model, he, marker, noise, policy)
-        prepared = reward_reference(reference, model.cfg, marker, he=he)
-        mass_stats = {}
-        if model.cfg.policy_reward_mode == "regional_mass":
-            guided_stats = paired_expression_reward_components(model, guided, reference, marker, prepared=prepared)
-            baseline_stats = paired_expression_reward_components(model, baseline, reference, marker, prepared=prepared)
-            guided_reward, baseline_reward = guided_stats["reward"], baseline_stats["reward"]
-            guided_bias = guided_stats["dab_mean_signed_error"]
-            baseline_bias = baseline_stats["dab_mean_signed_error"]
-            mass_stats = {
-                "mean_action_dab_mean_signed_error": guided_bias.mean().item(),
-                "zero_action_dab_mean_signed_error": baseline_bias.mean().item(),
-                "mean_action_dab_mean_abs_error": guided_bias.abs().mean().item(),
-                "zero_action_dab_mean_abs_error": baseline_bias.abs().mean().item(),
-            }
-            if model.cfg.policy_dab_spatial_weight:
-                mass_stats.update(
-                    mean_action_dab_spatial_error=guided_stats["dab_spatial_error"].mean().item(),
-                    zero_action_dab_spatial_error=baseline_stats["dab_spatial_error"].mean().item(),
-                )
-        else:
-            guided_reward = paired_expression_reward(model, guided, reference, marker, prepared=prepared)
-            baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
-        fine = reward_reference(reference, model.cfg, marker, window=model.cfg.region)
-        guided_support = paired_expression_reward_components(
-            model, guided, reference, marker, prepared=fine
-        )["support_score"]
-        baseline_support = paired_expression_reward_components(
-            model, baseline, reference, marker, prepared=fine
-        )["support_score"]
-        return {
-            "mean_action_reward": guided_reward.mean().item(),
-            "zero_action_reward": baseline_reward.mean().item(),
-            "mean_minus_zero_reward": (guided_reward - baseline_reward).mean().item(),
-            "mean_minus_zero_fine_support_score": (guided_support - baseline_support).mean().item(),
-            "mean_vs_zero_rgb01_mae": ((guided.float() - baseline.float()).abs().mean() / 2).item(),
-            **mass_stats,
-        }
-    times = grid(model, noise)
-    state, base, observation = policy_state(model, policy, he, marker, noise, times)
-    action = policy_mean_action(policy, observation, model.cfg)
-    guided = finish_action(model, he, marker, times, state, base, action)
-    baseline = finish_action(model, he, marker, times, state, base, torch.zeros_like(action))
-    prepared = reward_reference(reference, model.cfg, marker, he=he)
-    guided_reward = paired_expression_reward(model, guided, reference, marker, prepared=prepared)
-    baseline_reward = paired_expression_reward(model, baseline, reference, marker, prepared=prepared)
-    fine = reward_reference(reference, model.cfg, marker, window=model.cfg.region)
-    guided_support = paired_expression_reward_components(model, guided, reference, marker, prepared=fine)["support_score"]
-    baseline_support = paired_expression_reward_components(model, baseline, reference, marker, prepared=fine)["support_score"]
-    return {
-        "mean_action_reward": guided_reward.mean().item(),
-        "zero_action_reward": baseline_reward.mean().item(),
-        "mean_minus_zero_reward": (guided_reward - baseline_reward).mean().item(),
+    else:
+        times = grid(model, noise)
+        state, base, observation = policy_state(model, policy, he, marker, noise, times)
+        action = policy_mean_action(policy, observation, model.cfg)
+        guided = finish_action(model, he, marker, times, state, base, action)
+        baseline = finish_action(model, he, marker, times, state, base, torch.zeros_like(action))
+
+    cfg = model.cfg
+    reference_dab = rgb_to_dab(reference, cfg).detach()
+    prepared = reward_reference(reference, cfg, marker, he=he, target_dab=reference_dab)
+    fine = reward_reference(reference, cfg, marker, window=cfg.region, target_dab=reference_dab)
+    guided_dab, baseline_dab = rgb_to_dab(guided, cfg), rgb_to_dab(baseline, cfg)
+    guided_stats = paired_expression_reward_components(
+        model, guided, reference, marker, prepared=prepared, estimated_dab=guided_dab
+    )
+    baseline_stats = paired_expression_reward_components(
+        model, baseline, reference, marker, prepared=prepared, estimated_dab=baseline_dab
+    )
+    guided_support = paired_expression_reward_components(
+        model, guided, reference, marker, prepared=fine, estimated_dab=guided_dab
+    )["support_score"]
+    baseline_support = paired_expression_reward_components(
+        model, baseline, reference, marker, prepared=fine, estimated_dab=baseline_dab
+    )["support_score"]
+    diagnostics = {
+        "mean_action_reward": guided_stats["reward"].mean().item(),
+        "zero_action_reward": baseline_stats["reward"].mean().item(),
+        "mean_minus_zero_reward": (
+            guided_stats["reward"] - baseline_stats["reward"]
+        ).mean().item(),
         "mean_minus_zero_fine_support_score": (guided_support - baseline_support).mean().item(),
         "mean_vs_zero_rgb01_mae": ((guided.float() - baseline.float()).abs().mean() / 2).item(),
     }
+    if cfg.policy_reward_mode == "regional_mass":
+        guided_bias = guided_stats["dab_mean_signed_error"]
+        baseline_bias = baseline_stats["dab_mean_signed_error"]
+        diagnostics.update({
+            "mean_action_dab_mean_signed_error": guided_bias.mean().item(),
+            "zero_action_dab_mean_signed_error": baseline_bias.mean().item(),
+            "mean_action_dab_mean_abs_error": guided_bias.abs().mean().item(),
+            "zero_action_dab_mean_abs_error": baseline_bias.abs().mean().item(),
+        })
+        if cfg.policy_dab_spatial_weight:
+            diagnostics.update({
+                "mean_action_dab_spatial_error": guided_stats["dab_spatial_error"].mean().item(),
+                "zero_action_dab_spatial_error": baseline_stats["dab_spatial_error"].mean().item(),
+            })
+    return diagnostics
 
 
 def collect(model, policy, he, reference, marker, *, direct=False):

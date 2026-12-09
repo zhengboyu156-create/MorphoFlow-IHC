@@ -19,6 +19,10 @@ from morphoflow_ihc.trajectory import (
     paired_expression_reward_components,
     policy_mean_action,
     policy_update,
+    reference_tissue_mask,
+    reward_reference,
+    rgb_to_dab,
+    paired_tissue_white_fraction,
 )
 
 
@@ -67,6 +71,38 @@ def test_mass_reward_penalizes_moving_stain_even_if_image_mean_is_unchanged():
     empty = render(torch.zeros_like(dab), cfg)
     assert paired_expression_reward(model, empty, empty, marker).item() == pytest.approx(1)
     assert paired_expression_reward(model, true, empty, marker).item() < 1
+
+
+def test_reusing_dab_targets_and_tissue_mask_preserves_rewards_exactly():
+    cfg = mass_config()
+    model = SimpleNamespace(cfg=cfg)
+    marker = torch.zeros(2, dtype=torch.long)
+    generator = torch.Generator().manual_seed(4321)
+    reference = torch.rand((2, 3, 32, 32), generator=generator).mul(2).sub(1)
+    generated = torch.rand((2, 3, 32, 32), generator=generator).mul(2).sub(1)
+    he = torch.rand((2, 3, 32, 32), generator=generator).mul(2).sub(1)
+    reference_dab = rgb_to_dab(reference, cfg)
+    generated_dab = rgb_to_dab(generated, cfg)
+
+    for window in (None, cfg.region):
+        kwargs = {"he": he} if window is None else {}
+        original = reward_reference(reference, cfg, marker, window=window, **kwargs)
+        cached = reward_reference(reference, cfg, marker, window=window,
+                                  target_dab=reference_dab, **kwargs)
+        original_score = paired_expression_reward_components(
+            model, generated, reference, marker, prepared=original
+        )
+        cached_score = paired_expression_reward_components(
+            model, generated, reference, marker, prepared=cached, estimated_dab=generated_dab
+        )
+        assert original_score.keys() == cached_score.keys()
+        for name in original_score:
+            torch.testing.assert_close(original_score[name], cached_score[name], rtol=0, atol=0)
+
+    tissue = reference_tissue_mask(reference, cfg)
+    expected = paired_tissue_white_fraction(generated, reference, cfg)
+    reused = paired_tissue_white_fraction(generated, reference, cfg, tissue_mask=tissue)
+    torch.testing.assert_close(expected, reused, rtol=0, atol=0)
 
 
 def test_full_path_mass_ppo_preserves_the_scale_of_counterfactual_differences():

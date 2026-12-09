@@ -874,6 +874,7 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data(rewar
     from unittest.mock import patch
 
     from morphoflow_ihc.model import StainFlow
+    from morphoflow_ihc import trajectory
     from morphoflow_ihc.trajectory import policy_update, sample_full_path_counterfactual
 
     torch.set_num_threads(2)
@@ -892,10 +893,17 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data(rewar
     marker = torch.zeros(1, dtype=torch.long)
     noise = torch.rand_like(he).mul(2).sub(1)
     torch.manual_seed(46)
-    with patch.object(model, "velocity", wraps=model.velocity) as velocity:
+    with patch.object(model, "velocity", wraps=model.velocity) as velocity, \
+            patch.object(trajectory, "rgb_to_dab", wraps=trajectory.rgb_to_dab) as dab_projection, \
+            patch.object(trajectory, "reference_tissue_mask",
+                         wraps=trajectory.reference_tissue_mask) as tissue_mask:
         experience = sample_full_path_counterfactual(model, policy, he, marker, noise, reference)
         # Four original steps plus three, two, one and zero suffix steps.
         assert velocity.call_count == 10
+        # One reference projection, one for each of the five terminal paths.
+        assert dab_projection.call_count == 1 + cfg.ode_steps + 1
+        # The reference tissue mask is shared by the full path and all ablations.
+        assert tissue_mask.call_count == 1
     observations, means, actions, log_probs, advantages, baselines, quality_weights = experience
     assert observations.shape == (4, 1, 13, 4, 4)
     assert means.shape == actions.shape == (4, 1, 1, 4, 4)
