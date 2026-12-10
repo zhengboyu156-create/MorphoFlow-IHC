@@ -1,0 +1,266 @@
+{
+  "schema": "morphoflow.flow_step48000_maps_eval.v1",
+  "evaluation_date": "2026-12-10",
+  "cohort": {
+    "dataset": "MIST-HER2",
+    "split": "official test",
+    "pairs": 1000,
+    "native_size_px": [
+      1024,
+      1024
+    ],
+    "manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+    "matched_stem_sha256": "a47a9ac7f92f668788afc9110d85c67cff02df068181f6e43b8e57446d5e11f5"
+  },
+  "checkpoint": {
+    "stage": "rl",
+    "step": 48000,
+    "epoch_equivalent": 10.34037052994399,
+    "training_log_epoch": 11,
+    "exact_epoch10_boundary_step": 46420,
+    "exact_epoch10_checkpoint_found": false,
+    "checkpoint_sha256": "03b441e19a86235b284a30abf05c7f367d6c6ddc9bfa0e6ca3459e3a88dff7d4",
+    "training_run_dir": "D:\\2222\\formal_spatial_dab_weight0125_fp32_seed1234_20261209_retry_manifest",
+    "evaluated_snapshot": "D:\\2222\\morphoflow_epoch10_step48000_maps_eval_20261210\\snapshot\\checkpoint_step48000.pt",
+    "seed": 1234,
+    "precision": "FP32_no_TF32",
+    "device": "NVIDIA GeForce RTX 5070 Ti"
+  },
+  "training_source": {
+    "branch": "fix/flow-dab-weight-0125-20261209",
+    "code_commit": "194f05f0d9dab91045bced99485c4376d48e2551",
+    "config_file": "configs/mist_her2_spatial_dab.json",
+    "config_file_sha256": "e7aa526ecc3ae108ae8424613ba1801adfe8240d71c4a2a4494b2e8f4c21b9c9",
+    "effective_config": {
+      "markers": {
+        "HER2": 0.35
+      },
+      "pixel_size_um": 0.4661,
+      "crop": 512,
+      "region": 32,
+      "reward_region": 128,
+      "flow_region": 16,
+      "flow_objective": "phase_regional_od_unit_sum",
+      "flow_dab_mass_weight": 0.0,
+      "flow_dab_spatial_weight": 0.125,
+      "align_auxiliary_gradients": true,
+      "antialias_resampling": true,
+      "flow_space": "stain",
+      "stain_inward_gradient": true,
+      "stain_source_noise": 0.05,
+      "stain_palette_constraint": false,
+      "edge_aware_patchnce": true,
+      "context": 128,
+      "overlap": 64,
+      "channels": 32,
+      "channel_mult": [
+        1,
+        2,
+        2,
+        4
+      ],
+      "residual_blocks": 1,
+      "ode_steps": 4,
+      "action_step": 2,
+      "policy_trajectory_mode": "full_path_counterfactual",
+      "policy_control_space": "dab_only",
+      "policy_reward_mode": "regional_mass",
+      "policy_dab_spatial_weight": 0.25,
+      "dab_alignment_max_shift": 4,
+      "dab_alignment_tile_size": 128,
+      "policy_total_correction_budget": true,
+      "policy_stain_gamut_guard": false,
+      "nce_weight": 1.0,
+      "morphology_width": 32,
+      "morphology_channels": 64,
+      "patch_projection_dim": 128,
+      "nce_patches": 64,
+      "nce_temperature": 0.07,
+      "adversarial_weight": 1.0,
+      "critic_lr": 0.0002,
+      "critic_label_smoothing": 0.1,
+      "tissue_od": 0.1,
+      "stain_h": [
+        0.65,
+        0.704,
+        0.286
+      ],
+      "stain_e": [
+        0.072,
+        0.99,
+        0.105
+      ],
+      "stain_d": [
+        0.268,
+        0.57,
+        0.776
+      ],
+      "intensity_weight": 0.2,
+      "action_std": 0.2,
+      "velocity_limit": 1,
+      "velocity_rms_floor": 0.05,
+      "min_reward_spread": 1e-05,
+      "trajectory_candidates": 4,
+      "ppo_clip": 0.15,
+      "flow_lr": 0.0002,
+      "rl_lr": 1e-05
+    },
+    "run": {
+      "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+      "seed": 1234,
+      "batch": 1,
+      "amp": "torch.float32",
+      "comparison_protocol": "maps-mist-her2-v1",
+      "policy_trajectory_mode": "full_path_counterfactual",
+      "training_manifest_sha256": "bba26774d5047b08607e592c7bd01055106174475e1ba7c82d76c67277098ff0",
+      "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+      "train_pairs": 4642,
+      "training_augmentation": "paired-native-random-crop-horizontal-flip",
+      "tf32": false,
+      "schedule": "joint_flow_ppo_each_batch_v1",
+      "epochs": 50,
+      "decay_epochs": 10,
+      "objective": "ppo",
+      "policy_weight_decay": 0.0,
+      "full_path_ppo_update": "factorized_cellwise_credit_v1"
+    }
+  },
+  "evaluation": {
+    "script": "scripts/evaluate_maps.py",
+    "script_commit": "194f05f0d9dab91045bced99485c4376d48e2551",
+    "script_sha256": "12bb1f391524f4aa2a6f60e467da59a0eb4377742819dd3578b9614f86d50c56",
+    "pytorch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "fid_backend": "0.3.0",
+    "fid_dimensions": 2048,
+    "noise_seed_policy": "per-pair SHA-256",
+    "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+    "fiji_exit_codes": [
+      0,
+      1
+    ],
+    "fiji_completion_markers": {
+      "reference_rows": 1000,
+      "generated_rows": 1000
+    },
+    "all_fiji_images_1024x1024_8bit": true
+  },
+  "metrics": {
+    "SSIM": 0.14736957518658692,
+    "PSNR": 12.596333372505839,
+    "FID": 137.66609729685365,
+    "Rave": 0.5389581986466434
+  },
+  "Rave_components": {
+    "Rc": 0.7448304041136541,
+    "Rp": 0.33308599317963267
+  },
+  "diagnostics": {
+    "tissue_white_fraction": 0.05747461301686526,
+    "tissue_white_evaluable_pairs": 1000,
+    "tissue_od": 0.1
+  },
+  "stain_distribution_metrics": {
+    "dab_global_mean_abs_error": 0.2754885123409548,
+    "dab_global_mean_signed_error": 0.11736341989482146,
+    "dab_histogram_wasserstein": 0.2969436467184104,
+    "dab_block_mean_mae_4x4": 0.30190808773913885,
+    "dab_expression_weighted_mae_4x4": 0.3168582754841557,
+    "dab_block_positive_fraction_mae_4x4": 0.35619819112318485,
+    "dab_block_mean_mae_8x8": 0.32103103108581943,
+    "dab_expression_weighted_mae_8x8": 0.3472134832325792,
+    "dab_block_positive_fraction_mae_8x8": 0.37530510191076416,
+    "dab_block_mean_mae_16x16": 0.344434240020694,
+    "dab_expression_weighted_mae_16x16": 0.38462662349146676,
+    "dab_block_positive_fraction_mae_16x16": 0.4001948890050328,
+    "dab_reference_tissue_pixels_total": 936373015
+  },
+  "comparisons": {
+    "maps_epoch10": {
+      "SSIM": 0.17602912770356624,
+      "PSNR": 13.612630333901288,
+      "FID": 72.89224295361174,
+      "Rave": 0.6310821573665807
+    },
+    "flow_step34000": {
+      "SSIM": 0.1965031454983393,
+      "PSNR": 12.973584505922014,
+      "FID": 88.8401673501699,
+      "Rave": 0.5800018130555995
+    },
+    "flow_step48000": {
+      "SSIM": 0.14736957518658692,
+      "PSNR": 12.596333372505839,
+      "FID": 137.66609729685365,
+      "Rave": 0.5389581986466434
+    },
+    "flow_step48000_minus_step34000": {
+      "SSIM": -0.04913357031175239,
+      "PSNR": -0.3772511334161752,
+      "FID": 48.82592994668374,
+      "Rave": -0.0410436144089561
+    }
+  },
+  "coverage_checks": {
+    "prediction_pngs": 1000,
+    "per_image_metric_rows": 1000,
+    "reference_fiji_rows": 1000,
+    "generated_fiji_rows": 1000,
+    "all_filename_stem_sets_equal": true,
+    "fiji_generated_exit_code": 1,
+    "fiji_generated_output_complete": true,
+    "stderr_traceback": false
+  },
+  "notes": [
+    "Checkpoint is step 48000, about 10.34 epochs, not the exact tenth-epoch boundary.",
+    "Intermediate evaluation on the official test cohort; descriptive monitoring only.",
+    "Fiji generated invocation returned exit code 1, but completion marker, row count, unique stems, dimensions and bit depth passed.",
+    "No weights or prediction images are included in this Git artifact."
+  ],
+  "files": {
+    "checkpoint_config.json": {
+      "bytes": 1602,
+      "sha256": "67dce39704327aac2c7b5a1b299837b05e8910fe4b626eaa78168620d7193089"
+    },
+    "generated_fiji.csv": {
+      "bytes": 70665,
+      "sha256": "8f82adb3efc2ac6fda15d774cac0a0c5bdd0466adc5d33d5e863f5c5f2bb2186"
+    },
+    "generated_fiji.csv.done": {
+      "bytes": 5,
+      "sha256": "83c02ac2d48c863dab2ccf6870455aadfc2cec073b8db269b517c879d76aa6d9"
+    },
+    "maps_fiji_intden.ijm": {
+      "bytes": 1413,
+      "sha256": "2e4582194f0f5e144edfe0f55a985edd145853a87b7b1348797ffd98f705d185"
+    },
+    "per_image_metrics.csv": {
+      "bytes": 383982,
+      "sha256": "5d54c06fecf28508a35cae4926993758464767e2e10ab9ae865042d46542470e"
+    },
+    "prediction_provenance.json": {
+      "bytes": 426434,
+      "sha256": "89d4f581a75ca03647f9993d7fb7083f15c83e18a181b2d5e2100d1eb35ead9c"
+    },
+    "reference_fiji.csv": {
+      "bytes": 70087,
+      "sha256": "da62fbba51e8297b99432eeed8dd2a145eeda81dc728639fb3a5ea4d24cefeb1"
+    },
+    "reference_fiji.csv.done": {
+      "bytes": 5,
+      "sha256": "83c02ac2d48c863dab2ccf6870455aadfc2cec073b8db269b517c879d76aa6d9"
+    },
+    "RESULTS.md": {
+      "bytes": 2489,
+      "sha256": "409850c751c30ba6d1925757bc3f5784321c22be618d159a45f84fba848d4161"
+    },
+    "summary.json": {
+      "bytes": 5372,
+      "sha256": "431701745d3b890770329d5ce3e433b8c7473c7bee39157ca9dbe7e13c27665c"
+    },
+    "training_launch_manifest.json": {
+      "bytes": 787,
+      "sha256": "dcbe7a30abab33e34f6376a1ec22beccc10b83e49dbbfaa21d4d83d26489fe0a"
+    }
+  }
+}
