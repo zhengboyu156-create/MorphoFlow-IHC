@@ -1,0 +1,110 @@
+{
+  "cohort": "official_test",
+  "manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+  "matched_stem_sha256": "a47a9ac7f92f668788afc9110d85c67cff02df068181f6e43b8e57446d5e11f5",
+  "excluded_pairs": [],
+  "checkpoint_sha256": "551e089d0a84dddbda8ed3508ac6d0f973d1b94117143777546f1eefd7ddb93c",
+  "checkpoint_stage": "rl",
+  "checkpoint_step": 69000,
+  "training_run": {
+    "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+    "seed": 1234,
+    "batch": 1,
+    "amp": "torch.float32",
+    "comparison_protocol": "maps-mist-her2-v1",
+    "policy_trajectory_mode": "full_path_counterfactual",
+    "training_manifest_sha256": "bba26774d5047b08607e592c7bd01055106174475e1ba7c82d76c67277098ff0",
+    "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+    "train_pairs": 4642,
+    "training_augmentation": "paired-native-random-crop-horizontal-flip",
+    "tf32": false,
+    "schedule": "joint_flow_ppo_each_batch_v1",
+    "epochs": 50,
+    "decay_epochs": 10,
+    "objective": "ppo",
+    "policy_weight_decay": 0.0,
+    "full_path_ppo_update": "factorized_cellwise_credit_v1"
+  },
+  "policy_enabled": true,
+  "protect_policy_white": false,
+  "comparison_protocol": null,
+  "maps_source_commit": "38074ab423a69401a4f4aa8885b01d6250b1a054",
+  "inference_precision": "FP32_no_TF32",
+  "seed": 1234,
+  "noise_seed_policy": "per-pair SHA-256",
+  "torch": "2.7.1+cu128",
+  "cuda": "12.8",
+  "device": "NVIDIA GeForce RTX 5070 Ti",
+  "inference_code_sha256": {
+    "scripts\\evaluate_maps.py": "12bb1f391524f4aa2a6f60e467da59a0eb4377742819dd3578b9614f86d50c56",
+    "morphoflow_ihc\\__init__.py": "8264e4fa34a4a501f85ecf394713fac74164da4d7a4f8f2e423c377cbbae2b4a",
+    "morphoflow_ihc\\__main__.py": "87542982f474f2d3ba4df407bb248a2a04224155d522841128b131e6c561b7f3",
+    "morphoflow_ihc\\cli.py": "f3bea5d1f86ea06c4b488ed46fb19e63d62135b86504b5044079886128f4d713",
+    "morphoflow_ihc\\config.py": "e080d1205c6aaca61a4ce18a40703762a2033c7b3f47393414c9eae714705148",
+    "morphoflow_ihc\\data.py": "d10b3b074e118c0aafc8d7205432f63ece584aeb13d2b3490648bfe320cf7689",
+    "morphoflow_ihc\\engine.py": "9ef67c74d1b08e5d4d5da494d29ba7175ba68e6603a53c3843e0e37251d54088",
+    "morphoflow_ihc\\maps_protocol.py": "c6318c48bdb222f87d7c5bc6f979cc5bfa8f87407babca4719f16455959f1366",
+    "morphoflow_ihc\\model.py": "0a8d7283c1ed29b0c29201a4ece96a0944aa01cde62b99e3a2272ba844362cd3",
+    "morphoflow_ihc\\morphology.py": "c75f71a342fbb5f3c3badf80c4b7979b3a3b5bee135c464196838f8eb6268987",
+    "morphoflow_ihc\\patchnce.py": "4a10048afd7b4391136c90774b5ec71052e4b5d7c12c57256a6a844f76aa0d6d",
+    "morphoflow_ihc\\quality.py": "9086e2579f416e2f725f565b49a0609870ad209ab7773301b93b466910ff097b",
+    "morphoflow_ihc\\spatial_dab.py": "33d58cc36a257f28957ca33cf09f7506c28f30d69670c16cec61e606b7c0525c",
+    "morphoflow_ihc\\stain_metrics.py": "4218aa0269713f11649c0e3523e30375fe867da35e0c0975f82fc1ba1fcb3912",
+    "morphoflow_ihc\\stains.py": "7e385e1915cec0551f4fa21606dd63cc12be5e6b4772fcc0925d5526858f37d1",
+    "morphoflow_ihc\\trajectory.py": "caa0cc7171617da6eb2f6b56941142be4c91c1bfc7a9f9bfd52e23766b69f703"
+  },
+  "n_pairs": 1000,
+  "native_size_px": [
+    1024,
+    1024
+  ],
+  "metrics": {
+    "SSIM": 0.21795869910365046,
+    "PSNR": 14.425006898993688,
+    "FID": 104.77995588413899,
+    "Rave": 0.6083890929714665
+  },
+  "stain_distribution_metrics": {
+    "dab_global_mean_abs_error": 0.18880521583287263,
+    "dab_global_mean_signed_error": -0.09633337335055714,
+    "dab_histogram_wasserstein": 0.19371426120959578,
+    "dab_block_mean_mae_4x4": 0.20069798193406313,
+    "dab_expression_weighted_mae_4x4": 0.22832952937573664,
+    "dab_block_positive_fraction_mae_4x4": 0.18970527596465706,
+    "dab_block_mean_mae_8x8": 0.21129170309787343,
+    "dab_expression_weighted_mae_8x8": 0.2557968233905941,
+    "dab_block_positive_fraction_mae_8x8": 0.20850457681196377,
+    "dab_block_mean_mae_16x16": 0.22428698130583294,
+    "dab_expression_weighted_mae_16x16": 0.2881947939791048,
+    "dab_block_positive_fraction_mae_16x16": 0.23129248717460618,
+    "dab_reference_tissue_pixels_total": 936373015
+  },
+  "stain_metric_scope": "Paired-image diagnostics: DAB amount/histogram and coarse blocks; not cell-level or membrane localization. Serial-section registration can affect scores.",
+  "Rave_components": {
+    "Rc": 0.7668427484089247,
+    "Rp": 0.4499354375340083
+  },
+  "diagnostics": {
+    "tissue_white_fraction": 4.263860813257323e-05,
+    "tissue_white_evaluable_pairs": 1000,
+    "tissue_od": 0.1
+  },
+  "backend": {
+    "pytorch-fid": "0.3.0",
+    "FID_dimensions": 2048,
+    "torchvision": "0.22.1+cu128",
+    "scikit-image": "0.26.0",
+    "scipy": "1.17.1",
+    "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+    "opencv": "5.0.0",
+    "fiji_calibration": "Uncalibrated OD",
+    "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+    "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+    "fiji_exit_codes": [
+      0,
+      1
+    ]
+  },
+  "prediction_provenance_sha256": "0a5cac070d9c17c8a3bdb8104e75cc8585eff6bef333a27dc1e3c87bc962daf3",
+  "per_image_metrics_sha256": "ba83c907d854314c4bc15d924226bcb6fa4142fc5b031be9678fe4e3c2407426"
+}

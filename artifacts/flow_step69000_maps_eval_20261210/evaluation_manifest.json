@@ -1,0 +1,42 @@
+{
+  "requested_checkpoint_epoch": 14,
+  "tested_checkpoint_step": 69000,
+  "epoch_equivalent": 14.864282636794485,
+  "training_log_epoch_label": 15,
+  "exact_epoch14_boundary_step": 64988,
+  "exact_epoch14_checkpoint_available": false,
+  "reason_exact_checkpoint_unavailable": "Only a rolling checkpoint saved every 1000 updates was retained; the available checkpoint had advanced to step 69000.",
+  "checkpoint_sha256": "551e089d0a84dddbda8ed3508ac6d0f973d1b94117143777546f1eefd7ddb93c",
+  "checkpoint_stage": "rl",
+  "dataset": "MIST-HER2 official test split",
+  "pairs": 1000,
+  "image_size": "1024x1024 native",
+  "evaluation_protocol": "MAPS-MIST-HER2 v1",
+  "seed": 1234,
+  "inference_precision": "FP32, TF32 disabled",
+  "noise": "deterministic per-pair SHA-256",
+  "evaluation_source_commit": "194f05f0d9dab91045bced99485c4376d48e2551",
+  "maps_source_commit": "38074ab423a69401a4f4aa8885b01d6250b1a054",
+  "training_code_commit": "194f05f0d9dab91045bced99485c4376d48e2551",
+  "training_config": "configs/mist_her2_spatial_dab.json",
+  "training_config_sha256": "e7aa526ecc3ae108ae8424613ba1801adfe8240d71c4a2a4494b2e8f4c21b9c9",
+  "runtime": {
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "fiji": "D:\\Fiji\\Fiji\\fiji-windows-x64.exe"
+  },
+  "integrity": {
+    "prediction_pngs": 1000,
+    "per_image_metric_rows": 1000,
+    "reference_fiji_rows": 1000,
+    "generated_fiji_rows": 1000,
+    "reference_fiji_done_count": 1000,
+    "generated_fiji_done_count": 1000,
+    "all_names_unique_and_matched": true,
+    "fiji_dimensions_bitdepth_area_valid": true,
+    "evaluation_process_exit_code": 0,
+    "fiji_exit_codes_reference_generated": [0, 1]
+  },
+  "artifacts_excluded": ["checkpoint weights", "prediction image files"]
+}
