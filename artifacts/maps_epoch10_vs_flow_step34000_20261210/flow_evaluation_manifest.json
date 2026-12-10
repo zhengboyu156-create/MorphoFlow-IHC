@@ -1,0 +1,12 @@
+{
+  "checkpoint_step": 34000,
+  "epoch_equivalent": 7.324429,
+  "epoch_label": 8,
+  "checkpoint_sha256": "9a6a05738c64e0c89dcb60b6fef3b83f05559e39261030c164af6ae278288dcd",
+  "official_pairs": 1000,
+  "seed": 1234,
+  "policy": "enabled",
+  "metrics": "SSIM,PSNR,FID,Fiji_Rave",
+  "comparison": "interim checkpoint evaluation; MAPS epoch-50 admission flag intentionally omitted",
+  "started_at": "2026-12-10T09:57:07.8370777+08:00"
+}

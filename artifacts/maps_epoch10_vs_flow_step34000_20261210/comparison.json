@@ -1,0 +1,157 @@
+{
+  "schema": "morphoflow.maps_epoch10_vs_flow_step34000.v1",
+  "evaluation_date": "2026-12-10",
+  "dataset": {
+    "name": "MIST-HER2",
+    "split": "TrainValAB valA/valB, 1000 filename pairs",
+    "n_pairs": 1000,
+    "native_size_px": [
+      1024,
+      1024
+    ],
+    "matched_filename_stem_sha256": "a47a9ac7f92f668788afc9110d85c67cff02df068181f6e43b8e57446d5e11f5",
+    "flow_matched_stem_sha256": "a47a9ac7f92f668788afc9110d85c67cff02df068181f6e43b8e57446d5e11f5",
+    "same_filename_set": true,
+    "source_images_bytewise_match_across_roots": true,
+    "source_roots": {
+      "maps": "D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB",
+      "flow": "D:\\2222\\datasets\\MIST_HER2"
+    }
+  },
+  "checkpoints": {
+    "maps": {
+      "method": "MAPS-GAN Original V3 position-off",
+      "epoch": 10,
+      "seed": 1234,
+      "path": "D:\\xuniranse\\MIST\\HER2-003\\HER2\\HER2_MAPS_V3_ORIGINAL_POSITION_OFF_20261106\\maps_v3_original_mist_position_off_40plus10_seed1234\\10_net_G.pth",
+      "sha256": "17575b562131ca3fb51e4826d7b9f5ab22f76cbc8de57d692f98ddb69be52ca6",
+      "source_tree": "D:\\xuniranse\\MAPS-V3\\BCI_MAPS_CGA_UNIFORM_BES1_1_0_CDM2_REL1_0P5_0P5_40PLUS10_SEED1234_20261127\\source",
+      "source_audit": "144/146 files match launch certificate; two differences are launch/preflight scripts"
+    },
+    "flow_matching": {
+      "stage": "rl",
+      "step": 34000,
+      "epoch_equivalent": 7.324429125376993,
+      "training_log_epoch": 8,
+      "exact_epoch7_checkpoint_available": false,
+      "seed": 1234,
+      "path": "D:\\2222\\morphoflow_checkpoint_step34000_maps_eval_20261210\\snapshot\\checkpoint_step34000.pt",
+      "sha256": "9a6a05738c64e0c89dcb60b6fef3b83f05559e39261030c164af6ae278288dcd",
+      "train_pairs_per_epoch": 4642,
+      "training_run_dir": "D:\\2222\\formal_spatial_dab_weight0125_fp32_seed1234_20261209_retry_manifest",
+      "code_commit": "194f05f0d9dab91045bced99485c4376d48e2551",
+      "code_branch": "fix/flow-dab-weight-0125-20261209",
+      "config_file": "configs/mist_her2_spatial_dab.json",
+      "config_sha256": "e7aa526ecc3ae108ae8424613ba1801adfe8240d71c4a2a4494b2e8f4c21b9c9",
+      "effective_weights": {
+        "flow_dab_spatial_weight": 0.125,
+        "flow_dab_mass_weight": 0.0,
+        "policy_dab_spatial_weight": 0.25,
+        "policy_control_space": "dab_only",
+        "policy_trajectory_mode": "full_path_counterfactual"
+      },
+      "checkpoint_retained_locally": true,
+      "snapshot_note": "Evaluation used the hash-verified step-34000 snapshot. The live training output formal.pt is mutable and may advance."
+    }
+  },
+  "metrics": {
+    "maps": {
+      "SSIM": 0.17602912770356624,
+      "PSNR": 13.612630333901288,
+      "FID": 72.89224295361174,
+      "Rc": 0.8868804688418991,
+      "Rp": 0.37528384589126224,
+      "Rave": 0.6310821573665807
+    },
+    "flow_matching": {
+      "SSIM": 0.1965031454983393,
+      "PSNR": 12.973584505922014,
+      "FID": 88.8401673501699,
+      "Rc": 0.885767473562743,
+      "Rp": 0.2742361525484559,
+      "Rave": 0.5800018130555995
+    }
+  },
+  "protocol": {
+    "ssim_psnr": "per-image RGB skimage metrics, uint8 data_range=255, arithmetic mean",
+    "fid": "pytorch-fid InceptionV3 2048-d features, 1000 generated vs 1000 real images",
+    "rave": "(Rc+Rp)/2; Rc is mean per-pair grayscale Pearson between generated IHC and source H&E; Rp is Pearson correlation of reference and generated Fiji H-DAB IntDen vectors",
+    "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+    "fiji_rows_per_condition": 1000,
+    "fid_backend_flow": "0.3.0",
+    "fid_dimensions": 2048
+  },
+  "deltas_maps_minus_flow": {
+    "SSIM": -0.020474017794773064,
+    "PSNR": 0.6390458279792739,
+    "FID": -15.947924396558165,
+    "Rave": 0.051080344310981185
+  },
+  "limitations": [
+    "one checkpoint/seed per method; descriptive only",
+    "flow step 34000 is about 7.32 epoch-equivalents, not exact epoch 7",
+    "training methods and update counts differ; no module-level causal attribution"
+  ],
+  "files": {
+    "direct_fiji_intden.ijm": {
+      "bytes": 1413,
+      "sha256": "2e4582194f0f5e144edfe0f55a985edd145853a87b7b1348797ffd98f705d185"
+    },
+    "flow_evaluation_manifest.json": {
+      "bytes": 433,
+      "sha256": "9aadb12f958da07ea1f3046a5e4980c94940c5ad860fd34521d9208a9461f73c"
+    },
+    "flow_step34000_fiji_generated.csv": {
+      "bytes": 69991,
+      "sha256": "4ff53efc2884115d49197a3313e229e244486b512246e44e53bdb3ea0a84648b"
+    },
+    "flow_step34000_per_image_metrics.csv": {
+      "bytes": 389126,
+      "sha256": "665e4000918c08da5b9123c44ccfba9f375f1fee77198168d4548357c2f2a5a7"
+    },
+    "flow_step34000_summary.json": {
+      "bytes": 5377,
+      "sha256": "c5f23d82057026a98550078de564c84fabceee6413ac3ade57b5ed90654982e7"
+    },
+    "flow_training_launch_manifest.json": {
+      "bytes": 787,
+      "sha256": "dcbe7a30abab33e34f6376a1ec22beccc10b83e49dbbfaa21d4d83d26489fe0a"
+    },
+    "maps_epoch10_fiji_generated.csv": {
+      "bytes": 70084,
+      "sha256": "473801a2bd64e295af3e9de0a658d26a6cb6f238e92cd43c038845a0abfe2055"
+    },
+    "maps_epoch10_fiji_generated.csv.done": {
+      "bytes": 5,
+      "sha256": "83c02ac2d48c863dab2ccf6870455aadfc2cec073b8db269b517c879d76aa6d9"
+    },
+    "maps_epoch10_inference.stdout.log": {
+      "bytes": 30482,
+      "sha256": "6fc9ae285933b8f8b513127236bd52479a3caeabda7c70154e76d9bd3b7a7906"
+    },
+    "maps_epoch10_metrics.json": {
+      "bytes": 159291,
+      "sha256": "f98b9f66008e512d90ee5aef1439d4394e6749dadb7742347bd5846feb1f62ac"
+    },
+    "maps_epoch10_metrics.stdout.log": {
+      "bytes": 627,
+      "sha256": "e5aa1a586d357927f11d14f05237d13062802f72e0c6970f9c0d920095781f2e"
+    },
+    "maps_launch_certificate.json": {
+      "bytes": 15549,
+      "sha256": "33a0668f80478f7c8a6fc57aadc18a16bf55259e8f8d3ee325f8c926bcabf3c6"
+    },
+    "maps_val_opt.txt": {
+      "bytes": 7948,
+      "sha256": "c0225861af60b89b74aa756309c1a9c32605ef492f109c5618c7be26c2587fe7"
+    },
+    "reference_fiji.csv": {
+      "bytes": 70087,
+      "sha256": "da62fbba51e8297b99432eeed8dd2a145eeda81dc728639fb3a5ea4d24cefeb1"
+    },
+    "RESULTS.md": {
+      "bytes": 3105,
+      "sha256": "79948baf508861e78e613f5594241592dc60dd9316328a26b6be81b9b291c143"
+    }
+  }
+}

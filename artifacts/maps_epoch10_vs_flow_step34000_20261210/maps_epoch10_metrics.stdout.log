@@ -1,0 +1,29 @@
+Paired metrics: 100/1000
+Paired metrics: 200/1000
+Paired metrics: 300/1000
+Paired metrics: 400/1000
+Paired metrics: 500/1000
+Paired metrics: 600/1000
+Paired metrics: 700/1000
+Paired metrics: 800/1000
+Paired metrics: 900/1000
+Paired metrics: 1000/1000
+Calculating FID on cuda:0
+{
+  "image_count": 1000,
+  "metrics": {
+    "PSNR": {
+      "mean": 13.612630333901288,
+      "std": 2.1930844612566593
+    },
+    "SSIM": {
+      "mean": 0.17602912770356624,
+      "std": 0.06005158495796943
+    },
+    "R_content_gray": {
+      "mean": 0.8868804688418991,
+      "std": 0.025434239988343776
+    },
+    "FID": 72.89224295361174
+  }
+}

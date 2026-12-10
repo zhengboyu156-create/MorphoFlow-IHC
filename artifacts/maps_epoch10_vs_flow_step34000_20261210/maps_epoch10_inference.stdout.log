@@ -1,0 +1,424 @@
+----------------- Options ---------------
+                     CACM: 1.0
+                 CUT_mode: CUT
+                    GBCLM: 1.0
+                     LDAM: 1.0
+   ablation_fake_dataroot: None
+               batch_size: 1
+          checkpoints_dir: D:\xuniranse\MIST\HER2-003\HER2\HER2_MAPS_V3_ORIGINAL_POSITION_OFF_20261106	[default: ./checkpoints]
+                conv_type: tag
+                crop_size: 1024                          	[default: 512]
+                 dataroot: D:\xuniranse\MIST\HER2-003\HER2\TrainValAB	[default: placeholder]
+             dataset_mode: aligned                       	[default: unaligned]
+                direction: AtoB
+          display_winsize: 256
+               easy_label: experiment_name
+                    epoch: 10                            	[default: latest]
+                     eval: True                          	[default: False]
+       exclude_split_json:
+expression_benchmark_split_without_groups: False
+     expression_dab_scale: 0.3
+ expression_dab_threshold: 0.2
+expression_preflight_max_hours: 72.0
+expression_preflight_overfit_steps: 100
+expression_preflight_steps: 200
+       expression_regions: auto
+    expression_scale_json:
+expression_source_metadata:
+expression_spatial_scales: 32,64
+   expression_temperature: 0.04
+expression_warmup_fraction: 0.1
+       expression_weights: .25,.25,.5
+        expression_window: 128
+        flip_equivariance: False
+                  gpu_ids: 0
+ i1_activation_checkpoint: False
+i1_allow_untrained_correspondence: False
+       i1_assignment_mode: adaptive
+              i1_beta_pos: 1.0
+    i1_constrained_update: False
+i1_constraint_backtrack_steps: 6
+ i1_constraint_metric_eps: 1e-08
+  i1_constraint_tolerance: 0.0
+i1_correspondence_checkpoint: None
+i1_correspondence_projection_checkpoint: None
+       i1_descriptor_mode: legacy
+  i1_global_mmd_positions: 0
+     i1_global_mmd_weight: 0.1
+      i1_hierarchy_margin: 0.01
+       i1_mmd_cached_grad: True
+        i1_mmd_chunk_size: 512
+     i1_mmd_max_positions: 0
+ i1_mmd_region_group_size: 8
+           i1_mmd_samples: 0
+             i1_mmd_sigma: 1.0
+   i1_mmd_update_features: False
+        i1_null_threshold: 0.5
+        i1_position_kappa: 0.25
+         i1_refine_ratios: 0.5,0.5,0.5
+     i1_reuse_he_features: True
+  i1_selective_projection: True
+ i1_use_background_filter: False
+i1_use_pretrained_correspondence: False
+         i1_warmup_epochs: 5
+                    i2_fd: False
+     i2_fd_covariance_eps: 1e-05
+         i2_fd_init_epoch: 50
+          i2_fd_init_from:
+        i2_fd_min_samples: 1024
+  i2_fd_normalization_eps: 0.01
+         i2_fd_queue_size: 4096
+          i2_fd_reference:
+               i2_rgb_mmd: False
+    i2_rgb_mmd_chunk_size: 256
+          i2_rgb_mmd_pool: 16
+         i2_rgb_mmd_sigma: 1.0
+                 i3_joint: False
+ i3_joint_warmup_fraction: 0.1
+   i3_region_brown_margin: 0.02
+i3_region_brown_tolerance: 0.02
+i3_region_color_temperature: 0.01
+i3_region_contrast_temperature: 0.1
+i3_region_contrast_weight: 1.0
+  i3_region_dab_threshold: 0.2
+  i3_region_feature_layer: 16
+      i3_region_fod_alpha: 1.8
+       i3_region_fod_beta: 0.2
+       i3_region_fod_bins: 20
+     i3_region_fod_blocks: 4
+   i3_region_fod_hist_max: 2.718281828459045
+    i3_region_fod_regions: auto
+     i3_region_fod_weight: 1.0
+i3_region_generation_weight: 1.0
+          i3_region_graph: False
+         i3_region_hidden: 64
+           i3_region_hops: 2
+   i3_region_label_policy: binary
+i3_region_local_support_pixels: 3
+      i3_region_max_nodes: 256
+i3_region_min_reference_fraction: 0.5
+i3_region_min_tissue_fraction: 0.2
+ i3_region_mine_neighbors: 4
+i3_region_negative_mean_dab: 0.05
+      i3_region_neighbors: 4
+i3_region_prediction_weight: 1.0
+i3_region_presence_weight: 1.0
+ i3_region_spatial_radius: 4
+ i3_region_spatial_weight: 1.0
+ i3_region_support_pixels: 4
+    i3_region_temperature: 0.04
+i3_region_warmup_fraction: 0.1
+i3_region_weak_brown_margin: 0.005
+i3_region_weak_dab_threshold: 0.1
+         i3_region_window: 32
+            i4_chunk_size: 128
+       i4_conditional_mmd: False
+                init_gain: 0.02
+                init_type: xavier
+                 input_nc: 3
+                  isTrain: False                         	[default: None]
+               lambda_GAN: 1.0
+               lambda_NCE: 1.0
+        lambda_expression: 1.0
+             lambda_i2_fd: 1.0
+        lambda_i2_rgb_mmd: 1.0
+          lambda_i3_joint: 1.0
+   lambda_i3_region_graph: 0.1
+lambda_i4_conditional_mmd: 1.0
+           lambda_ours_i1: 0.1
+           lambda_ours_i2: 1.0
+           lambda_ours_i3: 1.0
+         lambda_ours_pair: 1.0
+     lambda_ours_residual: 0.0
+    lambda_ours_structure: 0.0
+                load_size: 1024                          	[default: 512]
+      maps_pair_objective: v1
+   maps_strict_data_check: False
+     maps_v2_amount_scale: 1.0
+maps_v2_amount_temperature: 0.04
+    maps_v2_amount_weight: 1.0
+maps_v2_cdm_global_weight: 0.5
+maps_v2_cdm_region_weight: 0.25
+ maps_v2_cdm_worst_weight: 0.25
+     maps_v2_spatial_pool: 2
+   maps_v2_spatial_weight: 0.1
+  maps_v3_boundary_radius: 2
+  maps_v3_position_radius: 1
+     maps_v3_region_scale: 64.0
+ maps_v5_calibration_json:
+ maps_v6_calibration_json:
+         max_dataset_size: inf
+                    model: m2plgan                       	[default: cut]
+               n_layers_D: 5                             	[default: 3]
+                     name: maps_v3_original_mist_position_off_40plus10_seed1234	[default: experiment_name]
+                    nce_T: 0.07
+                  nce_idt: True
+nce_includes_all_negatives_from_minibatch: False
+               nce_layers: 0,4,8,12,16
+                      ndf: 32                            	[default: 64]
+                     netD: n_layers                      	[default: basic]
+                     netF: mlp_sample
+                  netF_nc: 256
+                     netG: resnet_6blocks                	[default: resnet_9blocks]
+                      ngf: 64
+             no_antialias: False
+          no_antialias_up: False
+               no_dropout: True
+                  no_flip: False
+                    normD: instance
+                    normG: instance
+              num_patches: 256
+                 num_test: 1000                          	[default: 50]
+              num_threads: 0                             	[default: 4]
+           ours_basic_gan: False
+ ours_correction_channels: 32
+          ours_expression: False
+                  ours_i1: False
+        ours_i2_max_delta: 0.1
+                  ours_i3: False
+        ours_i3_max_delta: 0.05
+ours_unknown_fallback_weight: 0.35
+                output_nc: 3
+       pair_manifest_json:
+      pair_match_cycle_px: 4.0
+pair_match_fine_tolerance_px: 2.0
+        pair_match_margin: 0.01
+     pair_match_max_error: 0.2
+  pair_match_patch_radius: 2
+        pair_match_radius: 4
+pair_match_scale_consistency_px: 4.0
+        pair_match_stride: 2
+   pair_match_temperature: 0.1
+pair_match_texture_threshold: 0.0001
+     pair_region_cycle_px: 10.0
+    pair_region_max_error: 0.24
+ pair_region_patch_radius: 4
+       pair_region_radius: 2
+       pair_region_stride: 8
+ pair_route_class_weights: 1.0,1.0,0.5
+        pair_routing_mode: None
+                patchsize: 64
+              patchwpatch: False
+                    phase: val                           	[default: test]
+              pixelwpiexl: False
+                pool_size: 0
+               preprocess: none                          	[default: resize_and_crop]
+         random_scale_max: 3.0
+              results_dir: D:\2222\maps_her2_epoch10_vs_flow_step34000_20261210_eval\predictions	[default: ./results/MIST/BCI]
+                     seed: 1234
+           serial_batches: False
+stylegan2_G_num_downsampling: 1
+                   suffix:
+ unified_pair_supervision: False
+                  verbose: False
+              weight_norm: spectral                      	[default: none]
+----------------- End -------------------
+dataset [AlignedDataset] was created
+opt.lambda_NCE: 1.0
+[M2PLGAN] effective pair routing mode: legacy
+model [M2PLGANModel] was created
+loading the model from D:\xuniranse\MIST\HER2-003\HER2\HER2_MAPS_V3_ORIGINAL_POSITION_OFF_20261106\maps_v3_original_mist_position_off_40plus10_seed1234\10_net_G.pth
+---------- Networks initialized -------------
+[Network G] Total number of parameters : 7.838 M
+-----------------------------------------------
+creating web directory D:\2222\maps_her2_epoch10_vs_flow_step34000_20261210_eval\predictions\maps_v3_original_mist_position_off_40plus10_seed1234\val_10
+processing (0000)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\100M2004069_10_9.jpg']
+processing (0005)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\100M2004069_19_30.jpg']
+processing (0010)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\100M2004069_25_27.jpg']
+processing (0015)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\100M2004069_32_27.jpg']
+processing (0020)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\10M2102916_10_18.jpg']
+processing (0025)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\10M2102916_14_4.jpg']
+processing (0030)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\10M2102916_21_22.jpg']
+processing (0035)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\10M2102916_33_33.jpg']
+processing (0040)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\10M2102916_38_19.jpg']
+processing (0045)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\12M2102884_8_9.jpg']
+processing (0050)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\14M2102785_20_11.jpg']
+processing (0055)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\14M2102785_22_21.jpg']
+processing (0060)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\14M2102785_24_18.jpg']
+processing (0065)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\15M2102762_11_21.jpg']
+processing (0070)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\15M2102762_18_18.jpg']
+processing (0075)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\15M2102762_23_10.jpg']
+processing (0080)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\15M2102762_2_22.jpg']
+processing (0085)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\16M2102718_10_24.jpg']
+processing (0090)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\16M2102718_16_16.jpg']
+processing (0095)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\16M2102718_23_10.jpg']
+processing (0100)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\19M2102438_11_20.jpg']
+processing (0105)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\19M2102438_20_23.jpg']
+processing (0110)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\19M2102438_30_8.jpg']
+processing (0115)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\19M2102438_8_10.jpg']
+processing (0120)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\22M2102266_16_11.jpg']
+processing (0125)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\22M2102266_19_18.jpg']
+processing (0130)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\22M2102266_22_20.jpg']
+processing (0135)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\23M2102136_11_10.jpg']
+processing (0140)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\23M2102136_17_14.jpg']
+processing (0145)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\23M2102136_28_15.jpg']
+processing (0150)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\23M2102136_37_15.jpg']
+processing (0155)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\25M2102060_15_23.jpg']
+processing (0160)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\25M2102060_6_15.jpg']
+processing (0165)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\27M2102007_10_16.jpg']
+processing (0170)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\27M2102007_13_20.jpg']
+processing (0175)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\27M2102007_20_30.jpg']
+processing (0180)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\27M2102007_5_31.jpg']
+processing (0185)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\27M2102007_9_32.jpg']
+processing (0190)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\28M2101987_14_25.jpg']
+processing (0195)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\28M2101987_23_25.jpg']
+processing (0200)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\28M2101987_31_31.jpg']
+processing (0205)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\28M2101987_8_16.jpg']
+processing (0210)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\2M2103108_13_17.jpg']
+processing (0215)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\2M2103108_20_22.jpg']
+processing (0220)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\2M2103108_28_17.jpg']
+processing (0225)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\2M2103108_6_14.jpg']
+processing (0230)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\30M2101953_12_19.jpg']
+processing (0235)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\30M2101953_16_14.jpg']
+processing (0240)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\30M2101953_18_12.jpg']
+processing (0245)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\30M2101953_7_18.jpg']
+processing (0250)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\31M2101871_12_15.jpg']
+processing (0255)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\31M2101871_31_12.jpg']
+processing (0260)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\31M2101871_37_19.jpg']
+processing (0265)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\31M2101871_5_19.jpg']
+processing (0270)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\33M2101839_10_6.jpg']
+processing (0275)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\33M2101839_13_15.jpg']
+processing (0280)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\33M2101839_5_10.jpg']
+processing (0285)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\35M2101733_3_15.jpg']
+processing (0290)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\35M2101733_7_4.jpg']
+processing (0295)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\39M2101576_18_18.jpg']
+processing (0300)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\39M2101576_24_20.jpg']
+processing (0305)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\40M2101566_16_27.jpg']
+processing (0310)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\40M2101566_22_20.jpg']
+processing (0315)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\40M2101566_35_16.jpg']
+processing (0320)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\40M2101566_43_27.jpg']
+processing (0325)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\44M2101492_18_29.jpg']
+processing (0330)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\44M2101492_22_24.jpg']
+processing (0335)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\44M2101492_25_23.jpg']
+processing (0340)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\44M2101492_3_31.jpg']
+processing (0345)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\44M2101492_8_19.jpg']
+processing (0350)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\45M2101377_19_17.jpg']
+processing (0355)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\45M2101377_34_32.jpg']
+processing (0360)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\46M2101353_19_11.jpg']
+processing (0365)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\46M2101353_22_23.jpg']
+processing (0370)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\46M2101353_27_21.jpg']
+processing (0375)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\46M2101353_30_20.jpg']
+processing (0380)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\47M2101316_10_27.jpg']
+processing (0385)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\47M2101316_15_29.jpg']
+processing (0390)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\47M2101316_31_17.jpg']
+processing (0395)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\47M2101316_6_20.jpg']
+processing (0400)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\48M2101314_17_24.jpg']
+processing (0405)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\48M2101314_31_28.jpg']
+processing (0410)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\48M2101314_37_20.jpg']
+processing (0415)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\48M2101314_9_23.jpg']
+processing (0420)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\4M2103059_16_10.jpg']
+processing (0425)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\4M2103059_21_13.jpg']
+processing (0430)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\4M2103059_24_21.jpg']
+processing (0435)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\4M2103059_8_10.jpg']
+processing (0440)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\50M2101298_15_15.jpg']
+processing (0445)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\50M2101298_20_12.jpg']
+processing (0450)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\51M2101285_14_10.jpg']
+processing (0455)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\51M2101285_19_16.jpg']
+processing (0460)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\51M2101285_22_15.jpg']
+processing (0465)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\51M2101285_27_10.jpg']
+processing (0470)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\51M2101285_5_17.jpg']
+processing (0475)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\52M2101275_19_12.jpg']
+processing (0480)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\52M2101275_9_8.jpg']
+processing (0485)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\53M2101258_21_13.jpg']
+processing (0490)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\53M2101258_30_13.jpg']
+processing (0495)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\53M2101258_32_30.jpg']
+processing (0500)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\54M2101205_21_15.jpg']
+processing (0505)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\54M2101205_3_14.jpg']
+processing (0510)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\56M2101083_12_18.jpg']
+processing (0515)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\56M2101083_19_12.jpg']
+processing (0520)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\56M2101083_35_23.jpg']
+processing (0525)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\56M2101083_38_24.jpg']
+processing (0530)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\57M2101034_14_16.jpg']
+processing (0535)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\57M2101034_16_4.jpg']
+processing (0540)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\57M2101034_30_15.jpg']
+processing (0545)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\57M2101034_6_21.jpg']
+processing (0550)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\58M2100997_12_15.jpg']
+processing (0555)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\58M2100997_17_13.jpg']
+processing (0560)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\58M2100997_28_19.jpg']
+processing (0565)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\59M2100987_13_10.jpg']
+processing (0570)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\59M2100987_22_24.jpg']
+processing (0575)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\59M2100987_27_8.jpg']
+processing (0580)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\59M2100987_36_25.jpg']
+processing (0585)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\60M2100980_10_8.jpg']
+processing (0590)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\60M2100980_20_16.jpg']
+processing (0595)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\60M2100980_27_16.jpg']
+processing (0600)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\60M2100980_38_22.jpg']
+processing (0605)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\60M2100980_9_16.jpg']
+processing (0610)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\62M2100915_12_32.jpg']
+processing (0615)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\62M2100915_17_25.jpg']
+processing (0620)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\62M2100915_23_15.jpg']
+processing (0625)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\62M2100915_30_12.jpg']
+processing (0630)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\62M2100915_7_22.jpg']
+processing (0635)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\65M2100668_15_11.jpg']
+processing (0640)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\65M2100668_20_16.jpg']
+processing (0645)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\65M2100668_22_10.jpg']
+processing (0650)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\67M2100642_11_10.jpg']
+processing (0655)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\67M2100642_20_5.jpg']
+processing (0660)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\67M2100642_2_26.jpg']
+processing (0665)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\67M2100642_8_21.jpg']
+processing (0670)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\68M2100640_16_16.jpg']
+processing (0675)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\68M2100640_29_15.jpg']
+processing (0680)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\68M2100640_8_18.jpg']
+processing (0685)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\69M2100632_19_11.jpg']
+processing (0690)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\69M2100632_25_9.jpg']
+processing (0695)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\69M2100632_32_21.jpg']
+processing (0700)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\6M2103024_18_16.jpg']
+processing (0705)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\6M2103024_26_15.jpg']
+processing (0710)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\6M2103024_8_22.jpg']
+processing (0715)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\70M2100623_21_23.jpg']
+processing (0720)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\70M2100623_28_22.jpg']
+processing (0725)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\70M2100623_40_10.jpg']
+processing (0730)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\74M2100526_12_20.jpg']
+processing (0735)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\74M2100526_17_28.jpg']
+processing (0740)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\74M2100526_22_21.jpg']
+processing (0745)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\74M2100526_6_27.jpg']
+processing (0750)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\75M2100521_13_17.jpg']
+processing (0755)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\75M2100521_24_14.jpg']
+processing (0760)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\75M2100521_8_22.jpg']
+processing (0765)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\76M2100485_21_12.jpg']
+processing (0770)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\76M2100485_25_23.jpg']
+processing (0775)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\76M2100485_31_16.jpg']
+processing (0780)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\77M2100464_18_7.jpg']
+processing (0785)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\77M2100464_33_24.jpg']
+processing (0790)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\79M2100417_11_17.jpg']
+processing (0795)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\79M2100417_19_22.jpg']
+processing (0800)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\79M2100417_24_25.jpg']
+processing (0805)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\80M2100377_13_22.jpg']
+processing (0810)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\80M2100377_19_5.jpg']
+processing (0815)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\80M2100377_28_15.jpg']
+processing (0820)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\81M2100356_14_13.jpg']
+processing (0825)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\81M2100356_17_30.jpg']
+processing (0830)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\81M2100356_27_12.jpg']
+processing (0835)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\81M2100356_9_32.jpg']
+processing (0840)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\83M2100256_19_13.jpg']
+processing (0845)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\83M2100256_30_22.jpg']
+processing (0850)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\87M2100227_14_5.jpg']
+processing (0855)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\88M2100218_14_26.jpg']
+processing (0860)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\88M2100218_24_25.jpg']
+processing (0865)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\88M2100218_27_20.jpg']
+processing (0870)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\88M2100218_29_20.jpg']
+processing (0875)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\89M2100212_10_18.jpg']
+processing (0880)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\89M2100212_16_11.jpg']
+processing (0885)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\89M2100212_5_16.jpg']
+processing (0890)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\89M2100212_9_22.jpg']
+processing (0895)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\91M2100173_16_14.jpg']
+processing (0900)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\91M2100173_21_20.jpg']
+processing (0905)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\91M2100173_6_11.jpg']
+processing (0910)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\92M2100150_10_22.jpg']
+processing (0915)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\92M2100150_16_31.jpg']
+processing (0920)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\92M2100150_21_19.jpg']
+processing (0925)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\92M2100150_8_8.jpg']
+processing (0930)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\93M2100147_13_10.jpg']
+processing (0935)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\93M2100147_14_17.jpg']
+processing (0940)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\93M2100147_7_5.jpg']
+processing (0945)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\94M2100142_17_15.jpg']
+processing (0950)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\94M2100142_29_13.jpg']
+processing (0955)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\97M2100034_17_18.jpg']
+processing (0960)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\97M2100034_23_3.jpg']
+processing (0965)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\97M2100034_31_15.jpg']
+processing (0970)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\98M2004096_12_13.jpg']
+processing (0975)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\98M2004096_21_12.jpg']
+processing (0980)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\98M2004096_32_7.jpg']
+processing (0985)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\98M2004096_9_11.jpg']
+processing (0990)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\99M2004082_21_12.jpg']
+processing (0995)-th image... ['D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB\\valA\\99M2004082_29_11.jpg']

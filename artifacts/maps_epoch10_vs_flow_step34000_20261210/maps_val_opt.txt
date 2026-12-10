@@ -1,0 +1,215 @@
+----------------- Options ---------------
+                     CACM: 1.0
+                 CUT_mode: CUT
+                    GBCLM: 1.0
+                     LDAM: 1.0
+   ablation_fake_dataroot: None
+               batch_size: 1
+          checkpoints_dir: D:\xuniranse\MIST\HER2-003\HER2\HER2_MAPS_V3_ORIGINAL_POSITION_OFF_20261106	[default: ./checkpoints]
+                conv_type: tag
+                crop_size: 1024                          	[default: 512]
+                 dataroot: D:\xuniranse\MIST\HER2-003\HER2\TrainValAB	[default: placeholder]
+             dataset_mode: aligned                       	[default: unaligned]
+                direction: AtoB
+          display_winsize: 256
+               easy_label: experiment_name
+                    epoch: 10                            	[default: latest]
+                     eval: True                          	[default: False]
+       exclude_split_json:
+expression_benchmark_split_without_groups: False
+     expression_dab_scale: 0.3
+ expression_dab_threshold: 0.2
+expression_preflight_max_hours: 72.0
+expression_preflight_overfit_steps: 100
+expression_preflight_steps: 200
+       expression_regions: auto
+    expression_scale_json:
+expression_source_metadata:
+expression_spatial_scales: 32,64
+   expression_temperature: 0.04
+expression_warmup_fraction: 0.1
+       expression_weights: .25,.25,.5
+        expression_window: 128
+        flip_equivariance: False
+                  gpu_ids: 0
+ i1_activation_checkpoint: False
+i1_allow_untrained_correspondence: False
+       i1_assignment_mode: adaptive
+              i1_beta_pos: 1.0
+    i1_constrained_update: False
+i1_constraint_backtrack_steps: 6
+ i1_constraint_metric_eps: 1e-08
+  i1_constraint_tolerance: 0.0
+i1_correspondence_checkpoint: None
+i1_correspondence_projection_checkpoint: None
+       i1_descriptor_mode: legacy
+  i1_global_mmd_positions: 0
+     i1_global_mmd_weight: 0.1
+      i1_hierarchy_margin: 0.01
+       i1_mmd_cached_grad: True
+        i1_mmd_chunk_size: 512
+     i1_mmd_max_positions: 0
+ i1_mmd_region_group_size: 8
+           i1_mmd_samples: 0
+             i1_mmd_sigma: 1.0
+   i1_mmd_update_features: False
+        i1_null_threshold: 0.5
+        i1_position_kappa: 0.25
+         i1_refine_ratios: 0.5,0.5,0.5
+     i1_reuse_he_features: True
+  i1_selective_projection: True
+ i1_use_background_filter: False
+i1_use_pretrained_correspondence: False
+         i1_warmup_epochs: 5
+                    i2_fd: False
+     i2_fd_covariance_eps: 1e-05
+         i2_fd_init_epoch: 50
+          i2_fd_init_from:
+        i2_fd_min_samples: 1024
+  i2_fd_normalization_eps: 0.01
+         i2_fd_queue_size: 4096
+          i2_fd_reference:
+               i2_rgb_mmd: False
+    i2_rgb_mmd_chunk_size: 256
+          i2_rgb_mmd_pool: 16
+         i2_rgb_mmd_sigma: 1.0
+                 i3_joint: False
+ i3_joint_warmup_fraction: 0.1
+   i3_region_brown_margin: 0.02
+i3_region_brown_tolerance: 0.02
+i3_region_color_temperature: 0.01
+i3_region_contrast_temperature: 0.1
+i3_region_contrast_weight: 1.0
+  i3_region_dab_threshold: 0.2
+  i3_region_feature_layer: 16
+      i3_region_fod_alpha: 1.8
+       i3_region_fod_beta: 0.2
+       i3_region_fod_bins: 20
+     i3_region_fod_blocks: 4
+   i3_region_fod_hist_max: 2.718281828459045
+    i3_region_fod_regions: auto
+     i3_region_fod_weight: 1.0
+i3_region_generation_weight: 1.0
+          i3_region_graph: False
+         i3_region_hidden: 64
+           i3_region_hops: 2
+   i3_region_label_policy: binary
+i3_region_local_support_pixels: 3
+      i3_region_max_nodes: 256
+i3_region_min_reference_fraction: 0.5
+i3_region_min_tissue_fraction: 0.2
+ i3_region_mine_neighbors: 4
+i3_region_negative_mean_dab: 0.05
+      i3_region_neighbors: 4
+i3_region_prediction_weight: 1.0
+i3_region_presence_weight: 1.0
+ i3_region_spatial_radius: 4
+ i3_region_spatial_weight: 1.0
+ i3_region_support_pixels: 4
+    i3_region_temperature: 0.04
+i3_region_warmup_fraction: 0.1
+i3_region_weak_brown_margin: 0.005
+i3_region_weak_dab_threshold: 0.1
+         i3_region_window: 32
+            i4_chunk_size: 128
+       i4_conditional_mmd: False
+                init_gain: 0.02
+                init_type: xavier
+                 input_nc: 3
+                  isTrain: False                         	[default: None]
+               lambda_GAN: 1.0
+               lambda_NCE: 1.0
+        lambda_expression: 1.0
+             lambda_i2_fd: 1.0
+        lambda_i2_rgb_mmd: 1.0
+          lambda_i3_joint: 1.0
+   lambda_i3_region_graph: 0.1
+lambda_i4_conditional_mmd: 1.0
+           lambda_ours_i1: 0.1
+           lambda_ours_i2: 1.0
+           lambda_ours_i3: 1.0
+         lambda_ours_pair: 1.0
+     lambda_ours_residual: 0.0
+    lambda_ours_structure: 0.0
+                load_size: 1024                          	[default: 512]
+      maps_pair_objective: v1
+   maps_strict_data_check: False
+     maps_v2_amount_scale: 1.0
+maps_v2_amount_temperature: 0.04
+    maps_v2_amount_weight: 1.0
+maps_v2_cdm_global_weight: 0.5
+maps_v2_cdm_region_weight: 0.25
+ maps_v2_cdm_worst_weight: 0.25
+     maps_v2_spatial_pool: 2
+   maps_v2_spatial_weight: 0.1
+  maps_v3_boundary_radius: 2
+  maps_v3_position_radius: 1
+     maps_v3_region_scale: 64.0
+ maps_v5_calibration_json:
+ maps_v6_calibration_json:
+         max_dataset_size: inf
+                    model: m2plgan                       	[default: cut]
+               n_layers_D: 5                             	[default: 3]
+                     name: maps_v3_original_mist_position_off_40plus10_seed1234	[default: experiment_name]
+                    nce_T: 0.07
+                  nce_idt: True
+nce_includes_all_negatives_from_minibatch: False
+               nce_layers: 0,4,8,12,16
+                      ndf: 32                            	[default: 64]
+                     netD: n_layers                      	[default: basic]
+                     netF: mlp_sample
+                  netF_nc: 256
+                     netG: resnet_6blocks                	[default: resnet_9blocks]
+                      ngf: 64
+             no_antialias: False
+          no_antialias_up: False
+               no_dropout: True
+                  no_flip: False
+                    normD: instance
+                    normG: instance
+              num_patches: 256
+                 num_test: 1000                          	[default: 50]
+              num_threads: 0                             	[default: 4]
+           ours_basic_gan: False
+ ours_correction_channels: 32
+          ours_expression: False
+                  ours_i1: False
+        ours_i2_max_delta: 0.1
+                  ours_i3: False
+        ours_i3_max_delta: 0.05
+ours_unknown_fallback_weight: 0.35
+                output_nc: 3
+       pair_manifest_json:
+      pair_match_cycle_px: 4.0
+pair_match_fine_tolerance_px: 2.0
+        pair_match_margin: 0.01
+     pair_match_max_error: 0.2
+  pair_match_patch_radius: 2
+        pair_match_radius: 4
+pair_match_scale_consistency_px: 4.0
+        pair_match_stride: 2
+   pair_match_temperature: 0.1
+pair_match_texture_threshold: 0.0001
+     pair_region_cycle_px: 10.0
+    pair_region_max_error: 0.24
+ pair_region_patch_radius: 4
+       pair_region_radius: 2
+       pair_region_stride: 8
+ pair_route_class_weights: 1.0,1.0,0.5
+        pair_routing_mode: None
+                patchsize: 64
+              patchwpatch: False
+                    phase: val                           	[default: test]
+              pixelwpiexl: False
+                pool_size: 0
+               preprocess: none                          	[default: resize_and_crop]
+         random_scale_max: 3.0
+              results_dir: D:\2222\maps_her2_epoch10_vs_flow_step34000_20261210_eval\predictions	[default: ./results/MIST/BCI]
+                     seed: 1234
+           serial_batches: False
+stylegan2_G_num_downsampling: 1
+                   suffix:
+ unified_pair_supervision: False
+                  verbose: False
+              weight_norm: spectral                      	[default: none]
+----------------- End -------------------

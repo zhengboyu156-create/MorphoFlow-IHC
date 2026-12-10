@@ -1,0 +1,36 @@
+args = split(getArgument(), ",");
+if (args.length != 2) exit("Expected input_dir,output_csv");
+inputDir = args[0];
+outCsv = args[1];
+files = getFileList(inputDir);
+File.saveString("filename,width,height,bit_depth,area,mean,IntDen\n", outCsv);
+setBatchMode(true);
+count = 0;
+for (i = 0; i < files.length; i++) {
+    name = files[i];
+    lower = toLowerCase(name);
+    if (!(endsWith(lower, ".png") || endsWith(lower, ".jpg") || endsWith(lower, ".jpeg"))) continue;
+    open(inputDir + name);
+    title = getTitle();
+    run("Colour Deconvolution", "vectors=[H DAB]");
+    selectWindow(title + "-(Colour_2)");
+    width = getWidth(); height = getHeight();
+    run("8-bit");
+    depth = bitDepth();
+    run("Calibrate...", "function=[Uncalibrated OD] unit=[Gray] text1=[] text2=[]");
+    run("Set Measurements...", "area mean integrated redirect=None decimal=9");
+    run("Measure");
+    row = nResults - 1;
+    area = getResult("Area", row);
+    mean = getResult("Mean", row);
+    intden = getResult("IntDen", row);
+    File.append(name + "," + width + "," + height + "," + depth + "," + area + "," + d2s(mean, 9) + "," + d2s(intden, 9) + "\n", outCsv);
+    run("Clear Results");
+    run("Close All");
+    count++;
+    if (count % 100 == 0) print("measured " + count + " images");
+}
+setBatchMode(false);
+File.saveString(count + "\n", outCsv + ".done");
+print("DONE count=" + count + " csv=" + outCsv);
+run("Quit");
