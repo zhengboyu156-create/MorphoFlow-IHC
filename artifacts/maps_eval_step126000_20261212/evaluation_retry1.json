@@ -1,0 +1,8 @@
+{
+  "retry_started_at": "2026-12-12T03:07:14.0798281+08:00",
+  "evaluation_pid": 9456,
+  "pythonpath_override": "D:\\2222\\worktrees\\MorphoFlow-flow-dab-weight-0125-20261209",
+  "cause_of_first_attempt": "Stale installed package in interpreter path; failed before model load and produced no predictions",
+  "checkpoint_sha256": "AD9853A38DE015468215F5EDF084AF9FA0D0FF227CE1538DA4904FFDB4610EC8",
+  "prior_evaluator_hashes_verified": true
+}

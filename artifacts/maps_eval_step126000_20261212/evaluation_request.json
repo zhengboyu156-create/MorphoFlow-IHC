@@ -1,0 +1,23 @@
+{
+  "started_at": "2026-12-12T03:06:23.7823585+08:00",
+  "training_checkpoint": "D:\\2222\\formal_spatial_dab_weight0125_fp32_seed1234_20261209_retry_manifest\\formal_before_resume_step126000_20261212.pt",
+  "checkpoint_sha256": "AD9853A38DE015468215F5EDF084AF9FA0D0FF227CE1538DA4904FFDB4610EC8",
+  "checkpoint_step": 126000,
+  "completed_epoch_equivalent": 27.143,
+  "dataset": "MIST-HER2 official test",
+  "pairs": 1000,
+  "native_size": "1024x1024",
+  "metrics": [
+    "SSIM",
+    "PSNR",
+    "FID",
+    "Fiji Rave (Rc,Rp)"
+  ],
+  "inference_source_commit": "194f05f0d9dab91045bced99485c4376d48e2551",
+  "evaluation_script_sha256": "12BB1F391524F4AA2A6F60E467DA59A0EB4377742819DD3578B9614F86D50C56",
+  "fiji_executable": "D:\\Fiji\\Fiji\\fiji-windows-x64.exe",
+  "fiji_sha256": "FB0C5E6007D0C50A0F09CAB493F886902F37EEF1296180CBA6EF350965BC1C8C",
+  "fiji_macro_sha256": "5CD5510C16EC466E95C97F19517CA1D9CF1E144C8F45B6DA633FFD5194808464",
+  "seed": 1234,
+  "note": "Interim checkpoint evaluation on repeatedly accessed official test cohort; diagnostic, not blind final estimate."
+}
