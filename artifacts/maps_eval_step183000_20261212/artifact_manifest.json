@@ -1,0 +1,86 @@
+{
+  "artifact": "MorphoFlow-IHC MIST-HER2 MAPS-style evaluation, checkpoint step 183000",
+  "checkpoint_sha256": "740e0ff6e02e880458925584b1ab6c6ec8687636557a1cd1f4556b70a3ee86d7",
+  "files": [
+    {
+      "path": "checkpoint_config.json",
+      "size_bytes": 2834,
+      "sha256": "cc66b6261c4c8b76dc2917b20785812910a0153e24f209aad6768cbafb9454a4"
+    },
+    {
+      "path": "evaluation.stderr.log.gz",
+      "size_bytes": 3046,
+      "sha256": "fcc174cc090134b96dd3e800adcbdd2756025c43551b3eed973a1371cc280195"
+    },
+    {
+      "path": "evaluation.stdout.log",
+      "size_bytes": 1172,
+      "sha256": "f3dda2f6b8808250d93d8e121509f05defc520e68733c01d1838d90814191438"
+    },
+    {
+      "path": "evaluation_request.json",
+      "size_bytes": 809,
+      "sha256": "9891625109a737774146e3027cf9026eb750ec5ca597525ab292bc1cbf66b459"
+    },
+    {
+      "path": "evaluation_retry.json",
+      "size_bytes": 525,
+      "sha256": "b42e86deb6fe0c04cc01b9ec4eb13502eb8c1be0d15f90b175d19455280c3898"
+    },
+    {
+      "path": "generated_fiji.csv",
+      "size_bytes": 68772,
+      "sha256": "f04ce22fcb0ac40efa205d47b2a20396c6f55f3800434e69dc300b1f4d152f91"
+    },
+    {
+      "path": "generated_fiji.csv.done",
+      "size_bytes": 5,
+      "sha256": "83c02ac2d48c863dab2ccf6870455aadfc2cec073b8db269b517c879d76aa6d9"
+    },
+    {
+      "path": "per_image_metrics.csv",
+      "size_bytes": 391037,
+      "sha256": "891b8538f5866499e2a84736b039048832c84945bf6cb3f23da8adb9b9c205d4"
+    },
+    {
+      "path": "prediction_provenance.json",
+      "size_bytes": 426435,
+      "sha256": "f1d54aad7bb80cdaefb987e977bc132121f78913e84a6b3a762e7a8c2aa3f31f"
+    },
+    {
+      "path": "reference_fiji.csv",
+      "size_bytes": 69088,
+      "sha256": "221e42a92d8ef30a3eebd8706aee6b4a41b495bf2ec26107d94f86f4aba73862"
+    },
+    {
+      "path": "reference_fiji.csv.done",
+      "size_bytes": 5,
+      "sha256": "83c02ac2d48c863dab2ccf6870455aadfc2cec073b8db269b517c879d76aa6d9"
+    },
+    {
+      "path": "RESULTS.md",
+      "size_bytes": 3691,
+      "sha256": "51fde4e9bbe16ee3b0c892dcca271c647a955758c49973c015202af498281033"
+    },
+    {
+      "path": "summary.json",
+      "size_bytes": 5377,
+      "sha256": "6a733a1d386788ec12ca51aac67064a38e9ec2e148f3809a0d2ece880f5f9208"
+    },
+    {
+      "path": "training_launch_manifest.json",
+      "size_bytes": 807,
+      "sha256": "fd85f1f28f0c7a1771bdc74e047083771a295c1733b225828b13e5466b794d9e"
+    },
+    {
+      "path": "training_progress.log",
+      "size_bytes": 148779,
+      "sha256": "2b1b329ab71e4b03adaa76dd80ceacec1d6a495ff3b7069d3c9b090f5cd97b13"
+    },
+    {
+      "path": "training_resume.json",
+      "size_bytes": 1893,
+      "sha256": "48f2c298a8892713ddb1af4b0bd762aa29140005c8152ed4c736ae6f9bd1ce51"
+    }
+  ]
+}

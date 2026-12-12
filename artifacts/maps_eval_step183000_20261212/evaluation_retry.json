@@ -1,0 +1,7 @@
+{
+  "retry_started_at": "2026-12-12T21:18:39.8017569+08:00",
+  "python_source": "D:\\2222\\morphoflow_eval_source_194f05f",
+  "python_source_manifest_sha256": "BD667A845DDF15071815C6F31A042D190ABC353ECF2C14F5CFC5F6D8C6695571",
+  "reason": "First attempt used sparse worktree without manifest and stopped before model evaluation; retry uses full source snapshot whose inference file hashes match the previous MAPS evaluator.",
+  "checkpoint_sha256": "740E0FF6E02E880458925584B1AB6C6EC8687636557A1CD1F4556B70A3EE86D7"
+}
