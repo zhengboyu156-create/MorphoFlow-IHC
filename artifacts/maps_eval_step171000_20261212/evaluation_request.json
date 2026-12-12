@@ -1,0 +1,22 @@
+{
+  "started_at": "2026-12-12T17:07:39.1001750+08:00",
+  "checkpoint_sha256": "203B682818F96956B2A41B419BA74E37DF096F1CC9CBFEEB71709AD591A09F2D",
+  "checkpoint_step": 171000,
+  "epoch_equivalent": 36.838,
+  "training_code_commit": "194f05f0d9dab91045bced99485c4376d48e2551",
+  "evaluation_code_commit": "f241296fb3a4425940bc48b0d09165aaa4fda730",
+  "dataset": "MIST-HER2 official test",
+  "pairs": 1000,
+  "native_size": "1024x1024",
+  "seed": 1234,
+  "metrics": [
+    "SSIM",
+    "PSNR",
+    "FID 2048",
+    "direct Fiji Rave Rc/Rp"
+  ],
+  "official_test_reused_for_prior_checkpoint_diagnostics": true,
+  "maps_protocol_final_checkpoint_gate": "omitted_for_interim_checkpoint",
+  "fiji_sha256": "FB0C5E6007D0C50A0F09CAB493F886902F37EEF1296180CBA6EF350965BC1C8C",
+  "fiji_macro_sha256": "5CD5510C16EC466E95C97F19517CA1D9CF1E144C8F45B6DA633FFD5194808464"
+}

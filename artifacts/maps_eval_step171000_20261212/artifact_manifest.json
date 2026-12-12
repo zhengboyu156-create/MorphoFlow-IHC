@@ -1,0 +1,18 @@
+{
+  "file_sha256": {
+    "RESULTS.md": "e6c75c1af3d650be7f1fbd5428812dedfdf1b97b8f2426b067ce240ff5d0e607",
+    "checkpoint_config.json": "81efd7d551a7fc94ba52a60cb24b79e9de214c0a8cc64fee7511ae00a622dfbb",
+    "evaluation.stderr.log.gz": "4e69f58a14fc87593ebd33944228fa1aa6dca5875a4930aef963880722f18163",
+    "evaluation.stdout.log": "8b300efc27b2c34a113a68c7e5a4311b4fbca48110dde7ed6db492ea54274b11",
+    "evaluation_request.json": "8e4a9b080dce5e9c04676f868813ab5c530a95556537e566b0aec6392026e06f",
+    "generated_fiji.csv": "a7d2031b12037e27125ef2545f9a0af3c5fd90c6a9235003a32d5070abd20e07",
+    "generated_fiji.csv.done": "83c02ac2d48c863dab2ccf6870455aadfc2cec073b8db269b517c879d76aa6d9",
+    "per_image_metrics.csv": "69317270dc0fcf1e3705c3776e8f4414cdc328f2d84beabd4e5a993140cc427d",
+    "prediction_provenance.json": "68945bf5c43678525e3a30ada4c4a6e42b2a7bd2a7419abab13dea776bb6ffd2",
+    "reference_fiji.csv": "221e42a92d8ef30a3eebd8706aee6b4a41b495bf2ec26107d94f86f4aba73862",
+    "reference_fiji.csv.done": "83c02ac2d48c863dab2ccf6870455aadfc2cec073b8db269b517c879d76aa6d9",
+    "summary.json": "5dd01738607c25afdef7238632d71bdb0923a7697d1e3f1eb818e703eec2c4de",
+    "training_progress.log": "8ee61dcdfafe227bcbcc01ba1e9be74310cb3cc5b6b73ccce877573c6d3be972"
+  },
+  "raw_stderr_sha256": "4ce0de1ad8e69934af0ebe20be6e5e1075b3d8936c9a125d52d6052ac51ef137"
+}
