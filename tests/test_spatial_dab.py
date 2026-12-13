@@ -36,6 +36,9 @@ def test_spatial_dab_profile_uses_unit_coefficients_for_three_generator_objectiv
     assert cfg.nce_weight == 1.0
     assert cfg.adversarial_weight == 1.0
     assert cfg.flow_dab_mass_weight == 0.0
+    assert cfg.policy_field_mode == "dense_smoothed"
+    # Checkpoints created before this setting existed retain regional inputs.
+    assert Config().policy_field_mode == "regional"
 
 
 def test_config_rejects_alignment_tiles_without_search_context():

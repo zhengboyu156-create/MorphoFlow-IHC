@@ -443,11 +443,12 @@ def _group_count(channels: int, maximum: int = 32) -> int:
 
 
 class VelocityPolicy(nn.Module):
-    """Diagonal Gaussian actions on overlapping flow windows."""
+    """Diagonal Gaussian actions conditioned on regional or dense flow fields."""
 
     def __init__(self, cfg: Config):
         super().__init__()
         self.region = cfg.region
+        self.policy_field_mode = cfg.policy_field_mode
         self.net = nn.Sequential(
             # 9 flow/condition channels + 3 morphology weights + 1 flow-time map.
             nn.Conv2d(13, 24, 3, padding=1), nn.SiLU(),
@@ -459,19 +460,38 @@ class VelocityPolicy(nn.Module):
         nn.init.zeros_(self.net[-1].bias)
 
     def observation(self, h, z, velocity, compartments, time=0.0):
-        if min(h.shape[-2:]) < self.region:
-            raise ValueError("Policy inference needs an image at least as wide and tall as its region")
-        # Each control knot observes a 2x-region window at half-window stride.
-        # Overlap removes isolated block boundaries while preserving the
-        # historical action-grid shape and checkpoint tensor dimensions.
+        if h.shape != z.shape or h.shape != velocity.shape or h.ndim != 4:
+            raise ValueError("Policy image, state and velocity must have matching BCHW shapes")
+        if compartments.ndim != 4 or compartments.shape[:2] != (h.shape[0], 3):
+            raise ValueError("Policy morphology weights must have three channels and match the batch")
         source = torch.cat((h, z, velocity), 1)
-        window = min(2 * self.region, min(source.shape[-2:]))
-        stride = max(1, window // 2)
-        padding = window // 4
-        if padding:
-            source = F.pad(source, (padding, padding, padding, padding), mode="reflect")
-        coarse = F.avg_pool2d(source, kernel_size=window, stride=stride)
-        compartments = F.adaptive_avg_pool2d(compartments, coarse.shape[-2:])
+        if self.policy_field_mode == "dense_smoothed":
+            # A dense, translation-equivariant observation removes the fixed
+            # region lattice. The action field is smoothed when applied to the
+            # flow, so PPO noise does not become pixel-grain texture.
+            spatial_size = source.shape[-2:]
+            compartments = F.interpolate(
+                compartments.float(), size=spatial_size,
+                mode="bilinear", align_corners=False,
+            )
+            coarse = source
+        else:
+            if min(h.shape[-2:]) < self.region:
+                raise ValueError("Regional policy inference needs an image at least as wide and tall as its region")
+            if self.policy_field_mode == "overlapping":
+                # Overlapping windows soften boundaries while keeping a
+                # compact action lattice for intermediate legacy experiments.
+                window = min(2 * self.region, min(source.shape[-2:]))
+                stride = max(1, window // 2)
+                padding = window // 4
+                if padding:
+                    source = F.pad(source, (padding, padding, padding, padding), mode="reflect")
+                coarse = F.avg_pool2d(source, kernel_size=window, stride=stride)
+            else:
+                # Preserve the observation semantics of checkpoints created
+                # before `policy_field_mode` was serialized in the config.
+                coarse = F.avg_pool2d(source, self.region)
+            compartments = F.adaptive_avg_pool2d(compartments, coarse.shape[-2:])
         time = torch.as_tensor(time, device=coarse.device, dtype=torch.float32).reshape(-1)
         if time.numel() == 1:
             time = time.expand(coarse.shape[0])

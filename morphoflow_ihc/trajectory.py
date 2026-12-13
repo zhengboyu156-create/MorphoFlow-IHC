@@ -104,6 +104,12 @@ def grid(model, z):
     return torch.linspace(0, 1, model.cfg.ode_steps + 1, device=z.device, dtype=torch.float32)
 
 
+def _policy_morphology_weights(structure, cfg):
+    target = (structure.shape[-2:] if cfg.policy_field_mode == "dense_smoothed"
+              else tuple((side + 3) // 4 for side in structure.shape[-2:]))
+    return morphology_weights(structure, target)
+
+
 def integrate(model, h, marker, state, times):
     if times.numel() == 1:
         return state
@@ -120,17 +126,32 @@ def corrected_velocity(model, base, action, *, state=None, dt=None):
     # Positive bilinear weights preserve an L-infinity bound at each pixel.
     rms = torch.linalg.vector_norm(base, dim=(1, 2, 3), keepdim=True) / math.sqrt(base[0].numel())
     scale = rms.clamp_min(model.cfg.velocity_rms_floor)
+    with torch.autocast(action.device.type, enabled=False):
+        controlled = action.float().tanh()
+        if model.cfg.policy_field_mode == "dense_smoothed":
+            if controlled.shape[-2:] != base.shape[-2:]:
+                raise ValueError("Dense policy actions must match the flow field geometry")
+            # A reflected binomial low-pass gives a continuous correction field
+            # without tying it to a region-sized action lattice. It also filters
+            # the sampled latent action, while PPO still scores that latent sample.
+            one_d = controlled.new_tensor((1, 4, 6, 4, 1)) / 16
+            kernel = torch.outer(one_d, one_d)[None, None]
+            channels = controlled.shape[1]
+            padded = F.pad(controlled, (2, 2, 2, 2), mode="reflect")
+            controlled = F.conv2d(
+                padded, kernel.expand(channels, 1, 5, 5), groups=channels,
+            )
     if model.cfg.policy_control_space == "dab_only":
         if action.shape[1] != 1 or base.shape[1] != 3:
             raise ValueError("DAB-only control expects one action channel and a three-channel stain state")
-        controlled = action.new_zeros((action.shape[0], 3, *action.shape[-2:]))
-        controlled[:, 1:2] = action.tanh()
+        stain_control = controlled.new_zeros((action.shape[0], 3, *action.shape[-2:]))
+        stain_control[:, 1:2] = controlled
     else:
         if action.shape[1] != base.shape[1]:
             raise ValueError("Policy action channels must match the flow state")
-        controlled = action.tanh()
+        stain_control = controlled
     residual = model.cfg.velocity_limit * scale * F.interpolate(
-        controlled, size=base.shape[-2:], mode="bilinear", align_corners=False
+        stain_control, size=base.shape[-2:], mode="bilinear", align_corners=False
     )
     if model.cfg.policy_total_correction_budget:
         # The old single-step controller spends its whole budget over one Euler
@@ -185,8 +206,9 @@ def policy_state(model, policy, h, marker, noise, times, action_step=None):
     state = integrate(model, h, marker, model.initial_state(h, noise), times[:k + 1])
     base = model.velocity(times[k], state, h, marker)
     structure = morphology_channels(h, model.cfg, "HE")
-    target = tuple((side + 3) // 4 for side in structure.shape[-2:])
-    observation = policy.observation(h, state, base, morphology_weights(structure, target), times[k])
+    observation = policy.observation(
+        h, state, base, _policy_morphology_weights(structure, model.cfg), times[k]
+    )
     return state, base, observation
 
 
@@ -197,11 +219,15 @@ def finish_action(model, h, marker, times, state, base, action, action_step=None
     return model.render_state(integrate(model, h, marker, initial, times[k + 1:]))
 
 
-def _policy_step(model, policy, h, marker, state, time, next_time, structure, action=None):
+def _policy_step(model, policy, h, marker, state, time, next_time, structure,
+                 action=None, structure_weights=None):
     """Take one Euler step with the deployment-mean action or a supplied intervention."""
     base = model.velocity(time, state, h, marker)
-    target = tuple((side + 3) // 4 for side in structure.shape[-2:])
-    observation = policy.observation(h, state, base, morphology_weights(structure, target), time)
+    if structure_weights is None:
+        structure_weights = _policy_morphology_weights(structure, model.cfg)
+    observation = policy.observation(
+        h, state, base, structure_weights, time
+    )
     applied = policy_mean_action(policy, observation, model.cfg) if action is None else action
     dt = next_time - time
     next_state = state + dt * corrected_velocity(model, base, applied, state=state, dt=dt)
@@ -219,14 +245,17 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference, *, pa
     times = grid(model, noise)
     action_step = int(torch.randint(cfg.ode_steps, (), device=noise.device).item())
     structure = morphology_channels(h, cfg, "HE")
+    structure_weights = _policy_morphology_weights(structure, cfg)
     state = model.initial_state(h, noise)
     for index in range(action_step):
-        state, _, _ = _policy_step(model, policy, h, marker, state, times[index], times[index + 1], structure)
+        state, _, _ = _policy_step(
+            model, policy, h, marker, state, times[index], times[index + 1], structure,
+            structure_weights=structure_weights,
+        )
     selected_state = state
     base = model.velocity(times[action_step], selected_state, h, marker)
-    target = tuple((side + 3) // 4 for side in structure.shape[-2:])
     observation = policy.observation(
-        h, selected_state, base, morphology_weights(structure, target), times[action_step]
+        h, selected_state, base, structure_weights, times[action_step]
     )
     mean = policy_mean_action(policy, observation, cfg)
     dist = action_distribution(mean, cfg.action_std)
@@ -240,7 +269,8 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference, *, pa
     def finish_tail(next_state):
         for index in range(action_step + 1, cfg.ode_steps):
             next_state, _, _ = _policy_step(
-                model, policy, h, marker, next_state, times[index], times[index + 1], structure
+                model, policy, h, marker, next_state, times[index], times[index + 1], structure,
+                structure_weights=structure_weights,
             )
         return model.render_state(next_state)
 
@@ -295,12 +325,12 @@ def sample_policy_step_mask(model, policy, h, marker, noise, active_steps):
         raise ValueError("A policy step mask must have one entry per Euler interval")
     times = grid(model, noise)
     structure = morphology_channels(h, cfg, "HE")
+    structure_weights = _policy_morphology_weights(structure, cfg)
     state = model.initial_state(h, noise)
     for index, active in enumerate(active_steps):
         base = model.velocity(times[index], state, h, marker)
-        target = tuple((side + 3) // 4 for side in structure.shape[-2:])
         observation = policy.observation(
-            h, state, base, morphology_weights(structure, target), times[index]
+            h, state, base, structure_weights, times[index]
         )
         mean = policy_mean_action(policy, observation, cfg)
         action = mean if active else torch.zeros_like(mean)
@@ -323,8 +353,7 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
     cfg = model.cfg
     times = grid(model, noise)
     structure = morphology_channels(h, cfg, "HE")
-    target = tuple((side + 3) // 4 for side in structure.shape[-2:])
-    structure_weights = morphology_weights(structure, target)
+    structure_weights = _policy_morphology_weights(structure, cfg)
     state = model.initial_state(h, noise)
     states, base_velocities = [], []
     observations, means, actions, log_probs, epsilons = [], [], [], [], []
@@ -433,10 +462,12 @@ def sample_rgb(model, h, marker, noise, policy=None):
         return model.render_state(integrate(model, h, marker, model.initial_state(h, noise), times))
     if model.cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}:
         structure = morphology_channels(h, model.cfg, "HE")
+        structure_weights = _policy_morphology_weights(structure, model.cfg)
         state = model.initial_state(h, noise)
         for index in range(model.cfg.ode_steps):
             state, _, _ = _policy_step(
-                model, policy, h, marker, state, times[index], times[index + 1], structure
+                model, policy, h, marker, state, times[index], times[index + 1], structure,
+                structure_weights=structure_weights,
             )
         return model.render_state(state)
     state, base, observation = policy_state(model, policy, h, marker, noise, times)

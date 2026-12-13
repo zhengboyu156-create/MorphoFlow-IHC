@@ -2,6 +2,7 @@ import csv
 import json
 import math
 from dataclasses import asdict
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
@@ -26,6 +27,8 @@ def test_default_flow_region_fits_crop_and_preserves_64px_training_scale():
     assert Config(flow_objective="pixel").flow_objective == "pixel"
     with pytest.raises(ValueError, match="flow_objective"):
         Config(flow_objective="unknown")
+    with pytest.raises(ValueError, match="policy_field_mode"):
+        Config(policy_field_mode="unknown")
 
 
 @pytest.mark.parametrize("period", (2, 4, 8))
@@ -774,15 +777,15 @@ def test_policy_action_can_modify_rgb_channels_independently():
 
 
 def test_policy_observation_uses_overlapping_windows_and_reflected_padding():
-    cfg = Config(crop=32, region=8, context=16, overlap=8, channel_mult=(1, 1))
+    cfg = Config(crop=32, region=8, context=16, overlap=8, channel_mult=(1, 1),
+                 policy_field_mode="overlapping")
     policy = VelocityPolicy(cfg)
     h = torch.rand(1, 3, 32, 32)
     state = torch.rand(1, 3, 32, 32)
     velocity = torch.rand_like(state)
     compartments = torch.rand(1, 3, 8, 8)
     observation = policy.observation(h, state, velocity, compartments, 0.5)
-    # The old region-sized non-overlapping average also produced 4x4 here;
-    # overlapping 2x-region windows retain that compact PPO action dimension.
+    # This compatibility mode keeps a compact PPO action dimension.
     assert observation.shape == (1, 13, 4, 4)
     assert all(layer.padding_mode == "reflect" for layer in policy.net
                if isinstance(layer, torch.nn.Conv2d) and layer.kernel_size == (3, 3))
@@ -793,9 +796,53 @@ def test_policy_observation_uses_overlapping_windows_and_reflected_padding():
         return policy.observation(image, torch.zeros_like(state), torch.zeros_like(velocity),
                                   torch.zeros_like(compartments), 0.5)
 
-    # Moving a one-pixel signal across the old 8px partition does not move all
-    # its observation mass abruptly from one action cell to the next.
+    # The intermediate mode keeps observations continuous across boundaries.
     torch.testing.assert_close(impulse_at(7)[:, 0], impulse_at(8)[:, 0], rtol=0, atol=0)
+
+
+def test_dense_policy_field_is_translation_equivariant_and_pixel_resolved():
+    from morphoflow_ihc.trajectory import _policy_morphology_weights
+
+    cfg = Config(crop=32, region=8, context=16, overlap=8, channel_mult=(1, 1),
+                 policy_field_mode="dense_smoothed")
+    policy = VelocityPolicy(cfg)
+    h = torch.zeros(1, 3, 32, 32)
+    state = torch.zeros_like(h)
+    velocity = torch.zeros_like(h)
+    compartments = torch.zeros(1, 3, 8, 8)
+
+    def impulse_at(column):
+        image = h.clone()
+        image[0, 0, 16, column] = 1
+        return policy.observation(image, state, velocity, compartments, 0.5)
+
+    first = impulse_at(12)
+    shifted = impulse_at(13)
+    assert first.shape == (1, 13, 32, 32)
+    torch.testing.assert_close(shifted, torch.roll(first, shifts=1, dims=-1), rtol=0, atol=0)
+    structure = torch.rand(1, 3, 32, 32)
+    assert _policy_morphology_weights(structure, cfg).shape == (1, 3, 32, 32)
+    legacy = Config(crop=32, region=8, context=16, overlap=8, channel_mult=(1, 1))
+    assert _policy_morphology_weights(structure, legacy).shape == (1, 3, 8, 8)
+
+
+def test_dense_policy_correction_smooths_latent_actions_without_a_region_lattice():
+    from morphoflow_ihc.trajectory import corrected_velocity
+
+    cfg = Config(crop=32, region=8, context=16, overlap=8, channel_mult=(1, 1),
+                 flow_space="stain", policy_control_space="dab_only",
+                 policy_field_mode="dense_smoothed", velocity_limit=1.0)
+    model = SimpleNamespace(cfg=cfg)
+    base = torch.zeros(1, 3, 32, 32)
+    action = torch.where(torch.arange(32).view(1, 1, 1, 32) % 2 == 0, 6.0, -6.0)
+    action = action.expand(1, 1, 32, 32)
+    corrected = corrected_velocity(model, base, action)
+    expected_raw = action.tanh() * cfg.velocity_rms_floor
+    raw_variation = (expected_raw[..., 1:] - expected_raw[..., :-1]).abs().mean()
+    corrected_variation = (corrected[:, 1:2, ..., 1:] - corrected[:, 1:2, ..., :-1]).abs().mean()
+    assert corrected.shape == base.shape
+    assert corrected_variation < raw_variation * 0.1
+    assert torch.count_nonzero(corrected[:, (0, 2)]) == 0
 
 
 def test_dab_only_policy_controls_one_stain_coordinate_and_reuses_three_channel_checkpoint():
@@ -930,6 +977,7 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data(rewar
                  policy_trajectory_mode="full_path_counterfactual", nce_weight=0,
                  adversarial_weight=0, flow_space="stain",
                  policy_control_space="dab_only",
+                 policy_field_mode="dense_smoothed",
                  policy_reward_mode=reward_mode,
                  policy_total_correction_budget=True, policy_stain_gamut_guard=False)
     model = StainFlow(cfg).eval().requires_grad_(False)
@@ -951,10 +999,10 @@ def test_full_path_counterfactual_collects_stepwise_leave_one_out_ppo_data(rewar
         # The reference tissue mask is shared by the full path and all ablations.
         assert tissue_mask.call_count == 1
     observations, means, actions, log_probs, advantages, baselines, quality_weights = experience
-    assert observations.shape == (4, 1, 13, 4, 4)
-    assert means.shape == actions.shape == (4, 1, 1, 4, 4)
+    assert observations.shape == (4, 1, 13, 32, 32)
+    assert means.shape == actions.shape == (4, 1, 1, 32, 32)
     assert log_probs.shape == actions.shape
-    assert advantages.shape == (4, 1, 1, 4, 4)
+    assert advantages.shape == (4, 1, 1, 32, 32)
     assert baselines.shape == quality_weights.shape == (4, 1)
     assert torch.isfinite(advantages).all() and torch.isfinite(baselines).all()
     assert torch.all((quality_weights > 0) & (quality_weights <= 1))

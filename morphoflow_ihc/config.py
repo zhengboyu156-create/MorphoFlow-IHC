@@ -42,6 +42,7 @@ class Config:
     action_step: int = 2
     policy_trajectory_mode: str = "single_step"
     policy_control_space: str = "all"
+    policy_field_mode: str = "regional"
     policy_reward_mode: str = "support_amount"
     policy_dab_spatial_weight: float = 0.0
     dab_alignment_max_shift: int = 4
@@ -159,6 +160,8 @@ class Config:
             )
         if self.policy_control_space not in {"all", "dab_only"}:
             raise ValueError("policy_control_space must be all or dab_only")
+        if self.policy_field_mode not in {"regional", "overlapping", "dense_smoothed"}:
+            raise ValueError("policy_field_mode must be regional, overlapping, or dense_smoothed")
         if self.policy_control_space == "dab_only" and self.flow_space != "stain":
             raise ValueError("dab_only policy control requires stain-space flow")
         if self.policy_reward_mode not in {"support_amount", "regional_mass"}:
