@@ -19,6 +19,10 @@ class SpatialDABTarget:
     weights: torch.Tensor
     confidence: torch.Tensor
     scale: torch.Tensor
+    comparison_confidence: torch.Tensor
+    comparison_dab: torch.Tensor
+    comparison_dx: torch.Tensor
+    comparison_dy: torch.Tensor
     margin: int
     shift_xy: torch.Tensor
     tile_shifts: torch.Tensor
@@ -50,6 +54,22 @@ def _balanced_pixel_weights(dab, valid, scale):
     weights = (positive / positive.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8)
                + negative / negative.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8))
     return weights / weights.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8)
+
+
+def _binomial_blur(image, passes=1):
+    """Small reflected blur used to tolerate serial-section shifts without erasing structure."""
+    kernel_1d = image.new_tensor((0.25, 0.5, 0.25))
+    kernel = torch.outer(kernel_1d, kernel_1d)[None, None]
+    for _ in range(passes):
+        image = F.conv2d(F.pad(image, (1, 1, 1, 1), mode="reflect"), kernel)
+    return image
+
+
+def _sobel(image):
+    horizontal = image.new_tensor(((-1, 0, 1), (-2, 0, 2), (-1, 0, 1)))[None, None] / 8
+    vertical = horizontal.transpose(-1, -2)
+    padded = F.pad(image, (1, 1, 1, 1), mode="reflect")
+    return F.conv2d(padded, horizontal), F.conv2d(padded, vertical)
 
 
 def _alignment_confidence(correlations):
@@ -98,7 +118,8 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         if margin:
             def structure(rgb, domain):
                 h = F.avg_pool2d(hematoxylin_map(rgb, cfg, domain), _STRIDE)
-                return h - F.avg_pool2d(h, 5, stride=1, padding=2, count_include_pad=False)
+                contextual = F.avg_pool2d(F.pad(h, (2, 2, 2, 2), mode="reflect"), 5, stride=1)
+                return h - contextual
 
             source = structure(he, "HE")
             target = structure(reference, "IHC")
@@ -181,55 +202,64 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         # morphology is ambiguous; confidence controls which spatial scale is
         # trusted rather than rejecting the tile from supervision.
         weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
+        comparison_confidence = _binomial_blur(confidence, passes=1).clamp(0, 1)
+        target_tight = _binomial_blur(dab, passes=1)
+        target_soft = _binomial_blur(target_tight, passes=1)
+        comparison_dab = (comparison_confidence * target_tight
+                          + (1 - comparison_confidence) * target_soft)
+        comparison_dx, comparison_dy = _sobel(comparison_dab / scale)
         return SpatialDABTarget(
-            dab, unregistered_dab, weights, confidence, scale, margin, shift_xy,
+            dab, unregistered_dab, weights, confidence, scale,
+            comparison_confidence, comparison_dab, comparison_dx, comparison_dy,
+            margin, shift_xy,
             tile_shifts, tile_similarity, tile_margin, tile_boundary_mass,
             tile_confidence, tile_origins,
         )
 
 
 def spatial_dab_error_map(predicted_dab, target):
-    """Return fine DAB error where aligned and 16 px statistics elsewhere."""
+    """Return a shift-tolerant local DAB amount-and-structure error map.
+
+    Registration confidence selects how much of the sharper versus softer
+    paired structure is compared. It never gates the error to zero, so an
+    ambiguous tile retains fine-scale supervision instead of falling back to
+    only a regional mean and standard deviation.
+    """
     with torch.autocast(predicted_dab.device.type, enabled=False):
         predicted = F.avg_pool2d(predicted_dab.float(), _STRIDE)
         if predicted.shape != target.dab.shape:
             raise ValueError("Predicted and paired DAB maps must have matching geometry")
 
-        # Fine pixel correspondence is only trusted in tiles with matching
-        # hematoxylin structure. Ambiguous tiles still supervise local amount
-        # and texture, but do not force a particular membrane pixel to match.
-        fine_error = F.smooth_l1_loss(
-            (predicted - target.dab) / target.scale,
-            torch.zeros_like(predicted), reduction="none",
-        )
-        fine = fine_error * target.weights * target.confidence
+        # One binomial pass preserves membrane edges; two passes forgive a
+        # small local displacement when paired serial sections are ambiguous.
+        # Confidence changes tolerance, never whether a region is supervised.
+        predicted_tight = _binomial_blur(predicted, passes=1)
+        predicted_soft = _binomial_blur(predicted_tight, passes=1)
+        confidence = getattr(target, "comparison_confidence", None)
+        comparison_dab = getattr(target, "comparison_dab", None)
+        target_dx = getattr(target, "comparison_dx", None)
+        target_dy = getattr(target, "comparison_dy", None)
+        if comparison_dab is None:
+            confidence = _binomial_blur(target.confidence.detach().float(), passes=1).clamp(0, 1)
+            target_tight = _binomial_blur(target.dab, passes=1)
+            target_soft = _binomial_blur(target_tight, passes=1)
+            comparison_dab = (confidence * target_tight + (1 - confidence) * target_soft)
+            target_dx, target_dy = _sobel(comparison_dab / target.scale)
+        target_structure = comparison_dab
+        predicted_structure = confidence * predicted_tight + (1 - confidence) * predicted_soft
 
-        block = max(1, 16 // _STRIDE)
-        pooling = dict(kernel_size=block, stride=block, ceil_mode=True, count_include_pad=False)
-        predicted_mean = F.avg_pool2d(predicted, **pooling)
-        target_mean = F.avg_pool2d(target.unregistered_dab, **pooling)
-        predicted_second = F.avg_pool2d(predicted.square(), **pooling)
-        target_second = F.avg_pool2d(target.unregistered_dab.square(), **pooling)
-        predicted_std = (predicted_second - predicted_mean.square()).clamp_min(1e-8).sqrt()
-        target_std = (target_second - target_mean.square()).clamp_min(1e-8).sqrt()
-        mean_error = F.smooth_l1_loss(
-            (predicted_mean - target_mean) / target.scale,
-            torch.zeros_like(predicted_mean), reduction="none",
+        intensity_error = F.smooth_l1_loss(
+            (predicted_structure - target_structure) / target.scale,
+            torch.zeros_like(predicted_structure), reduction="none",
         )
-        texture_error = F.smooth_l1_loss(
-            (predicted_std - target_std) / target.scale,
-            torch.zeros_like(predicted_std), reduction="none",
+        predicted_dx, predicted_dy = _sobel(predicted_structure / target.scale)
+        edge_x_error = F.smooth_l1_loss(
+            predicted_dx - target_dx, torch.zeros_like(predicted_dx), reduction="none",
         )
-        local_error = mean_error + 0.5 * texture_error
-
-        confidence_block = F.avg_pool2d(target.confidence, **pooling)
-        weight_mass = F.avg_pool2d(target.weights, **pooling)
-        valid_count = F.avg_pool2d(torch.ones_like(target.weights), **pooling) * (block * block)
-        block_weights = weight_mass * valid_count
-        block_density = ((1 - confidence_block) * local_error * block_weights
-                         / valid_count.clamp_min(1))
-        coarse = F.interpolate(block_density, size=predicted.shape[-2:], mode="nearest")
-        return fine + coarse
+        edge_y_error = F.smooth_l1_loss(
+            predicted_dy - target_dy, torch.zeros_like(predicted_dy), reduction="none",
+        )
+        return (intensity_error + edge_x_error + edge_y_error) * target.weights
 
 
 def spatial_dab_error(predicted_dab, target):

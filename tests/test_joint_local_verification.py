@@ -2,9 +2,12 @@ import json
 
 import numpy as np
 import pytest
+import torch
 
 from scripts.build_multisource_pilot import make_caches
-from scripts.verify_joint_local import compare_rows, membrane_scores, ordered_pairs, stripe_modes
+from scripts.verify_joint_local import (
+    compare_rows, membrane_scores, ordered_pairs, stripe_modes, traced_corrector,
+)
 
 
 def test_development_prefixes_are_reserved_and_prior_pairs_excluded(tmp_path):
@@ -68,3 +71,35 @@ def test_stripe_probe_is_sensitive_to_axis_and_period():
     assert modes["rows_8"] > 0
     assert modes["rows_2"] == 0
     assert modes["columns_8"] == 0
+
+
+@pytest.mark.parametrize("period", (32, 64))
+def test_stripe_probe_detects_long_periods_and_edges(period):
+    row_signal = np.where(np.arange(256) % period < period // 2, 1.0, -1.0)
+    stripe = np.broadcast_to(row_signal[:, None, None], (256, 256, 3))
+    modes = stripe_modes(stripe)
+    assert modes[f"rows_{period}"] > 0
+
+    edge = np.zeros((256, 256, 3), dtype=np.float32)
+    edge[:4] = 1
+    edge_modes = stripe_modes(edge)
+    assert edge_modes[f"rows_{period}_edge"] > edge_modes[f"rows_{period}"]
+
+
+def test_replay_trace_wrapper_forwards_state_and_step_size():
+    trace = [{}]
+    observed = {}
+
+    def original(model, base, action, *, state=None, dt=None):
+        observed["state"] = state
+        observed["dt"] = dt
+        return base + action
+
+    base = torch.zeros(1, 1, 4, 4)
+    action = torch.ones_like(base)
+    state = torch.full_like(base, 2)
+    wrapped = traced_corrector(original, trace)
+    result = wrapped(None, base, action, state=state, dt=0.25)
+    torch.testing.assert_close(result, torch.ones_like(base))
+    assert observed["state"] is state and observed["dt"] == 0.25
+    assert "ppo_velocity_correction" in trace[0]

@@ -42,12 +42,7 @@ def prepare_paired_dab_targets(reference, he, marker, cfg, *, need_reference=Tru
 
 
 def regional_average(values, window):
-    """Return non-overlapping regional averages over four half-window offsets.
-
-    Each grid uses stride == window. Averaging scores over shifted grid phases
-    reduces sensitivity to one arbitrary boundary without overlapping windows
-    inside any phase. This does not replace image registration.
-    """
+    """Return the legacy four-phase non-overlapping regional averages."""
     values = values.float()
     height, width = values.shape[-2:]
     half = max(1, window // 2)
@@ -60,9 +55,23 @@ def regional_average(values, window):
     return phases
 
 
+def overlapping_average(values, window):
+    """Return half-window-stride averages with valid-area edge weights.
+
+    PPO's regional reward uses overlapping windows so it does not depend on a
+    single fixed partition. Explicit zero padding is paired with a valid-area
+    map by callers to keep image edges correctly normalized.
+    """
+    values = values.float()
+    stride = max(1, window // 2)
+    pad = window // 2
+    padded = F.pad(values, (pad, pad, pad, pad))
+    return [F.avg_pool2d(padded, kernel_size=window, stride=stride)]
+
+
 def window_mean(values, selection, window):
-    counts = regional_average(selection.float(), window)
-    totals = regional_average(values.float() * selection, window)
+    counts = overlapping_average(selection.float(), window)
+    totals = overlapping_average(values.float() * selection, window)
     results = []
     for count, total in zip(counts, totals):
         values = total / count.clamp_min(1e-8)
@@ -469,9 +478,9 @@ def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab
             spatial = prepare_spatial_dab_target(he, reference, target, cfg, marker)
     window = cfg.reward_region if window is None else window
     thresholds = target.new_tensor(list(cfg.markers.values()))[marker].view(-1, 1, 1, 1)
-    valid = regional_average(torch.ones_like(target[:1]), window)
+    valid = overlapping_average(torch.ones_like(target[:1]), window)
     def pool(values):
-        return [total / area for total, area in zip(regional_average(values, window), valid)]
+        return [total / area for total, area in zip(overlapping_average(values, window), valid)]
 
     return (thresholds, pool, valid, pool(torch.sigmoid((target - thresholds) / 0.05)), pool(target),
             [fraction > 0.01 for fraction in pool((target > thresholds).float())], spatial)
@@ -491,21 +500,21 @@ def _regional_mass_statistics(predicted_amounts, target_amounts, valid, scale):
 
 
 def _regional_mass_distance_map(predicted_amounts, target_amounts, valid, scale, window, image_size):
-    """Distribute the regional-mass distance over pixels with an exact image sum."""
+    """Interpolate overlapping-window distance to pixels with an exact image sum."""
     height, width = image_size
     batch = scale.shape[0]
     contribution = scale.new_zeros((batch, 1, height, width))
     scale = scale.float().clamp_min(1e-8)
-    half = max(1, window // 2)
-    phases = ((0, 0), (0, half), (half, 0), (half, half))
-    for (top, left), predicted, target, area in zip(
-        phases, predicted_amounts, target_amounts, valid
-    ):
-        total_area = area.flatten(1).sum(1).view(batch, 1, 1, 1).clamp_min(1)
+    phase_count = max(1, len(predicted_amounts))
+    for predicted, target, area in zip(predicted_amounts, target_amounts, valid):
+        total_area = area.flatten(1).sum(1).view(batch, 1, 1, 1).clamp_min(1e-8)
         error = (predicted - target).square() / (predicted + target + scale)
-        density = error / (total_area * scale * (4 * window * window))
-        padded = density.repeat_interleave(window, -2).repeat_interleave(window, -1)
-        contribution += padded[..., top:top + height, left:left + width]
+        grid_error = error * area
+        phase_distance = grid_error.flatten(1).sum(1) / total_area.flatten(1).squeeze(1)
+        phase_distance = phase_distance / scale.flatten(1).squeeze(1) / phase_count
+        dense = F.interpolate(grid_error, size=image_size, mode="bilinear", align_corners=False)
+        dense_sum = dense.flatten(1).sum(1).view(batch, 1, 1, 1).clamp_min(1e-12)
+        contribution += dense * (phase_distance / dense_sum)
     return contribution
 
 

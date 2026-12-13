@@ -8,7 +8,8 @@ from pathlib import Path
 
 FLOW_OBJECTIVES = (
     "regional", "phase_regional", "phase_regional_white",
-    "phase_regional_od_detail", "phase_regional_od_unit_sum", "pixel",
+    "phase_regional_od_detail", "phase_regional_od_unit_sum",
+    "phase_regional_od_expression", "pixel",
 )
 
 
@@ -137,6 +138,7 @@ class Config:
             raise ValueError("stain_palette_constraint is a boolean and requires stain-space flow when enabled")
         if self.flow_objective in {
             "phase_regional_white", "phase_regional_od_detail", "phase_regional_od_unit_sum",
+            "phase_regional_od_expression",
         } and self.flow_space != "stain":
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:

@@ -31,7 +31,7 @@ def candidate_config(**overrides):
 def test_spatial_dab_profile_uses_unit_coefficients_for_three_generator_objectives():
     path = Path(__file__).resolve().parents[1] / "configs" / "mist_her2_spatial_dab.json"
     cfg = read_config(path)
-    assert cfg.flow_objective == "phase_regional_od_unit_sum"
+    assert cfg.flow_objective == "phase_regional_od_expression"
     assert cfg.flow_dab_spatial_weight == 0.125
     assert cfg.nce_weight == 1.0
     assert cfg.adversarial_weight == 1.0
@@ -139,7 +139,7 @@ def test_alignment_confidence_requires_both_similarity_and_a_unique_offset():
     assert confidence[3] == 0
 
 
-def test_ambiguous_registration_uses_local_dab_texture_statistics_without_rejecting_tile():
+def test_ambiguous_registration_keeps_shift_tolerant_structure_supervision():
     cfg = candidate_config()
     marker = torch.zeros(1, dtype=torch.long)
     he = render(torch.full((1, 1, 32, 32), 0.2), torch.zeros(1, 1, 32, 32), cfg)
@@ -150,13 +150,48 @@ def test_ambiguous_registration_uses_local_dab_texture_statistics_without_reject
 
     assert target.confidence.max() == 0  # Blank H structure makes pixel correspondence ambiguous.
     torch.testing.assert_close(spatial_dab_error(target_dab, target), torch.zeros(1), atol=1e-6, rtol=0)
-    shifted = torch.roll(target_dab, shifts=(4, 4), dims=(-2, -1))
-    torch.testing.assert_close(spatial_dab_error(shifted, target), torch.zeros(1), atol=1e-6, rtol=0)
+    one_pixel_shift = torch.zeros_like(target_dab)
+    one_pixel_shift[..., 1:, 1:] = target_dab[..., :-1, :-1]
+    far_shift = torch.zeros_like(target_dab)
+    far_shift[..., 8:, 8:] = target_dab[..., :-8, :-8]
+    small_error = spatial_dab_error(one_pixel_shift, target)
+    far_error = spatial_dab_error(far_shift, target)
+    assert small_error.item() > 0  # Confidence no longer turns detail supervision off.
+    assert far_error.item() > small_error.item()  # Blur forgives small shifts, not relocation.
 
     # Same local mean but missing within-tile variation must still be penalized.
     uniform = torch.zeros_like(target_dab)
     uniform[:, :, :16, :16] = target_dab.sum() / (16 * 16)
     assert spatial_dab_error(uniform, target).item() > 0.01
+
+
+def test_spatial_distance_distinguishes_membranes_stripes_and_speckles_at_equal_mass_and_variance():
+    side = 16
+    ring = torch.zeros(1, 1, side, side)
+    ring[:, :, 4:12, 4:12] = 0.8
+    ring[:, :, 6:10, 6:10] = 0
+    stripe = torch.zeros_like(ring)
+    stripe[:, :, 5:8, :] = 0.8
+    speckles = torch.zeros_like(ring)
+    speckles[:, :, 1::2, 1:13:2] = 0.8
+    # Use exactly the same number of positive pixels, so mean and variance match.
+    torch.testing.assert_close(ring.mean(), stripe.mean())
+    torch.testing.assert_close(ring.var(), stripe.var())
+    torch.testing.assert_close(ring.mean(), speckles.mean())
+    torch.testing.assert_close(ring.var(), speckles.var())
+    target = SimpleNamespace(
+        dab=ring, weights=torch.ones_like(ring), confidence=torch.zeros_like(ring),
+        scale=torch.tensor(0.35).view(1, 1, 1, 1),
+    )
+    ring_rgb_resolution = ring.repeat_interleave(2, -2).repeat_interleave(2, -1)
+    stripe_rgb_resolution = stripe.repeat_interleave(2, -2).repeat_interleave(2, -1)
+    speckles_rgb_resolution = speckles.repeat_interleave(2, -2).repeat_interleave(2, -1)
+    ring_error = spatial_dab_error(ring_rgb_resolution, target)
+    stripe_error = spatial_dab_error(stripe_rgb_resolution, target)
+    speckles_error = spatial_dab_error(speckles_rgb_resolution, target)
+    assert ring_error.item() == pytest.approx(0.0, abs=1e-6)
+    assert stripe_error.item() > ring_error.item()
+    assert speckles_error.item() > ring_error.item()
 
 
 def test_same_regional_mass_with_wrong_location_loses_reward_and_has_correct_gradients():
@@ -313,5 +348,6 @@ def test_inward_gradient_recovers_missing_dab_without_changing_forward_score():
     (grad_after,) = torch.autograd.grad(spatial_dab_error(inward, target).mean(), concentration)
     assert not grad_before.any()
     assert grad_after[0, 0, 4, 4] < 0
-    # RGB/OD round-tripping leaves tiny FP32 residue outside target support.
-    assert abs(grad_after[0, 0, 8, 8].item()) < 1e-8
+    # The reflected blur spreads a useful, decaying correction a few pixels
+    # beyond the positive boundary instead of making the membrane edge brittle.
+    assert abs(grad_after[0, 0, 8, 8].item()) < abs(grad_after[0, 0, 4, 4].item())

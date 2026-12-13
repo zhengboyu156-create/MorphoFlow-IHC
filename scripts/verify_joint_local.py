@@ -28,7 +28,7 @@ from morphoflow_ihc.stains import decompose
 
 ROOT = Path(__file__).resolve().parents[1]
 ARMS = ("rgb", "phase", "antialias", "stain", "quality", "zero")
-PERIODS = (2, 4, 8, 16)
+PERIODS = (2, 4, 8, 16, 32, 64)
 
 
 def json_file(path):
@@ -188,20 +188,26 @@ def normalize(rgb):
 
 
 def stripe_modes(image):
-    """Per-channel coherent grid energy after taking an axis-local second difference."""
+    """Measure periodic row/column energy in the interior and at image edges."""
     image = np.asarray(image, dtype=np.float64)
     result = {}
     for axis, name in ((0, "rows"), (1, "columns")):
         traces = image.mean(axis=1 - axis)
-        # Drop two periods at each edge so padding and wraparound cannot create a signal.
         for period in PERIODS:
-            start = period * 2
-            end = ((len(traces) - start) // period) * period
-            if end <= start:
+            if len(traces) < period * 2:
                 continue
-            high = traces[start:end] - (traces[start-1:end-1] + traces[start+1:end+1]) / 2
-            phases = high.reshape(-1, period, traces.shape[-1]).mean(axis=0)
-            result[f"{name}_{period}"] = float(np.sqrt(np.mean((phases - phases.mean(0)) ** 2)))
+            padded = np.pad(traces, ((1, 1), (0, 0)), mode="edge")
+            high = traces - (padded[:-2] + padded[2:]) / 2
+            edge_width = min(period * 2, len(high) // 4)
+            interior = high[edge_width:-edge_width]
+            interior = interior[:(len(interior) // period) * period]
+            if len(interior) >= period:
+                phases = interior.reshape(-1, period, traces.shape[-1]).mean(axis=0)
+                result[f"{name}_{period}"] = float(np.sqrt(np.mean((phases - phases.mean(0)) ** 2)))
+            else:
+                result[f"{name}_{period}"] = 0.0
+            edge = np.concatenate((high[:edge_width], high[-edge_width:]), axis=0)
+            result[f"{name}_{period}_edge"] = float(np.sqrt(np.mean(edge ** 2)))
     if not result:
         raise ValueError("Image is too small for a stripe comparison")
     return result
@@ -209,6 +215,15 @@ def stripe_modes(image):
 
 def tensor_stripes(value):
     return stripe_modes(value[0].detach().float().cpu().permute(1, 2, 0).numpy())
+
+
+def traced_corrector(original, trace):
+    """Wrap the live velocity correction while preserving current keyword arguments."""
+    def corrected(model, base, action, *, state=None, dt=None):
+        value = original(model, base, action, state=state, dt=dt)
+        trace[-1]["ppo_velocity_correction"] = tensor_stripes(value - base)
+        return value
+    return corrected
 
 
 def membrane_scores(estimated, membrane, roi, tolerance):
@@ -422,10 +437,7 @@ def replay(args):
                       "rendered_rgb": tensor_stripes(value / 2)})
         return value
 
-    def corrected(model, base, action):
-        value = original_corrected(model, base, action)
-        trace[-1]["ppo_velocity_correction"] = tensor_stripes(value - base)
-        return value
+    corrected = traced_corrector(original_corrected, trace)
 
     def checkpoint(*values, **kwargs):
         model, policy, state = original_open(*values, **kwargs)

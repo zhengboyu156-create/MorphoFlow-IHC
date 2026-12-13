@@ -48,10 +48,11 @@ def morphology_channels(image: torch.Tensor, cfg, domain: str) -> torch.Tensor:
     sobel_x = torch.tensor(((-1, 0, 1), (-2, 0, 2), (-1, 0, 1)), dtype=dtype, device=device)[None, None] / 8
     sobel_y = sobel_x.transpose(-1, -2)
     laplace = torch.tensor(((0, 1, 0), (1, -4, 1), (0, 1, 0)), dtype=dtype, device=device)[None, None]
-    gx = F.conv2d(h, sobel_x, padding=1).float()
-    gy = F.conv2d(h, sobel_y, padding=1).float()
+    padded = F.pad(h, (1, 1, 1, 1), mode="reflect")
+    gx = F.conv2d(padded, sobel_x).float()
+    gy = F.conv2d(padded, sobel_y).float()
     gradient = torch.sqrt(gx.square() + gy.square() + 1e-8)
-    curvature = F.conv2d(h, laplace, padding=1).abs()
+    curvature = F.conv2d(padded, laplace).abs()
     scale = h.flatten(2).mean(-1, keepdim=True).clamp_min(1e-3)[:, :, None]
     return torch.cat((h / scale, gradient / scale, curvature / scale), dim=1).clamp(0, 8)
 

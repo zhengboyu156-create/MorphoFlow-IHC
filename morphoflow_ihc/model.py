@@ -20,6 +20,7 @@ from .quality import (
     encode_stain_state,
     hematoxylin_edges,
     project_stain_palette,
+    reflect_pad_3x3,
     stain_basis,
 )
 
@@ -86,6 +87,46 @@ def phase_regional_od_unit_sum_mse(prediction, target, basis, window, stride):
         residual = torch.einsum("ij,bjhw->bihw", basis.float(), prediction.float() - target.float())
         regional = phase_regional_velocity_mse(residual, torch.zeros_like(residual), window, stride)
         pixel = residual.square().mean()
+        return regional + pixel
+
+
+def expression_balance_weights(endpoint, expression_scale):
+    """Bounded per-image emphasis map derived from paired target DAB OD."""
+    if endpoint.ndim != 4 or endpoint.shape[1] != 3:
+        raise ValueError("Expression weights expect a three-channel BCHW stain endpoint")
+    scale = torch.as_tensor(expression_scale, device=endpoint.device,
+                            dtype=torch.float32).reshape(-1, 1, 1, 1)
+    if scale.shape[0] != endpoint.shape[0] or not torch.isfinite(scale).all() or (scale <= 0).any():
+        raise ValueError("Expression scales must be finite, positive and match the batch")
+    dab_level = endpoint[:, 1:2].detach().float().clamp_min(0) / scale
+    weights = (1 + dab_level).sqrt().clamp(max=4.0)
+    return weights / weights.mean(dim=(-2, -1), keepdim=True).clamp_min(1e-6)
+
+
+def phase_regional_od_expression_mse(prediction, target_velocity, endpoint, basis,
+                                     window, stride, expression_scale):
+    """Keep one OD-CFM objective while balancing its gradient by target DAB strength.
+
+    A bounded, per-image normalized weight gives stronger DAB pixels more
+    influence in both the phase-regional and pixel parts of the existing CFM
+    distance. The minimum weight remains positive, so weak and negative areas
+    continue to constrain the same objective.
+    """
+    if (prediction.shape != target_velocity.shape or prediction.ndim != 4
+            or endpoint.shape != prediction.shape or prediction.shape[1] != 3):
+        raise ValueError("Expression-balanced OD-CFM expects matching three-channel BCHW tensors")
+    weights = expression_balance_weights(endpoint, expression_scale)
+    with torch.autocast(prediction.device.type, enabled=False):
+        basis = basis.float()
+        residual = torch.einsum(
+            "ij,bjhw->bihw", basis,
+            prediction.float() - target_velocity.float(),
+        )
+        weighted_residual = residual * weights.sqrt()
+        regional = phase_regional_velocity_mse(
+            weighted_residual, torch.zeros_like(weighted_residual), window, stride,
+        )
+        pixel = weighted_residual.square().mean()
         return regional + pixel
 
 
@@ -169,9 +210,11 @@ class StainFlow(nn.Module):
         )
         middle_attention = self.net.middle_block[1]
         middle_attention.attention = BoundedInferenceAttention(middle_attention.num_heads)
+        reflect_pad_3x3(self.net)
         if cfg.antialias_resampling:
             antialias_unet(self.net)
         self.patch_encoder = LocalMorphologyFPN(cfg.morphology_width, cfg.morphology_channels)
+        reflect_pad_3x3(self.patch_encoder)
         self.patch_sampler = PatchSampleF(cfg.morphology_channels, cfg.patch_projection_dim)
         self.critic = IHCCritic(len(cfg.markers))
         self.matcher = ConditionalFlowMatcher(sigma=0.0)
@@ -259,6 +302,7 @@ class StainFlow(nn.Module):
     def losses(self, image, he, marker, policy=None, *, return_diagnostics=False,
                paired_targets=None):
         target = self.flow_target(image)
+        flow_diagnostics = {}
         t, z, target_velocity = self.matcher.sample_location_and_conditional_flow(
             self.initial_state(he, torch.randn_like(target)), target
         )
@@ -281,6 +325,20 @@ class StainFlow(nn.Module):
             flow_loss = phase_regional_od_unit_sum_mse(
                 prediction, target_velocity, self.stain_basis, self.cfg.flow_region, stride,
             )
+        elif self.cfg.flow_objective == "phase_regional_od_expression":
+            stride = 2 ** (len(self.cfg.channel_mult) - 1)
+            scales = target.new_tensor(list(self.cfg.markers.values()))[marker]
+            expression_weights = expression_balance_weights(target, scales)
+            flow_loss = phase_regional_od_expression_mse(
+                prediction, target_velocity, target, self.stain_basis,
+                self.cfg.flow_region, stride, scales,
+            )
+            flow_diagnostics = {
+                "flow_expression_weight_max": expression_weights.amax(dim=(-2, -1)).mean().item(),
+                "flow_expression_weight_above_one_fraction": (
+                    expression_weights > 1
+                ).float().mean().item(),
+            }
         elif self.cfg.flow_objective == "phase_regional_white":
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
             flow_loss = white_grouped_velocity_mse(prediction, target_velocity, target, t, self.stain_basis,
@@ -294,7 +352,7 @@ class StainFlow(nn.Module):
         # PatchNCE/PatchGAN see a different distribution from deployment.
         from .trajectory import rgb_to_dab, sample_rgb
         generated = sample_rgb(self, he, marker, torch.randn_like(he), policy)
-        diagnostics = {}
+        diagnostics = flow_diagnostics
         if self.cfg.flow_dab_spatial_weight:
             local_target = None if paired_targets is None else paired_targets.spatial_target
             if local_target is None:
@@ -308,7 +366,7 @@ class StainFlow(nn.Module):
             estimated_dab = rgb_to_dab(generated, self.cfg, inward_gradient=self.cfg.stain_inward_gradient)
             local_error = spatial_dab_error(estimated_dab, local_target).mean()
             flow_loss = flow_loss + self.cfg.flow_dab_spatial_weight * local_error
-            diagnostics = {
+            diagnostics = diagnostics | {
                 "flow_local_dab_loss": local_error.detach().item(),
                 "dab_alignment_confidence_mean": local_target.confidence.mean().item(),
                 "dab_alignment_confident_fraction": (local_target.confidence >= 0.5).float().mean().item(),
@@ -385,7 +443,7 @@ def _group_count(channels: int, maximum: int = 32) -> int:
 
 
 class VelocityPolicy(nn.Module):
-    """Diagonal Gaussian actions in flow coordinates on the region grid with bounded velocity effect."""
+    """Diagonal Gaussian actions on overlapping flow windows."""
 
     def __init__(self, cfg: Config):
         super().__init__()
@@ -396,13 +454,23 @@ class VelocityPolicy(nn.Module):
             nn.Conv2d(24, 24, 3, padding=1), nn.SiLU(),
             nn.Conv2d(24, 3, 1),
         )
+        reflect_pad_3x3(self.net)
         nn.init.zeros_(self.net[-1].weight)
         nn.init.zeros_(self.net[-1].bias)
 
     def observation(self, h, z, velocity, compartments, time=0.0):
         if min(h.shape[-2:]) < self.region:
             raise ValueError("Policy inference needs an image at least as wide and tall as its region")
-        coarse = F.avg_pool2d(torch.cat((h, z, velocity), 1), self.region)
+        # Each control knot observes a 2x-region window at half-window stride.
+        # Overlap removes isolated block boundaries while preserving the
+        # historical action-grid shape and checkpoint tensor dimensions.
+        source = torch.cat((h, z, velocity), 1)
+        window = min(2 * self.region, min(source.shape[-2:]))
+        stride = max(1, window // 2)
+        padding = window // 4
+        if padding:
+            source = F.pad(source, (padding, padding, padding, padding), mode="reflect")
+        coarse = F.avg_pool2d(source, kernel_size=window, stride=stride)
         compartments = F.adaptive_avg_pool2d(compartments, coarse.shape[-2:])
         time = torch.as_tensor(time, device=coarse.device, dtype=torch.float32).reshape(-1)
         if time.numel() == 1:

@@ -98,6 +98,14 @@ def antialias_unet(unet):
                 setattr(parent, name, BilinearUpsample(child))
 
 
+def reflect_pad_3x3(module):
+    """Use reflected image context for padded 3x3 convolutions without new weights."""
+    for layer in module.modules():
+        if (isinstance(layer, nn.Conv2d) and tuple(layer.kernel_size) == (3, 3)
+                and tuple(layer.padding) == (1, 1)):
+            layer.padding_mode = "reflect"
+
+
 def stain_basis(cfg):
     """Full color basis with unit H, DAB and orthogonal residual directions."""
     h = F.normalize(torch.tensor(cfg.stain_h, dtype=torch.float32), dim=0)

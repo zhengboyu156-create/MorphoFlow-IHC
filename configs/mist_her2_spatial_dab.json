@@ -7,7 +7,7 @@
   "region": 32,
   "reward_region": 128,
   "flow_region": 16,
-  "flow_objective": "phase_regional_od_unit_sum",
+  "flow_objective": "phase_regional_od_expression",
   "align_auxiliary_gradients": true,
   "stain_inward_gradient": true,
   "stain_source_noise": 0.05,

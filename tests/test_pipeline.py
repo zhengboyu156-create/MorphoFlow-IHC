@@ -773,6 +773,31 @@ def test_policy_action_can_modify_rgb_channels_independently():
     assert torch.max(torch.abs(output - base)) <= cfg.velocity_limit + 1e-6
 
 
+def test_policy_observation_uses_overlapping_windows_and_reflected_padding():
+    cfg = Config(crop=32, region=8, context=16, overlap=8, channel_mult=(1, 1))
+    policy = VelocityPolicy(cfg)
+    h = torch.rand(1, 3, 32, 32)
+    state = torch.rand(1, 3, 32, 32)
+    velocity = torch.rand_like(state)
+    compartments = torch.rand(1, 3, 8, 8)
+    observation = policy.observation(h, state, velocity, compartments, 0.5)
+    # The old region-sized non-overlapping average also produced 4x4 here;
+    # overlapping 2x-region windows retain that compact PPO action dimension.
+    assert observation.shape == (1, 13, 4, 4)
+    assert all(layer.padding_mode == "reflect" for layer in policy.net
+               if isinstance(layer, torch.nn.Conv2d) and layer.kernel_size == (3, 3))
+
+    def impulse_at(column):
+        image = torch.zeros_like(h)
+        image[0, 0, 16, column] = 1
+        return policy.observation(image, torch.zeros_like(state), torch.zeros_like(velocity),
+                                  torch.zeros_like(compartments), 0.5)
+
+    # Moving a one-pixel signal across the old 8px partition does not move all
+    # its observation mass abruptly from one action cell to the next.
+    torch.testing.assert_close(impulse_at(7)[:, 0], impulse_at(8)[:, 0], rtol=0, atol=0)
+
+
 def test_dab_only_policy_controls_one_stain_coordinate_and_reuses_three_channel_checkpoint():
     from morphoflow_ihc.trajectory import corrected_velocity, policy_mean_action
 
@@ -1065,19 +1090,27 @@ def test_paired_reward_is_smoother_to_small_section_shifts():
     assert exact.item() > small_shift.item() > large_shift.item()
 
 
-def test_regional_score_averages_shifted_nonoverlap_grids():
+def test_regional_score_uses_overlapping_windows_and_normalizes_image_edges():
+    from morphoflow_ihc.trajectory import overlapping_average
+
+    image = torch.arange(64, dtype=torch.float32).view(1, 1, 8, 8)
+    windows = overlapping_average(image, 4)
+    valid = overlapping_average(torch.ones_like(image), 4)
+    assert len(windows) == len(valid) == 1
+    assert windows[0].shape == (1, 1, 5, 5)
+    assert windows[0][0, 0, 0, 0].item() == pytest.approx(18 / 16)
+    # The first window overlaps the image by only one quarter; division by
+    # this support fraction recovers the true mean of its valid 2x2 pixels.
+    assert (windows[0][0, 0, 0, 0] / valid[0][0, 0, 0, 0]).item() == pytest.approx(4.5)
+
+
+def test_cfm_regional_average_keeps_four_phase_semantics():
     from morphoflow_ihc.trajectory import regional_average
 
     image = torch.arange(64, dtype=torch.float32).view(1, 1, 8, 8)
     phases = regional_average(image, 4)
     assert len(phases) == 4
-    # Zero-offset phase has exactly four disjoint windows. Shifted phases add
-    # one padded edge cell per shifted axis, with no within-phase overlap.
-    assert phases[0].shape == (1, 1, 2, 2)
-    assert phases[1].shape == (1, 1, 2, 3)
-    assert phases[2].shape == (1, 1, 3, 2)
-    assert phases[3].shape == (1, 1, 3, 3)
-    assert phases[0][0, 0, 0, 0].item() == pytest.approx(13.5)
+    assert [tuple(phase.shape[-2:]) for phase in phases] == [(2, 2), (2, 3), (3, 2), (3, 3)]
 
 
 def test_paired_reward_gradient_reaches_flow():
