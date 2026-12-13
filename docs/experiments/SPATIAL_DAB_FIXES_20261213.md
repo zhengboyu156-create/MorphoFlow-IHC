@@ -60,3 +60,42 @@ matched fixed-input evaluation before the candidate is used for a new formal
 run. Existing checkpoints were trained with the old downsampling filter and
 4 px alignment configuration; this code change is not an inference-only fix
 for those weights.
+
+## Local Codex preflight
+
+Use the existing MIST-HER2 training cache from the previous run. Do not resume
+the old checkpoint, and do not read or evaluate the official test images.
+First run the full regression suite and then 100 joint-training groups from a
+fresh initialization. Replace `$Cache` with the existing local cache path that
+the previous run record identifies; use a new empty `$Run` directory.
+
+```powershell
+python -m pytest -q
+if ($LASTEXITCODE -ne 0) { throw "Regression suite failed" }
+python -m compileall -q morphoflow_ihc scripts tests
+if ($LASTEXITCODE -ne 0) { throw "Compilation check failed" }
+git diff --check
+if ($LASTEXITCODE -ne 0) { throw "Git diff check failed" }
+
+$Cache = 'D:\2222\<existing MIST-HER2 training cache>'
+$Run = 'D:\2222\morphoflow_spatial_structure_preflight_20261213'
+if (Test-Path $Run) { throw "Choose a new empty run directory: $Run" }
+New-Item -ItemType Directory -Force -Path $Run | Out-Null
+python -m morphoflow_ihc train-joint `
+  --maps-protocol `
+  --cache $Cache `
+  --config configs/mist_her2_spatial_dab.json `
+  --output "$Run\preflight.pt" `
+  --device cuda --epochs 50 --groups 100 --batch 1 `
+  --seed 1234 --amp fp32 --no-time-limit --save-every 25 2>&1 |
+  Tee-Object -FilePath "$Run\train.log"
+if ($LASTEXITCODE -ne 0) { throw "CUDA preflight failed" }
+```
+
+Accept this as an execution preflight only if all 100 groups complete, losses
+are finite, generator/critic updates are not skipped, the step-100 checkpoint
+loads with its optimizer state, and the log has no CUDA or stderr errors.
+Record elapsed time and peak allocated CUDA memory. This short run does not
+show that FID improves, Fiji Rave improves, or the visible 8 px stripes shrink;
+do not use it as evidence for image-quality efficacy or as a reason to skip a
+fixed development-set evaluation.
