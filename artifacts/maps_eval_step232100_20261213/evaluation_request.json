@@ -1,0 +1,23 @@
+{
+  "started_at": "2026-12-13T12:57:08.0357851+08:00",
+  "checkpoint_step": 232100,
+  "checkpoint_sha256": "96C7A8AD6467CD0CF26343C6DD8C59F79008B9FBA484235637A5375F253B77CC",
+  "epoch_equivalent": 50.0,
+  "training_epochs": 50,
+  "training_code_commit": "194f05f0d9dab91045bced99485c4376d48e2551",
+  "evaluation_source_commit": "e4f0c40f7a7b7c27579022dea4fc244190113854",
+  "official_manifest_sha256": "BD667A845DDF15071815C6F31A042D190ABC353ECF2C14F5CFC5F6D8C6695571",
+  "official_test_pairs": 1000,
+  "native_size": "1024x1024",
+  "seed": 1234,
+  "metrics": [
+    "SSIM",
+    "PSNR",
+    "FID 2048",
+    "direct Fiji Rave"
+  ],
+  "official_test_previously_used": true,
+  "maps_protocol_gate": true,
+  "fiji_sha256": "FB0C5E6007D0C50A0F09CAB493F886902F37EEF1296180CBA6EF350965BC1C8C",
+  "fiji_macro_sha256": "5CD5510C16EC466E95C97F19517CA1D9CF1E144C8F45B6DA633FFD5194808464"
+}

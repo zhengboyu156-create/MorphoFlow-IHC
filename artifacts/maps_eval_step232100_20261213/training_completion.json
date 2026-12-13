@@ -1,0 +1,20 @@
+{
+  "stage": "joint",
+  "groups": 232100,
+  "target": 232100,
+  "file": "D:\\2222\\formal_spatial_dab_weight0125_fp32_seed1234_20261209_retry_manifest\\formal.pt",
+  "ppo_cumulative": {
+    "scope": "since_process_start",
+    "groups_observed": 106100,
+    "groups_with_any_signal": 106100,
+    "fraction_groups_with_any_signal": 1.0,
+    "mean_informative_fraction": 0.9990369584266022,
+    "groups_with_accepted_pass": 106100,
+    "accepted_optimizer_passes": 212200,
+    "kl_rollback_passes": 0,
+    "mean_reported_kl_on_signal_groups": 0.017184607195847426,
+    "mean_soft_quality_weight": 0.9956643228352239,
+    "mean_abs_loo_advantage": 0.017140997032548014
+  },
+  "stop_reason": "target_reached"
+}
