@@ -146,7 +146,7 @@ def main():
     parser.add_argument("--config", type=Path, default=ROOT / "configs/mist_her2_spatial_dab.json")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--maps-protocol", action="store_true")
-    parser.add_argument("--retain-flow-activations", type=int, default=3)
+    parser.add_argument("--retain-flow-activations", type=int, default=2)
     parser.add_argument("--steps", type=int, default=8)
     args = parser.parse_args()
     if args.steps < 1 or args.retain_flow_activations < 0:

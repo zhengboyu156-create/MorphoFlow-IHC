@@ -18,7 +18,7 @@ git cat-file -e "bbb1c9653410f3cdd9e4e3ef7c77e7087062c387^{commit}"
 if ($LASTEXITCODE -ne 0) { throw "Fetch the baseline commit first" }
 Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Cache 'index.json')
 $Run = Join-Path 'D:\2222' ("morphoflow-speed-run-" + (Get-Date -Format yyyyMMdd-HHmmss))
-python -m scripts.benchmark_joint_speed --cache "$Cache" --output "$Run" --maps-protocol --device cuda --retain-flow-activations 3 --steps 8
+python -m scripts.benchmark_joint_speed --cache "$Cache" --output "$Run" --maps-protocol --device cuda --retain-flow-activations 2 --steps 8
 if ($LASTEXITCODE -ne 0) { throw "Inspect the console, logs and summary in $Run" }
 ```
 
@@ -27,9 +27,9 @@ if ($LASTEXITCODE -ne 0) { throw "Inspect the console, logs and summary in $Run"
 查看 `summary.json` 和三份日志，报告以下信息。
 
 - `baseline.seconds_per_update`、`candidate.seconds_per_update`、`speedup` 与 `time_saved_percent`。倍率大于 1 表示当前卡在这次测量中更快。也记录 `baseline_repeat.seconds_per_update`，用于观察计时波动。折算总时长时，秒数乘 232,100 再除以 3,600，另计保存和诊断开销。
-- `peak_allocated_bytes`、`peak_reserved_bytes` 各除以 1,073,741,824 即 GiB。16 GB 卡先试 3。若显存不足，换新输出目录将参数降至 2 或 1。显存富余时 4 是当前四步配置的上限。
+- `peak_allocated_bytes`、`peak_reserved_bytes` 各除以 1,073,741,824 即 GiB。本机 16 GB RTX 5070 Ti 的实测建议从 2 开始：峰值保留显存约 9.07 GiB。保留 3 次稍快，但峰值保留约 11.61 GiB；只在实测余量充足时选择。若显存紧张可降为 1，4 是当前四步配置的上限。
 - `logged_update_comparison` 和 checkpoint 差异同时报告 A/B 与 A/A 的逐位相等状态及差异数量。checkpoint 检查覆盖模型、策略和三个优化器，并核验张量形状、类型及有限值。GPU 上逐位不等不会单独让测速脚本返回失败；脚本仍会将漂移标成未判定，必须连同基线重复对照审阅。A/A 一次重复只能估计波动，不能证明算法等价。脚本仍会因训练未完成、设置或缓存不匹配、安全事件、非有限值、checkpoint 元数据不一致或候选工作区脏而失败。
-- 若候选更快，且 A/B 的数值漂移没有明显超过 A/A 控制，可将它作为数值近似的性能候选继续评估；这不构成逐位等价或画质等价结论。正式命令沿用原参数并显式增加 `--retain-flow-activations 3` 前，要确认实测显存余量足够。已有同配置正式权重仍可通过 `--resume` 续训。该参数只在本次进程生效，每次启动都要显式传入。省略或设为 0 恢复原有激活重算方式，通用的重复计算清理仍会生效。
+- 把 A/B 与 A/A 的漂移量级并列报告；相近只说明本次观察与 GPU 重复运行波动相符，不证明数学或长程等价，也不等于画质等价。16 GB RTX 5070 Ti 可从 `--retain-flow-activations 2` 开始；若选择 3，接受额外显存成本并确认余量。已有同配置正式权重仍可通过 `--resume` 续训。该参数只在本次进程生效，每次启动都要显式传入。省略或设为 0 恢复原有激活重算方式，通用的重复计算清理仍会生效。
 
 ## 为什么能少算
 

@@ -95,7 +95,7 @@ Fetch the pilot images with Git LFS before preparing the cache. The cache stores
 
 Use `train-joint --maps-protocol` with the complete official cache for the fixed comparison training settings. Use `python -m scripts.evaluate_maps --maps-protocol` on the completed epoch-50 checkpoint for the official 1,000-pair comparison. Commands and development controls are in the [MAPS comparison protocol](docs/experiments/MAPS_METRIC_EVALUATION_20261201.md).
 
-For the spatial DAB configuration, [benchmark FP32 training speed, memory, and numerical drift](docs/experiments/JOINT_FLOW_SPEED_20261213.md) on the target GPU. The optional `train-joint --retain-flow-activations 3` trades additional memory for fewer U-Net recomputations. Its default of 0 keeps the original activation checkpointing schedule. The speed benchmark includes a same-baseline repeat because bitwise CUDA results can vary across fresh processes; a close repeat does not prove long-run equivalence. Pass the option again on resume.
+For the spatial DAB configuration, [benchmark FP32 training speed, memory, and numerical drift](docs/experiments/JOINT_FLOW_SPEED_20261213.md) on the target GPU. On a 16 GB RTX 5070 Ti, retention 2 is the measured starting point; retention 3 is faster but used 11.61 GiB of peak reserved memory. The training option remains opt-in, and its default of 0 keeps the original activation checkpointing schedule. The speed benchmark includes a same-baseline repeat because bitwise CUDA results can vary across fresh processes; a close repeat does not prove long-run equivalence. Pass the option again on resume.
 
 The same runbook describes a source-disjoint holdout, batch-boundary resume, and the opt-in stain rendering gradient pilot.
 
