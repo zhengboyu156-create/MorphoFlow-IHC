@@ -74,11 +74,11 @@ def lowpass_downsample(image):
     channels = image.shape[1]
     horizontal = F.conv2d(
         F.pad(image, (1, 1, 0, 0), mode="reflect"),
-        one_d.view(1, 1, 1, 3).expand(channels, 1, 1, 3), groups=channels,
+        one_d.view(1, 1, 1, 3).expand(channels, 1, 1, 3).contiguous(), groups=channels,
     )
     filtered = F.conv2d(
         F.pad(horizontal, (0, 0, 1, 1), mode="reflect"),
-        one_d.view(1, 1, 3, 1).expand(channels, 1, 3, 1), groups=channels,
+        one_d.view(1, 1, 3, 1).expand(channels, 1, 3, 1).contiguous(), groups=channels,
     )
     return F.avg_pool2d(filtered, kernel_size=2, stride=2)
 
