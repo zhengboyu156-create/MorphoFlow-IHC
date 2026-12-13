@@ -6,10 +6,12 @@ import pytest
 import torch
 
 from morphoflow_ihc.config import Config, read_config
+from morphoflow_ihc.maps_protocol import fp32_no_tf32
 from morphoflow_ihc.model import StainFlow
 from morphoflow_ihc.quality import decode_stain_state, stain_basis
 from morphoflow_ihc.spatial_dab import (
     _alignment_confidence,
+    _tile_correlations,
     prepare_spatial_dab_target,
     spatial_dab_error,
 )
@@ -81,6 +83,72 @@ def test_coarse_to_fine_alignment_finds_twelve_pixel_local_translation():
 
     torch.testing.assert_close(target.shift_xy, torch.tensor([[ -10.0, 12.0 ]]), atol=2.0, rtol=0)
     assert target.tile_boundary_mass.max() < 0.5
+    # The corrected label must favor the original membrane coordinates.
+    assert spatial_dab_error(dab, target).item() < spatial_dab_error(translated_dab, target).item()
+
+
+def test_tile_correlations_match_centered_cosines_for_overlapping_and_flat_patches():
+    generator = torch.Generator().manual_seed(71)
+    source = torch.randn(2, 1, 28, 32, generator=generator)
+    target = torch.randn(2, 1, 28, 32, generator=generator)
+    origins = torch.tensor([[0, 0], [7, 9], [12, 16]])
+    # Include nonzero constants in just part of the search area.
+    target[0, :, :10, :10] = 0.1
+    source[1, :, 15:25, 19:29] = 0.1
+    scores = _tile_correlations(source, target, origins, tile=16, margin=3)
+    expected = []
+    for y, x in origins.tolist():
+        query = source[:, 0, y + 3:y + 13, x + 3:x + 13].double().flatten(1)
+        region = target[:, 0, y:y + 16, x:x + 16].double()
+        patches = region.unfold(1, 10, 1).unfold(2, 10, 1).reshape(2, 49, 100)
+        expected.append(torch.nn.functional.cosine_similarity(
+            (query - query.mean(-1, keepdim=True))[:, None],
+            patches - patches.mean(-1, keepdim=True), dim=-1,
+        ))
+    torch.testing.assert_close(scores, torch.stack(expected, dim=1).float(), atol=1e-6, rtol=1e-5)
+    assert scores[0, 0, 0] == 0
+    assert torch.count_nonzero(scores[1, 2]) == 0
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+def test_alignment_recovers_integer_translations_including_between_grid_points(device):
+    cfg = candidate_config(crop=128, reward_region=32, overlap=16,
+                           dab_alignment_tile_size=128, dab_alignment_max_shift=16)
+    h = 0.1 + 0.7 * torch.rand(1, 1, 128, 128, generator=torch.Generator().manual_seed(9527))
+    dab = torch.zeros_like(h)
+    dab[:, :, 32:88, 36:78] = 0.66
+    dab[:, :, 36:84, 40:74] = 0
+    axis = range(-16, 17)
+    he = render(h, torch.zeros_like(h), cfg).to(device).expand(len(axis), -1, -1, -1)
+    reference = render(h, dab, cfg).to(device)
+    marker = torch.zeros(len(axis), device=device, dtype=torch.long)
+    expected_dab = dab[:, :, 16:-16:2, 16:-16:2].to(device).expand(len(axis), -1, -1, -1)
+    with fp32_no_tf32():
+        for dx in axis:
+            shifted = torch.cat([torch.roll(reference, (dy, dx), (-2, -1)) for dy in axis])
+            target = prepare_spatial_dab_target(he, shifted, rgb_to_dab(shifted, cfg), cfg, marker)
+            expected_xy = h.new_tensor([(dx, dy) for dy in axis]).to(device)
+            torch.testing.assert_close(target.shift_xy, expected_xy, atol=2.0, rtol=0)
+            # Only on-grid translations can reproduce the pooled DAB samples exactly.
+            if dx % 2 == 0:
+                torch.testing.assert_close(target.dab[::2, :, 8:-8, 8:-8], expected_dab[::2],
+                                           atol=1e-4, rtol=0)
+                boundary = expected_xy[::2].abs().amax(dim=1) == 16
+                assert torch.equal(target.tile_boundary_mass[::2, 0] > 0.5, boundary)
+            unsupported = target.confidence == 0
+            assert torch.equal(target.dab[unsupported], target.unregistered_dab[unsupported])
+
+
+def test_minimum_valid_template_handles_overlapping_tiles_without_gaps():
+    cfg = candidate_config(crop=96, reward_region=32, overlap=16,
+                           dab_alignment_tile_size=48, dab_alignment_max_shift=16)
+    h = torch.rand(1, 1, 96, 96, generator=torch.Generator().manual_seed(311))
+    he = render(h, torch.zeros_like(h), cfg)
+    reference = render(h, h * 0.2, cfg)
+    target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg,
+                                        torch.zeros(1, dtype=torch.long))
+    assert (target.confidence[..., 8:-8, 8:-8] > 0).all()
+    torch.testing.assert_close(target.dab, target.unregistered_dab, atol=1e-5, rtol=0)
 
 
 def render(hematoxylin, dab, cfg):

@@ -180,8 +180,10 @@ def test_candidate_uses_od_detail_cfm_and_retains_existing_generator_weights():
 @pytest.mark.parametrize("profile", ["dab_mass_counterfactual", "spatial_dab"])
 def test_mass_reward_candidate_trains_saves_and_renders_through_cli(tmp_path, capsys, profile):
     configs = Path(__file__).resolve().parents[1] / "configs"
+    # Preserve the candidate's full 16 px radius and leave a valid interior.
+    side = 64 if profile == "spatial_dab" else 32
     cfg = replace(read_config(configs / f"mist_her2_{profile}.json"),
-                  crop=32, region=8, context=16, overlap=8, reward_region=16,
+                  crop=side, region=8, context=16, overlap=8, reward_region=16,
                   channel_mult=(1, 1))
     config = tmp_path / "candidate.json"
     config.write_text(json.dumps(asdict(cfg)))
@@ -189,7 +191,7 @@ def test_mass_reward_candidate_trains_saves_and_renders_through_cli(tmp_path, ca
     manifest.write_text("path,marker,group,domain,split,pair_id\n"
                         "he.png,,p1,HE,train,p1\nihc.png,HER2,p1,IHC,train,p1\n")
     he = tmp_path / "he.png"
-    rgb = np.random.default_rng(4).integers(50, 256, (32, 32, 3), dtype=np.uint8)
+    rgb = np.random.default_rng(4).integers(50, 256, (side, side, 3), dtype=np.uint8)
     Image.fromarray(rgb).save(he)
     Image.fromarray(rgb[:, ::-1]).save(tmp_path / "ihc.png")
     cache, checkpoint = tmp_path / "cache", tmp_path / "joint.pt"
@@ -215,6 +217,8 @@ def test_mass_reward_candidate_trains_saves_and_renders_through_cli(tmp_path, ca
         else "phase_regional_od_detail"
     )
     assert state["config"]["flow_objective"] == expected_flow_objective
+    if profile == "spatial_dab":
+        assert state["config"]["dab_alignment_max_shift"] == 16
     assert state["config"]["policy_reward_mode"] == "regional_mass"
     assert state["config"]["flow_dab_spatial_weight"] == cfg.flow_dab_spatial_weight
     assert state["config"]["policy_dab_spatial_weight"] == cfg.policy_dab_spatial_weight
@@ -233,4 +237,4 @@ def test_mass_reward_candidate_trains_saves_and_renders_through_cli(tmp_path, ca
     main(["infer", "--checkpoint", str(checkpoint), "--device", "cpu",
           "--image", str(he), "--marker", "HER2", "--output", str(output)])
     with Image.open(output) as prediction:
-        assert prediction.mode == "RGB" and prediction.size == (32, 32)
+        assert prediction.mode == "RGB" and prediction.size == (side, side)
