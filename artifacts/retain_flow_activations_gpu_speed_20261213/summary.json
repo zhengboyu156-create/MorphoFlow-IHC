@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-13",
+  "baseline_commit": "bbb1c9653410f3cdd9e4e3ef7c77e7087062c387",
+  "candidate_branch": "perf/retain-flow-activations-20261213",
+  "candidate_commit": "5e6295bdda0e4cd0846d5e063593c35abf334e59",
+  "environment": {
+    "python": "3.12.4",
+    "pytorch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti"
+  },
+  "protocol": {
+    "dataset": "MIST-HER2",
+    "train_pairs": 4642,
+    "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+    "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+    "config_sha256": "635438cd2305ebb9fc68098b7e9800be7f0c066d3695ebf64ec7e24e9afa1248",
+    "seed": 1234,
+    "batch_size": 1,
+    "precision": "torch.float32",
+    "schedule_epochs": 50,
+    "official_test_images_used": false
+  },
+  "ab_benchmark": {
+    "updates_per_arm": 11,
+    "warmup_updates": 2,
+    "timed_updates": 8,
+    "baseline_seconds_per_update": 1.1550653374979447,
+    "candidate_retention": 3,
+    "candidate_seconds_per_update": 0.8740351375017781,
+    "speedup": 1.3215319246768782,
+    "time_saved_percent": 24.330242703406093,
+    "baseline_peak_allocated_gib": 3.578263759613037,
+    "baseline_peak_reserved_gib": 4.01953125,
+    "candidate_peak_allocated_gib": 11.045604228973389,
+    "candidate_peak_reserved_gib": 11.60546875,
+    "logged_updates_bitwise_equal": false,
+    "checkpoint": {
+      "tensors": 1016,
+      "different_tensors": 762,
+      "max_abs_difference": 0.00019497100583976135
+    },
+    "benchmark_exit_gate": "failed exact update/checkpoint equality"
+  },
+  "baseline_repeat_control": {
+    "seconds_per_update": 1.2063860124981147,
+    "checkpoint": {
+      "tensors": 1016,
+      "different_tensors": 762,
+      "max_abs_difference": 0.0002129052663804032
+    },
+    "logged_updates_bitwise_equal": false,
+    "logged_update_differing_fields": [
+      6,
+      29
+    ]
+  },
+  "linear_50_epoch_projection": {
+    "assumed_updates": 232100,
+    "baseline_hours_before_diagnostics": 74.4696291203536,
+    "candidate_hours_before_diagnostics": 56.35098761504519,
+    "estimated_hours_saved": 18.11864150530841,
+    "warning": "linear extrapolation from eight timed updates; not a full-run measurement"
+  },
+  "comparability_note": "Baseline repeat had same-scale bitwise drift, consistent with GPU numerical variation but not proof of mathematical equivalence.",
+  "image_quality": {
+    "fid": "not_run",
+    "fiji_rave": "not_run"
+  },
+  "formal_training_started": false,
+  "raw_logs_checkpoints_and_images_uploaded": false
+}
