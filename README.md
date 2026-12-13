@@ -95,6 +95,8 @@ Fetch the pilot images with Git LFS before preparing the cache. The cache stores
 
 Use `train-joint --maps-protocol` with the complete official cache for the fixed comparison training settings. Use `python -m scripts.evaluate_maps --maps-protocol` on the completed epoch-50 checkpoint for the official 1,000-pair comparison. Commands and development controls are in the [MAPS comparison protocol](docs/experiments/MAPS_METRIC_EVALUATION_20261201.md).
 
+For the spatial DAB configuration, [benchmark FP32 training speed and checkpoint parity](docs/experiments/JOINT_FLOW_SPEED_20261213.md) on the target GPU. The optional `train-joint --retain-flow-activations 3` trades additional memory for fewer U-Net recomputations. The default of 0 keeps the original activation checkpointing schedule. Pass the option again on resume.
+
 The same runbook describes a source-disjoint holdout, batch-boundary resume, and the opt-in stain rendering gradient pilot.
 
 The [design audit](docs/experiments/FLOW_DESIGN_AUDIT_20261128.md) records historical two-stage evaluation commands. In coupled training, each minibatch first attempts a PPO update from the current generator's regional reward, then updates Flow and the critic. A low-signal PPO group skips its PPO update and still updates the generator.

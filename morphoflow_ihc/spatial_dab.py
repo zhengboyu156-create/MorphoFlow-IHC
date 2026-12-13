@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import torch
 import torch.nn.functional as F
 
+from .fixed import fixed_like
 from .morphology import hematoxylin_map
 
 
@@ -49,8 +50,9 @@ def _raised_cosine(height, width, device):
 
 
 def _balanced_pixel_weights(dab, valid, scale):
-    positive = ((dab - scale) / 0.05).sigmoid() * valid
-    negative = (1 - ((dab - scale) / 0.05).sigmoid()) * valid
+    fraction = ((dab - scale) / 0.05).sigmoid()
+    positive = fraction * valid
+    negative = (1 - fraction) * valid
     weights = (positive / positive.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8)
                + negative / negative.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8))
     return weights / weights.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8)
@@ -58,7 +60,7 @@ def _balanced_pixel_weights(dab, valid, scale):
 
 def _binomial_blur(image, passes=1):
     """Small reflected blur used to tolerate serial-section shifts without erasing structure."""
-    kernel_1d = image.new_tensor((0.25, 0.5, 0.25))
+    kernel_1d = fixed_like(image, (0.25, 0.5, 0.25))
     kernel = torch.outer(kernel_1d, kernel_1d)[None, None]
     for _ in range(passes):
         image = F.conv2d(F.pad(image, (1, 1, 1, 1), mode="reflect"), kernel)
@@ -66,7 +68,7 @@ def _binomial_blur(image, passes=1):
 
 
 def _sobel(image):
-    horizontal = image.new_tensor(((-1, 0, 1), (-2, 0, 2), (-1, 0, 1)))[None, None] / 8
+    horizontal = fixed_like(image, ((-1, 0, 1), (-2, 0, 2), (-1, 0, 1)))[None, None] / 8
     vertical = horizontal.transpose(-1, -2)
     padded = F.pad(image, (1, 1, 1, 1), mode="reflect")
     return F.conv2d(padded, horizontal), F.conv2d(padded, vertical)
@@ -218,7 +220,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             shift_xy = ((tile_shifts.float() * shift_weights).sum(dim=1)
                         / shift_weights.sum(dim=1).clamp_min(1e-8))
 
-        scale = dab.new_tensor(list(cfg.markers.values()))[marker].view(-1, 1, 1, 1)
+        scale = fixed_like(dab, cfg.markers.values())[marker].view(-1, 1, 1, 1)
         # Keep a local-statistics path active even in tiles whose paired
         # morphology is ambiguous; confidence controls which spatial scale is
         # trusted rather than rejecting the tile from supervision.

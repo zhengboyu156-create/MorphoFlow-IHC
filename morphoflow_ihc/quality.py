@@ -8,6 +8,7 @@ import torch.nn.functional as F
 from torch.nn.attention import SDPBackend, sdpa_kernel
 from torchcfm.models.unet.unet import Downsample, QKVAttentionLegacy, Upsample
 
+from .fixed import lowpass_filters
 from .morphology import hematoxylin_map
 
 
@@ -70,15 +71,15 @@ def lowpass_downsample(image):
     """
     if image.ndim != 4 or min(image.shape[-2:]) < 3:
         raise ValueError("Antialiased downsampling expects BCHW input at least 3x3")
-    one_d = image.new_tensor((1, 2, 1)) / 4
     channels = image.shape[1]
+    row, column = lowpass_filters(image.device, image.dtype, channels)
     horizontal = F.conv2d(
         F.pad(image, (1, 1, 0, 0), mode="reflect"),
-        one_d.view(1, 1, 1, 3).expand(channels, 1, 1, 3).contiguous(), groups=channels,
+        row, groups=channels,
     )
     filtered = F.conv2d(
         F.pad(horizontal, (0, 0, 1, 1), mode="reflect"),
-        one_d.view(1, 1, 3, 1).expand(channels, 1, 3, 1).contiguous(), groups=channels,
+        column, groups=channels,
     )
     return F.avg_pool2d(filtered, kernel_size=2, stride=2)
 

@@ -13,9 +13,11 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
+from .fixed import fixed_like
+
 
 def _unit(image: torch.Tensor, values) -> torch.Tensor:
-    vector = image.new_tensor(values)
+    vector = fixed_like(image, values)
     return F.normalize(vector, dim=0)
 
 
@@ -44,10 +46,9 @@ def hematoxylin_map(image: torch.Tensor, cfg, domain: str) -> torch.Tensor:
 def morphology_channels(image: torch.Tensor, cfg, domain: str) -> torch.Tensor:
     """Return H concentration, gradient magnitude and Laplacian channels."""
     h = hematoxylin_map(image, cfg, domain)
-    dtype, device = h.dtype, h.device
-    sobel_x = torch.tensor(((-1, 0, 1), (-2, 0, 2), (-1, 0, 1)), dtype=dtype, device=device)[None, None] / 8
+    sobel_x = fixed_like(h, ((-1, 0, 1), (-2, 0, 2), (-1, 0, 1)))[None, None] / 8
     sobel_y = sobel_x.transpose(-1, -2)
-    laplace = torch.tensor(((0, 1, 0), (1, -4, 1), (0, 1, 0)), dtype=dtype, device=device)[None, None]
+    laplace = fixed_like(h, ((0, 1, 0), (1, -4, 1), (0, 1, 0)))[None, None]
     padded = F.pad(h, (1, 1, 1, 1), mode="reflect")
     gx = F.conv2d(padded, sobel_x).float()
     gy = F.conv2d(padded, sobel_y).float()

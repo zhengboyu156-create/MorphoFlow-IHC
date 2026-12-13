@@ -229,17 +229,19 @@ def align_auxiliary_gradients(parameters, flow_gradients):
 
     # Accumulate the global projection in FP64. Per-tensor FP32 norms can
     # underflow for a small CFM gradient, making dot / norm**2 unstable.
-    flow = torch.cat([gradient.detach().reshape(-1).double() for gradient in flow_gradients])
-    total = torch.cat([gradient.detach().reshape(-1).double() for gradient in updates])
-    if not torch.isfinite(flow).all() or not torch.isfinite(total).all():
+    # Cast each flat vector once, instead of launching a conversion kernel
+    # per parameter. Concatenation does no arithmetic on the gradients.
+    flow = torch.cat([gradient.detach().reshape(-1) for gradient in flow_gradients]).double()
+    total = torch.cat([gradient.detach().reshape(-1) for gradient in updates]).double()
+    if not (torch.isfinite(flow).all() & torch.isfinite(total).all()):
         return False
     flow_norm = torch.linalg.vector_norm(flow)
     tiny = torch.finfo(flow.dtype).tiny
-    if torch.isfinite(flow_norm) and flow_norm <= tiny:
+    if not torch.isfinite(flow_norm):
+        return False
+    if flow_norm <= tiny:
         for update, gradient in zip(updates, flow_gradients):
             update.copy_(gradient)
-        return False
-    if not torch.isfinite(flow_norm):
         return False
 
     auxiliary = total - flow
@@ -250,16 +252,15 @@ def align_auxiliary_gradients(parameters, flow_gradients):
         return False
     scale = (flow_norm / auxiliary_norm.clamp_min(tiny)).clamp(max=1)
     aligned = flow + scale * aligned_auxiliary
-    if not torch.isfinite(aligned).all():
-        return False
-
     max_value = min(torch.finfo(update.dtype).max for update in updates)
-    if aligned.abs().max() > max_value:
+    if not (torch.isfinite(aligned).all() & (aligned.abs().max() <= max_value)):
         return False
+    if all(update.dtype == updates[0].dtype for update in updates):
+        aligned = aligned.to(dtype=updates[0].dtype)
     offset = 0
     for update in updates:
         end = offset + update.numel()
-        update.copy_(aligned[offset:end].view_as(update).to(dtype=update.dtype))
+        update.copy_(aligned[offset:end].view_as(update))
         offset = end
     return True
 
@@ -295,7 +296,7 @@ def clip_grad_norm_safely(parameters, max_norm):
 
 
 def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=None, scaler=None,
-                amp="auto", paired_targets=None):
+                amp="auto", paired_targets=None, retain_flow_activations=0):
     cfg = model.cfg
     critic_enabled = cfg.adversarial_weight > 0
     scale_before = scaler.get_scale() if scaler is not None and scaler.is_enabled() else None
@@ -316,10 +317,23 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             parameter.grad = None
         policy.requires_grad_(False)
     try:
-        with precision(he.device, amp):
+        align = cfg.align_auxiliary_gradients and (cfg.nce_weight > 0 or critic_enabled)
+        if align:
+            shared = tuple(parameter for parameter in model.net.parameters() if parameter.requires_grad)
+        bridge = bridge_gradients = None
+        # The CFM bridge shares parameters, but no activations, with the
+        # solver. Its unit-coefficient gradient is identical in both VJPs.
+        # Free the bridge graph before retaining any solver activations.
+        if (retain_flow_activations and align and scaler is None
+                and amp_dtype(he.device, amp) is None and not torch.is_autocast_enabled(he.device.type)):
+            with model.retain_flow_activations(1):
+                cfm, target, diagnostics = model.bridge_loss(image, he, marker)
+            bridge_gradients = torch.autograd.grad(cfm, shared)
+            bridge = cfm.detach(), target, diagnostics
+        with precision(he.device, amp), model.retain_flow_activations(retain_flow_activations):
             flow_loss, nce_loss, fake, loss_diagnostics = model.losses(
                 image, he, marker, policy=policy, return_diagnostics=True,
-                paired_targets=paired_targets,
+                paired_targets=paired_targets, bridge=bridge,
             )
             if critic_enabled:
                 critic_loss = critic_logistic_loss(
@@ -354,12 +368,23 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                 loss = flow_loss + cfg.nce_weight * nce_loss + cfg.adversarial_weight * adversarial_loss
             if not torch.isfinite(loss):
                 raise FloatingPointError("Nonfinite flow training loss")
-            align = cfg.align_auxiliary_gradients and (cfg.nce_weight > 0 or critic_enabled)
             if align:
-                shared = tuple(parameter for parameter in model.net.parameters() if parameter.requires_grad)
-                scaled_flow = scaler.scale(flow_loss) if scaler is not None else flow_loss
-                flow_gradients = torch.autograd.grad(scaled_flow, shared, retain_graph=True)
+                if bridge_gradients is not None and not flow_loss.requires_grad:
+                    flow_gradients = bridge_gradients
+                else:
+                    scaled_flow = scaler.scale(flow_loss) if scaler is not None else flow_loss
+                    flow_gradients = torch.autograd.grad(scaled_flow, shared, retain_graph=True)
+                    if bridge_gradients is not None:
+                        flow_gradients = tuple(g + b for g, b in zip(flow_gradients, bridge_gradients))
             (scaler.scale(loss) if scaler is not None else loss).backward()
+            if bridge_gradients is not None:
+                # Restore the same bridge contribution to the total gradient
+                # before alignment, clipping, nonfinite handling or AdamW.
+                for parameter, gradient in zip(shared, bridge_gradients):
+                    if parameter.grad is None:
+                        parameter.grad = gradient.clone()
+                    else:
+                        parameter.grad.add_(gradient)
             # Both gradients are in the same AMP scale. GradScaler subsequently
             # checks the adjusted gradients for nonfinite values before stepping.
             if align:
@@ -549,6 +574,9 @@ class PPOTrainingDiagnostics:
 
 
 def _train_joint(args, cfg, maps):
+    retain = getattr(args, "retain_flow_activations", 0)
+    if not 0 <= retain <= cfg.ode_steps:
+        raise ValueError(f"--retain-flow-activations must be between 0 and {cfg.ode_steps}")
     device = choose_device(args.device)
     dataset = IHCCrops(args.cache, cfg, maps_native_size=maps_protocol.NATIVE_SIZE if maps else None)
     split_path = getattr(args, "maps_source_split", None)
@@ -621,6 +649,7 @@ def _train_joint(args, cfg, maps):
     ).encode("utf-8")).hexdigest()
     print(json.dumps({"stage": "joint", "event": "start", "groups": groups,
                       "target": target_groups, "run": run,
+                      "retain_flow_activations": retain,
                       "effective_config": effective_config,
                       "effective_config_sha256": config_sha256},
                      sort_keys=True), flush=True)
@@ -684,7 +713,7 @@ def _train_joint(args, cfg, maps):
         torch.manual_seed(args.seed + groups)
         flow_stats = flow_update(model, flow_optimizer, critic_optimizer, image, he, marker,
                                  policy=None if args.zero_action else policy, scaler=scaler, amp=args.amp,
-                                 paired_targets=paired_targets)
+                                 paired_targets=paired_targets, retain_flow_activations=retain)
         stats = {**policy_stats, **flow_stats,
                  "epoch": epoch_index + 1, "lr_factor": lr_factor,
                  "flow_lr": flow_optimizer.param_groups[0]["lr"],

@@ -78,6 +78,9 @@ def main(argv=None):
     joint.add_argument("--epochs", type=positive_int, default=50)
     joint.add_argument("--groups", type=positive_int)
     joint.add_argument("--resume", type=Path)
+    joint.add_argument("--retain-flow-activations", type=int, default=0, metavar="N",
+                       help="Retain up to N U-Net calls at once (0 saves memory, max ode_steps). "
+                            "In aligned FP32 training also compute the independent bridge gradient once.")
     joint.add_argument("--zero-action", action="store_true",
                        help="Matched control with Flow/critic updates and no PPO or policy guidance")
     joint.add_argument("--maps-protocol", action="store_true",

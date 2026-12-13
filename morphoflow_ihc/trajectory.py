@@ -8,6 +8,7 @@ from torch.distributions import Independent, Normal
 import torch.nn.functional as F
 from torchdiffeq import odeint
 
+from .fixed import fixed_like
 from .morphology import morphology_channels, morphology_weights
 from .quality import clamp_optical_density
 from .spatial_dab import (
@@ -134,7 +135,7 @@ def corrected_velocity(model, base, action, *, state=None, dt=None):
             # A reflected binomial low-pass gives a continuous correction field
             # without tying it to a region-sized action lattice. It also filters
             # the sampled latent action, while PPO still scores that latent sample.
-            one_d = controlled.new_tensor((1, 4, 6, 4, 1)) / 16
+            one_d = fixed_like(controlled, (1, 4, 6, 4, 1)) / 16
             kernel = torch.outer(one_d, one_d)[None, None]
             channels = controlled.shape[1]
             padded = F.pad(controlled, (2, 2, 2, 2), mode="reflect")
@@ -286,9 +287,7 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference, *, pa
     )
     fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
                                      paired_targets=paired_targets)
-    baseline_support = paired_expression_reward_components(
-        model, baseline, reference, marker, prepared=fine_prepared, estimated_dab=baseline_dab
-    )["support_score"]
+    baseline_support = torch.stack(_support_scores(baseline_dab, fine_prepared)).mean(0)
     tissue_mask = reference_tissue_mask(reference, cfg)
     baseline_white = paired_tissue_white_fraction(baseline, reference, cfg, tissue_mask=tissue_mask)
     rewards = []
@@ -302,9 +301,7 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference, *, pa
         rewards.append(paired_expression_reward(
             model, rendered, reference, marker, prepared=prepared, estimated_dab=rendered_dab
         ))
-        candidate_support = paired_expression_reward_components(
-            model, rendered, reference, marker, prepared=fine_prepared, estimated_dab=rendered_dab
-        )["support_score"]
+        candidate_support = torch.stack(_support_scores(rendered_dab, fine_prepared)).mean(0)
         candidate_white = paired_tissue_white_fraction(
             rendered, reference, cfg, tissue_mask=tissue_mask
         )
@@ -397,12 +394,13 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
     full_reward = full_reward_stats["reward"]
     fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
                                      paired_targets=paired_targets)
-    full_support = paired_expression_reward_components(
-        model, full_rgb, reference, marker, prepared=fine_prepared, estimated_dab=full_dab
-    )["support_score"]
+    full_support = torch.stack(_support_scores(full_dab, fine_prepared)).mean(0)
     tissue_mask = reference_tissue_mask(reference, cfg)
     full_white = paired_tissue_white_fraction(full_rgb, reference, cfg, tissue_mask=tissue_mask)
 
+    action_grid = means[0].shape[-2:]
+    full_distance = (_distance_grid(full_reward_stats, cfg, action_grid)
+                     if "dab_mass_distance_map" in full_reward_stats else None)
     baselines, advantages, quality_weights = [], [], []
     for ablated_step in range(cfg.ode_steps):
         # The state and base field at the split are identical. Set the action
@@ -433,12 +431,9 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
             )}
         baseline_reward = baseline_reward_stats["reward"]
         spatial_advantage = _counterfactual_spatial_advantage(
-            full_reward_stats, baseline_reward_stats, cfg, means[ablated_step].shape[-2:]
+            full_reward_stats, baseline_reward_stats, cfg, action_grid, full_distance=full_distance
         )
-        baseline_support = paired_expression_reward_components(
-            model, counterfactual_rgb, reference, marker, prepared=fine_prepared,
-            estimated_dab=counterfactual_dab,
-        )["support_score"]
+        baseline_support = torch.stack(_support_scores(counterfactual_dab, fine_prepared)).mean(0)
         baseline_white = paired_tissue_white_fraction(
             counterfactual_rgb, reference, cfg, tissue_mask=tissue_mask
         )
@@ -508,7 +503,7 @@ def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab
                 raise ValueError("Spatial DAB reward needs the paired H&E for alignment")
             spatial = prepare_spatial_dab_target(he, reference, target, cfg, marker)
     window = cfg.reward_region if window is None else window
-    thresholds = target.new_tensor(list(cfg.markers.values()))[marker].view(-1, 1, 1, 1)
+    thresholds = fixed_like(target, cfg.markers.values())[marker].view(-1, 1, 1, 1)
     valid = overlapping_average(torch.ones_like(target[:1]), window)
     def pool(values):
         return [total / area for total, area in zip(overlapping_average(values, window), valid)]
@@ -561,7 +556,19 @@ def _pool_error_map(error_map, target_sum, output_size):
                        torch.zeros_like(pooled))
 
 
-def _counterfactual_spatial_advantage(full, counterfactual, cfg, action_grid):
+def _distance_grid(stats, cfg, action_grid):
+    mass_map = stats["dab_mass_distance_map"]
+    mass_sum = mass_map.flatten(1).sum(1)
+    distance = _pool_error_map(mass_map, mass_sum, action_grid)
+    local_map = stats.get("dab_spatial_error_map")
+    if local_map is not None:
+        local_sum = local_map.flatten(1).sum(1)
+        local = _pool_error_map(local_map, local_sum, action_grid)
+        distance = distance + cfg.policy_dab_spatial_weight * local
+    return distance
+
+
+def _counterfactual_spatial_advantage(full, counterfactual, cfg, action_grid, *, full_distance=None):
     """Approximate per-action-cell credit from already-rendered endpoints.
 
     For regional-mass reward, each endpoint map decomposes the same additive
@@ -575,22 +582,31 @@ def _counterfactual_spatial_advantage(full, counterfactual, cfg, action_grid):
         scalar = full_reward - counter_reward
         return scalar[:, None, None, None].expand(-1, 1, *action_grid)
 
-    def distance_grid(stats):
-        mass_map = stats["dab_mass_distance_map"]
-        mass_sum = mass_map.flatten(1).sum(1)
-        distance = _pool_error_map(mass_map, mass_sum, action_grid)
-        local_map = stats.get("dab_spatial_error_map")
-        if local_map is not None:
-            local_sum = local_map.flatten(1).sum(1)
-            local = _pool_error_map(local_map, local_sum, action_grid)
-            distance = distance + cfg.policy_dab_spatial_weight * local
-        return distance
-
-    full_distance = distance_grid(full)
-    counter_distance = distance_grid(counterfactual)
+    if full_distance is None:
+        full_distance = _distance_grid(full, cfg, action_grid)
+    counter_distance = _distance_grid(counterfactual, cfg, action_grid)
     return (counter_distance - full_distance) * (
         full_reward * counter_reward
     )[:, None, None, None]
+
+
+def _balanced_error(error, active, area):
+    positive_area = area * active
+    negative_area = area * ~active
+    positive = (error * positive_area).flatten(1).sum(1) / positive_area.flatten(1).sum(1).clamp_min(1e-8)
+    negative = (error * negative_area).flatten(1).sum(1) / negative_area.flatten(1).sum(1).clamp_min(1e-8)
+    has_positive = active.flatten(1).any(1)
+    has_negative = (~active).flatten(1).any(1)
+    return torch.where(has_positive & has_negative, 0.5 * (positive + negative),
+                       torch.where(has_positive, positive, negative))
+
+
+def _support_scores(estimated, prepared):
+    """The fine quality weight needs only support, not another mass reward."""
+    thresholds, pool, valid, target_fractions, _, active_windows, _ = prepared
+    fractions = pool(torch.sigmoid((estimated - thresholds) / 0.05))
+    return [(1 - _balanced_error((predicted - target).abs(), active, area)).clamp(0, 1)
+            for predicted, target, active, area in zip(fractions, target_fractions, active_windows, valid)]
 
 
 def _paired_expression_reward(model, generated, reference, marker, *, prepared=None, he=None,
@@ -599,7 +615,7 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
     estimated = rgb_to_dab(generated, cfg) if estimated_dab is None else estimated_dab
     if prepared is None:
         prepared = reward_reference(reference, cfg, marker, he=he)
-    thresholds, pool, valid, target_fractions, target_amounts, active_windows, spatial = prepared
+    thresholds, pool, valid, _, target_amounts, active_windows, spatial = prepared
     # Include empty/background windows so extra DAB outside tissue is penalized.
     predicted_amounts = pool(estimated)
     mass_mode = cfg.policy_reward_mode == "regional_mass"
@@ -627,30 +643,16 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
                     result["dab_spatial_error_map"] = local_error_map
                 return result
             return mass_reward
-    predicted_fractions = pool(torch.sigmoid((estimated - thresholds) / 0.05))
-
-    def balanced_error(error, active, area):
-        positive_area = area * active
-        negative_area = area * ~active
-        positive = (error * positive_area).flatten(1).sum(1) / positive_area.flatten(1).sum(1).clamp_min(1e-8)
-        negative = (error * negative_area).flatten(1).sum(1) / negative_area.flatten(1).sum(1).clamp_min(1e-8)
-        has_positive = active.flatten(1).any(1)
-        has_negative = (~active).flatten(1).any(1)
-        return torch.where(has_positive & has_negative, 0.5 * (positive + negative),
-                           torch.where(has_positive, positive, negative))
-
-    scores, support_scores, amount_scores = [], [], []
-    for predicted_fraction, target_fraction, predicted_amount, target_amount, active, area in zip(
-        predicted_fractions, target_fractions, predicted_amounts, target_amounts, active_windows, valid
+    support_scores = _support_scores(estimated, prepared)
+    scores, amount_scores = [], []
+    for support_score, predicted_amount, target_amount, active, area in zip(
+        support_scores, predicted_amounts, target_amounts, active_windows, valid
     ):
-        support_error = balanced_error((predicted_fraction - target_fraction).abs(), active, area)
-        amount_error = balanced_error((predicted_amount - target_amount).abs(), active, area)
+        amount_error = _balanced_error((predicted_amount - target_amount).abs(), active, area)
         amount_score = torch.exp(-amount_error / thresholds.flatten(1)[:, 0].clamp_min(1e-6))
-        support_score = (1 - support_error).clamp(0, 1)
         weight = cfg.intensity_weight
         scores.append(((1 - weight) * support_score + weight * amount_score).clamp(0, 1))
         if components:
-            support_scores.append(support_score)
             amount_scores.append(amount_score)
     reward = torch.stack(scores).mean(0)
     if not components:
@@ -763,12 +765,8 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise, *, pair
     baseline_stats = paired_expression_reward_components(
         model, baseline, reference, marker, prepared=prepared, estimated_dab=baseline_dab
     )
-    guided_support = paired_expression_reward_components(
-        model, guided, reference, marker, prepared=fine, estimated_dab=guided_dab
-    )["support_score"]
-    baseline_support = paired_expression_reward_components(
-        model, baseline, reference, marker, prepared=fine, estimated_dab=baseline_dab
-    )["support_score"]
+    guided_support = torch.stack(_support_scores(guided_dab, fine)).mean(0)
+    baseline_support = torch.stack(_support_scores(baseline_dab, fine)).mean(0)
     diagnostics = {
         "mean_action_reward": guided_stats["reward"].mean().item(),
         "zero_action_reward": baseline_stats["reward"].mean().item(),
@@ -1029,8 +1027,8 @@ def rgb_to_dab(image, cfg, *, inward_gradient=False):
 def _rgb_to_dab_fp32(image, cfg, *, inward_gradient=False):
     rgb = ((image.float()+1)/2).clamp(0, 1)
     od = -torch.log((rgb * 255 + 1) / 256)
-    h = F.normalize(od.new_tensor(cfg.stain_h), dim=0)
-    d = F.normalize(od.new_tensor(cfg.stain_d), dim=0)
+    h = F.normalize(fixed_like(od, cfg.stain_h), dim=0)
+    d = F.normalize(fixed_like(od, cfg.stain_d), dim=0)
     vectors = torch.stack((h, d), dim=1)
     projections = torch.einsum("ji,bjhw->bihw", vectors, od)
     cosine = torch.dot(h, d)

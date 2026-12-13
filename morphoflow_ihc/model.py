@@ -1,5 +1,6 @@
 """Label-free RGB flow and IHC distribution critic."""
 
+from contextlib import contextmanager
 import math
 
 import torch
@@ -10,6 +11,7 @@ from torchcfm import ConditionalFlowMatcher
 from torchcfm.models.unet.unet import UNetModel
 
 from .config import Config
+from .fixed import fixed_like
 from .morphology import LocalMorphologyFPN, hematoxylin_map, morphology_channels
 from .patchnce import PatchSampleF, paired_patchnce
 from .spatial_dab import prepare_spatial_dab_target, spatial_dab_error
@@ -23,6 +25,8 @@ from .quality import (
     reflect_pad_3x3,
     stain_basis,
 )
+
+_CHECKPOINT_PIXELS = 512 ** 2
 
 
 def regional_velocity_mse(prediction, target, window):
@@ -104,7 +108,7 @@ def expression_balance_weights(endpoint, expression_scale):
 
 
 def phase_regional_od_expression_mse(prediction, target_velocity, endpoint, basis,
-                                     window, stride, expression_scale):
+                                     window, stride, expression_scale, *, return_weights=False):
     """Keep one OD-CFM objective and weight only its pixel-detail component.
 
     The phase-regional term keeps the original signed-mean objective. A
@@ -131,7 +135,8 @@ def phase_regional_od_expression_mse(prediction, target_velocity, endpoint, basi
             residual, torch.zeros_like(residual), window, stride,
         )
         pixel = (residual.square() * weights).mean()
-        return regional + pixel
+        loss = regional + pixel
+        return (loss, weights) if return_weights else loss
 
 
 def endpoint_dab_mass_mse(prediction, target, dab_scale):
@@ -199,6 +204,7 @@ class StainFlow(nn.Module):
     def __init__(self, cfg: Config):
         super().__init__()
         self.cfg = cfg
+        self._retain_remaining = 0
         self.net = UNetModel(
             image_size=cfg.crop,
             in_channels=6,
@@ -276,16 +282,28 @@ class StainFlow(nn.Module):
                 return ((density < 0) | (density > math.log(256))).float().mean()
             return ((state < -1) | (state > 1)).float().mean()
 
+    @contextmanager
+    def retain_flow_activations(self, count):
+        """Spend a per-update activation budget. No tensors survive the graph."""
+        previous = self._retain_remaining
+        self._retain_remaining = count
+        try:
+            yield
+        finally:
+            self._retain_remaining = previous
+
     def velocity(self, t, z, image, marker):
         def predict(time, state, he, labels):
             return self.net(time, torch.cat((state, he), 1), y=labels).float()
 
-        if torch.is_grad_enabled():
-            # Autocast state must be restored for the backward recomputation.
-            # For native training crops, checkpoint even in FP32 so the
-            # multi-step rollout does not retain every U-Net activation.
-            if torch.is_autocast_enabled(z.device.type) or z.shape[-2] * z.shape[-1] >= 512 ** 2:
+        if torch.is_grad_enabled() and (
+            torch.is_autocast_enabled(z.device.type) or z.shape[-2] * z.shape[-1] >= _CHECKPOINT_PIXELS
+        ):
+            # Native crops normally replay this U-Net during each backward.
+            # Retaining a call lets both gradient passes use its original graph.
+            if self._retain_remaining == 0:
                 return checkpoint(predict, t, z, image, marker, use_reentrant=False)
+            self._retain_remaining -= 1
         return predict(t, z, image, marker)
 
     def morphology(self, image, domain):
@@ -303,8 +321,8 @@ class StainFlow(nn.Module):
                                temperature=self.cfg.nce_temperature,
                                edges=edges)
 
-    def losses(self, image, he, marker, policy=None, *, return_diagnostics=False,
-               paired_targets=None):
+    def bridge_loss(self, image, he, marker):
+        """Compute just the supervised velocity branch, independent of the rollout."""
         target = self.flow_target(image)
         flow_diagnostics = {}
         t, z, target_velocity = self.matcher.sample_location_and_conditional_flow(
@@ -331,11 +349,10 @@ class StainFlow(nn.Module):
             )
         elif self.cfg.flow_objective == "phase_regional_od_expression":
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
-            scales = target.new_tensor(list(self.cfg.markers.values()))[marker]
-            expression_weights = expression_balance_weights(target, scales)
-            flow_loss = phase_regional_od_expression_mse(
+            scales = fixed_like(target, self.cfg.markers.values())[marker]
+            flow_loss, expression_weights = phase_regional_od_expression_mse(
                 prediction, target_velocity, target, self.stain_basis,
-                self.cfg.flow_region, stride, scales,
+                self.cfg.flow_region, stride, scales, return_weights=True,
             )
             flow_diagnostics = {
                 "flow_expression_weight_max": expression_weights.amax(dim=(-2, -1)).mean().item(),
@@ -349,7 +366,13 @@ class StainFlow(nn.Module):
                                                    self.cfg.tissue_od, self.cfg.flow_region, stride)
         else:
             flow_loss = regional_velocity_mse(prediction, target_velocity, self.cfg.flow_region)
+        return flow_loss, target, flow_diagnostics
 
+    def losses(self, image, he, marker, policy=None, *, return_diagnostics=False,
+               paired_targets=None, bridge=None):
+        if bridge is None:
+            bridge = self.bridge_loss(image, he, marker)
+        flow_loss, target, flow_diagnostics = bridge
         # Use the same source-to-endpoint solver path for auxiliary generator
         # losses that is used at inference. A CFM bridge state z contains part
         # of the paired IHC target; using it as the auxiliary fake would make
