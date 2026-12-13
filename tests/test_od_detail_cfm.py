@@ -6,6 +6,7 @@ import torch
 
 from morphoflow_ihc.config import Config, read_config
 from morphoflow_ihc.model import (
+    expression_balance_weights,
     phase_regional_od_detail_mse,
     phase_regional_od_expression_mse,
     phase_regional_od_unit_sum_mse,
@@ -63,6 +64,12 @@ def test_expression_balanced_od_cfm_keeps_one_objective_and_increases_strong_dab
     loss = phase_regional_od_expression_mse(
         prediction, target_velocity, endpoint, basis, 16, 8, torch.tensor([0.35])
     )
+    expression_weights = expression_balance_weights(endpoint, torch.tensor([0.35]))
+    expected = (
+        phase_regional_velocity_mse(prediction, target_velocity, 16, 8)
+        + ((prediction - target_velocity).square() * expression_weights).mean()
+    )
+    torch.testing.assert_close(loss, expected)
     loss.backward()
     low_credit = prediction.grad[:, 1:2, :, :16].abs().mean()
     high_credit = prediction.grad[:, 1:2, :, 16:].abs().mean()

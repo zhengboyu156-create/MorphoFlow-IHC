@@ -24,8 +24,14 @@ from morphoflow_ihc.trajectory import (
 
 def candidate_config(**overrides):
     path = Path(__file__).resolve().parents[1] / "configs" / "mist_her2_spatial_dab.json"
-    return replace(read_config(path), crop=32, context=16, region=8, reward_region=16,
-                   overlap=8, channel_mult=(1, 1), **overrides)
+    settings = {
+        "crop": 32, "context": 16, "region": 8, "reward_region": 16,
+        "overlap": 8, "channel_mult": (1, 1),
+        # Tiny synthetic crops cannot exercise the full 16px training search.
+        "dab_alignment_max_shift": 4,
+    }
+    settings.update(overrides)
+    return replace(read_config(path), **settings)
 
 
 def test_spatial_dab_profile_uses_unit_coefficients_for_three_generator_objectives():
@@ -36,7 +42,9 @@ def test_spatial_dab_profile_uses_unit_coefficients_for_three_generator_objectiv
     assert cfg.nce_weight == 1.0
     assert cfg.adversarial_weight == 1.0
     assert cfg.flow_dab_mass_weight == 0.0
-    assert cfg.policy_field_mode == "dense_smoothed"
+    assert cfg.policy_field_mode == "regional"
+    assert cfg.dab_alignment_max_shift == 16
+    assert cfg.antialias_filter == "binomial3"
     # Checkpoints created before this setting existed retain regional inputs.
     assert Config().policy_field_mode == "regional"
 
@@ -47,11 +55,32 @@ def test_config_rejects_alignment_tiles_without_search_context():
                overlap=8, channel_mult=(1, 1), dab_alignment_max_shift=8,
                dab_alignment_tile_size=16)
 
-    # The minimum valid geometry keeps eight pooled pixels after both shift borders.
+    # Shift is configured in RGB pixels and converted to pooled pixels once.
     valid = Config(crop=32, region=8, reward_region=8, flow_region=8, context=16,
                    overlap=8, channel_mult=(1, 1), dab_alignment_max_shift=8,
                    dab_alignment_tile_size=32)
     assert valid.dab_alignment_max_shift == 8
+
+
+def test_coarse_to_fine_alignment_finds_twelve_pixel_local_translation():
+    cfg = candidate_config(crop=128, reward_region=32, overlap=16,
+                           dab_alignment_tile_size=128, dab_alignment_max_shift=16)
+    marker = torch.zeros(1, dtype=torch.long)
+    torch.manual_seed(9)
+    h = 0.1 + 0.7 * torch.rand(1, 1, 128, 128)
+    dab = torch.zeros_like(h)
+    dab[:, :, 40:76, 38:70] = 0.8
+    translated_h = torch.roll(h, shifts=(12, -10), dims=(-2, -1))
+    translated_dab = torch.roll(dab, shifts=(12, -10), dims=(-2, -1))
+    he = render(h, torch.zeros_like(h), cfg)
+    reference = render(translated_h, translated_dab, cfg)
+
+    target = prepare_spatial_dab_target(
+        he, reference, rgb_to_dab(reference, cfg), cfg, marker,
+    )
+
+    torch.testing.assert_close(target.shift_xy, torch.tensor([[ -10.0, 12.0 ]]), atol=2.0, rtol=0)
+    assert target.tile_boundary_mass.max() < 0.5
 
 
 def render(hematoxylin, dab, cfg):

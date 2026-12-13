@@ -28,6 +28,7 @@ class Config:
     flow_dab_spatial_weight: float = 0.0
     align_auxiliary_gradients: bool = False
     antialias_resampling: bool = False
+    antialias_filter: str = "box"
     flow_space: str = "rgb"
     stain_inward_gradient: bool = False
     stain_source_noise: float | None = None
@@ -108,8 +109,8 @@ class Config:
         if self.flow_dab_spatial_weight and self.flow_dab_mass_weight:
             raise ValueError("Choose one of the spatial and global DAB endpoint objectives")
         if (type(self.dab_alignment_max_shift) is not int or self.dab_alignment_max_shift % 2
-                or not 0 <= self.dab_alignment_max_shift <= 8):
-            raise ValueError("dab_alignment_max_shift must be an even pixel count between 0 and 8")
+                or not 0 <= self.dab_alignment_max_shift <= 16):
+            raise ValueError("dab_alignment_max_shift must be an even pixel count between 0 and 16")
         if (type(self.dab_alignment_tile_size) is not int or self.dab_alignment_tile_size < 16
                 or self.dab_alignment_tile_size % 8):
             raise ValueError("dab_alignment_tile_size must be a multiple of 8 and at least 16 pixels")
@@ -119,9 +120,10 @@ class Config:
         if self.crop < 24 or self.crop % (2 ** (len(self.channel_mult) - 1)):
             raise ValueError("crop is too small for PatchGAN or incompatible with U-Net downsampling")
         alignment_tile = min(max(8, self.dab_alignment_tile_size // 2), self.crop // 2)
-        if alignment_tile - self.dab_alignment_max_shift < 8:
+        alignment_margin = self.dab_alignment_max_shift // 2
+        if alignment_tile - 2 * alignment_margin < 8:
             raise ValueError(
-                "DAB alignment crop/tile must leave at least 8 pooled pixels after the shift border"
+                "DAB alignment crop/tile must leave at least 8 pooled pixels after both shift borders"
             )
         if self.context <= self.region or self.context % self.region:
             raise ValueError("context must span multiple region cells")
@@ -144,6 +146,10 @@ class Config:
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:
             raise ValueError("align_auxiliary_gradients must be a boolean")
+        if (not isinstance(self.antialias_filter, str)
+                or self.antialias_filter not in {"box", "binomial3"}
+                or (self.antialias_filter != "box" and not self.antialias_resampling)):
+            raise ValueError("antialias_filter must be box or binomial3 and requires antialias_resampling")
         if not math.isfinite(self.nce_weight) or self.nce_weight < 0:
             raise ValueError("PatchNCE weight must be finite and nonnegative")
         if self.morphology_width < 8 or self.morphology_channels < 8:

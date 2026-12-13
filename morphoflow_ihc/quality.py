@@ -61,18 +61,44 @@ class BoundedInferenceAttention(QKVAttentionLegacy):
         return result.reshape(batch, -1, tokens)
 
 
-class AntialiasedDownsample(nn.Module):
-    """Average each 2-by-2 cell before applying the learned convolution."""
+def lowpass_downsample(image):
+    """Low-pass each feature map before decimating on the legacy half-pixel grid.
 
-    def __init__(self, layer):
+    The separable 3-tap binomial filter suppresses frequencies above the
+    stride-2 Nyquist limit more strongly than a 2-tap box filter. The final
+    2x2 average preserves the half-pixel sampling phase used by old checkpoints.
+    """
+    if image.ndim != 4 or min(image.shape[-2:]) < 3:
+        raise ValueError("Antialiased downsampling expects BCHW input at least 3x3")
+    one_d = image.new_tensor((1, 2, 1)) / 4
+    channels = image.shape[1]
+    horizontal = F.conv2d(
+        F.pad(image, (1, 1, 0, 0), mode="reflect"),
+        one_d.view(1, 1, 1, 3).expand(channels, 1, 1, 3), groups=channels,
+    )
+    filtered = F.conv2d(
+        F.pad(horizontal, (0, 0, 1, 1), mode="reflect"),
+        one_d.view(1, 1, 3, 1).expand(channels, 1, 3, 1), groups=channels,
+    )
+    return F.avg_pool2d(filtered, kernel_size=2, stride=2)
+
+
+class AntialiasedDownsample(nn.Module):
+    """Apply the configured fixed low-pass before the learned downsample conv."""
+
+    def __init__(self, layer, filter_kind="box"):
         super().__init__()
+        if filter_kind not in {"box", "binomial3"}:
+            raise ValueError("filter_kind must be box or binomial3")
+        self.filter_kind = filter_kind
         self.use_conv = layer.use_conv
         self.op = layer.op
         if self.use_conv:
             self.op.stride = (1, 1)
 
     def forward(self, image):
-        image = F.avg_pool2d(image, kernel_size=2, stride=2)
+        image = (lowpass_downsample(image) if self.filter_kind == "binomial3"
+                 else F.avg_pool2d(image, kernel_size=2, stride=2))
         return self.op(image) if self.use_conv else image
 
 
@@ -88,12 +114,12 @@ class BilinearUpsample(nn.Module):
         return self.conv(image) if self.conv is not None else image
 
 
-def antialias_unet(unet):
-    """Replace the 2D TorchCFM resamplers, preserving convolution weights and keys."""
+def antialias_unet(unet, filter_kind="box"):
+    """Replace the 2D TorchCFM resamplers, preserving weights and old defaults."""
     for parent in tuple(unet.modules()):
         for name, child in parent.named_children():
             if isinstance(child, Downsample):
-                setattr(parent, name, AntialiasedDownsample(child))
+                setattr(parent, name, AntialiasedDownsample(child, filter_kind))
             elif isinstance(child, Upsample):
                 setattr(parent, name, BilinearUpsample(child))
 

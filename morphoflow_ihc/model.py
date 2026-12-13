@@ -105,12 +105,13 @@ def expression_balance_weights(endpoint, expression_scale):
 
 def phase_regional_od_expression_mse(prediction, target_velocity, endpoint, basis,
                                      window, stride, expression_scale):
-    """Keep one OD-CFM objective while balancing its gradient by target DAB strength.
+    """Keep one OD-CFM objective and weight only its pixel-detail component.
 
-    A bounded, per-image normalized weight gives stronger DAB pixels more
-    influence in both the phase-regional and pixel parts of the existing CFM
-    distance. The minimum weight remains positive, so weak and negative areas
-    continue to constrain the same objective.
+    The phase-regional term keeps the original signed-mean objective. A
+    bounded, per-image normalized weight gives stronger target-DAB pixels more
+    influence in the squared detail term without weighting signed residuals
+    before regional pooling. The minimum weight remains positive, so weak and
+    negative areas continue to constrain the same objective.
     """
     if (prediction.shape != target_velocity.shape or prediction.ndim != 4
             or endpoint.shape != prediction.shape or prediction.shape[1] != 3):
@@ -122,11 +123,14 @@ def phase_regional_od_expression_mse(prediction, target_velocity, endpoint, basi
             "ij,bjhw->bihw", basis,
             prediction.float() - target_velocity.float(),
         )
-        weighted_residual = residual * weights.sqrt()
+        # Keep the phase-regional mean-flow term unchanged: multiplying a
+        # signed residual by a varying weight before pooling can introduce
+        # cancellation unrelated to the CFM target. Apply expression weights
+        # only to the existing pixel-detail term, after squaring each error.
         regional = phase_regional_velocity_mse(
-            weighted_residual, torch.zeros_like(weighted_residual), window, stride,
+            residual, torch.zeros_like(residual), window, stride,
         )
-        pixel = weighted_residual.square().mean()
+        pixel = (residual.square() * weights).mean()
         return regional + pixel
 
 
@@ -212,7 +216,7 @@ class StainFlow(nn.Module):
         middle_attention.attention = BoundedInferenceAttention(middle_attention.num_heads)
         reflect_pad_3x3(self.net)
         if cfg.antialias_resampling:
-            antialias_unet(self.net)
+            antialias_unet(self.net, cfg.antialias_filter)
         self.patch_encoder = LocalMorphologyFPN(cfg.morphology_width, cfg.morphology_channels)
         reflect_pad_3x3(self.patch_encoder)
         self.patch_sampler = PatchSampleF(cfg.morphology_channels, cfg.patch_projection_dim)

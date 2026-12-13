@@ -90,20 +90,48 @@ def _alignment_confidence(correlations):
     return similarity, margin, confidence.clamp(0, 1)
 
 
+def _coarse_offsets(margin):
+    """Cover the configured displacement with a 4-pixel coarse grid."""
+    values = list(range(-margin, margin + 1, 2))
+    if values[-1] != margin:
+        values.append(margin)
+    return sorted(
+        ((dy, dx) for dy in values for dx in values),
+        key=lambda shift: shift[0] ** 2 + shift[1] ** 2,
+    )
+
+
+def _patch_correlations(source_patches, target_flat, base_indices, width, offsets):
+    """Vectorized centered cosine correlations for static or per-tile shifts."""
+    batch, tiles, _ = source_patches.shape
+    if offsets.ndim == 2:
+        offsets = offsets.view(1, 1, -1, 2).expand(batch, tiles, -1, -1)
+    elif offsets.ndim != 4 or offsets.shape[:2] != (batch, tiles) or offsets.shape[-1] != 2:
+        raise ValueError("Alignment offsets must have shape (O,2) or (B,N,O,2)")
+    linear = offsets[..., 0] * width + offsets[..., 1]
+    indices = base_indices[None, :, None, :] + linear[..., None]
+    candidates = offsets.shape[2]
+    source = target_flat[:, None, None, :].expand(-1, tiles, candidates, -1)
+    patches = torch.gather(source, 3, indices)
+    patches = F.normalize(patches - patches.mean(dim=-1, keepdim=True), dim=-1, eps=1e-6)
+    return (patches * source_patches[:, :, None, :]).sum(dim=-1)
+
+
 @torch.no_grad()
 def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
-    """Align paired H/DAB structure by small local shifts, with soft confidence.
+    """Align paired H/DAB structure by coarse-to-fine local shifts.
 
-    The matcher sees only paired H&E/IHC hematoxylin structure. A low or
-    ambiguous correlation continuously reduces local supervision; it never
-    rejects a crop. The coarser regional-mass reward remains available.
+    The matcher sees only paired H&E/IHC hematoxylin structure. It searches on
+    a 4 px coarse grid, refines around the best offset at 2 px spacing, and
+    computes confidence over both scales. Low or ambiguous correlation
+    continuously softens local supervision; it never rejects a crop.
     """
     with torch.autocast(he.device.type, enabled=False):
         dab = F.avg_pool2d(reference_dab.float(), _STRIDE)
         unregistered_dab = dab.clone()
         batch, _, height, width = dab.shape
         margin = cfg.dab_alignment_max_shift // _STRIDE
-        if he.shape != reference.shape or min(height, width) <= 2 * margin:
+        if he.shape != reference.shape:
             raise ValueError("Spatial DAB needs paired images with a nonempty common crop")
 
         confidence = dab.new_ones((batch, 1, height, width))
@@ -124,12 +152,10 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             source = structure(he, "HE")
             target = structure(reference, "IHC")
             tile = min(max(8, cfg.dab_alignment_tile_size // _STRIDE), height, width)
+            if tile - 2 * margin < 8:
+                raise ValueError("DAB alignment tile is too small for the configured shift range")
             stride = max(1, tile // 2)
-            offsets = sorted(
-                ((dy, dx) for dy in range(-margin, margin + 1)
-                 for dx in range(-margin, margin + 1)),
-                key=lambda shift: shift[0] ** 2 + shift[1] ** 2,
-            )
+            offsets = _coarse_offsets(margin)
             origins = [
                 (y0, x0)
                 for y0 in _tile_starts(height, tile, stride)
@@ -149,31 +175,50 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             source_patches = source_patches - source_patches.mean(dim=-1, keepdim=True)
             source_patches = F.normalize(source_patches, dim=-1, eps=1e-6)
 
-            correlations = []
-            for dy, dx in offsets:
-                target_patches = target_flat[:, base_indices + dy * width + dx]
-                target_patches = target_patches - target_patches.mean(dim=-1, keepdim=True)
-                target_patches = F.normalize(target_patches, dim=-1, eps=1e-6)
-                correlations.append((source_patches * target_patches).sum(dim=-1))
-            correlations = torch.stack(correlations, dim=-1)
+            coarse_offsets = torch.as_tensor(offsets, device=he.device, dtype=torch.long)
+            coarse_correlations = _patch_correlations(
+                source_patches, target_flat, base_indices, width, coarse_offsets,
+            )
+            coarse_best = coarse_offsets[coarse_correlations.argmax(dim=-1)]
+            refinement = torch.as_tensor(
+                [(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+                 if (dy, dx) != (0, 0)],
+                device=he.device, dtype=torch.long,
+            )
+            fine_offsets = coarse_best[:, :, None, :] + refinement[None, None, :, :]
+            fine_valid = fine_offsets.abs().le(margin).all(dim=-1)
+            fine_offsets = fine_offsets.clamp(-margin, margin)
+            fine_correlations = _patch_correlations(
+                source_patches, target_flat, base_indices, width, fine_offsets,
+            ).masked_fill(~fine_valid, -1e4)
+            offsets_tensor = torch.cat((
+                coarse_offsets.view(1, 1, -1, 2).expand(batch, len(origins), -1, -1),
+                fine_offsets,
+            ), dim=2)
+            valid_offsets = torch.cat((
+                torch.ones_like(coarse_correlations, dtype=torch.bool), fine_valid,
+            ), dim=-1)
+            correlations = torch.cat((coarse_correlations, fine_correlations), dim=-1)
             tile_similarity, tile_margin, tile_confidence = _alignment_confidence(correlations)
             probabilities = torch.softmax(correlations / _ALIGNMENT_TEMPERATURE, dim=-1)
-            offset_tensor = torch.as_tensor(offsets, device=he.device, dtype=torch.long)
-            boundary_offsets = offset_tensor.abs().eq(margin).any(dim=-1).to(probabilities.dtype)
+            boundary_offsets = (offsets_tensor.abs().eq(margin).any(dim=-1) & valid_offsets)
+            boundary_offsets = boundary_offsets.to(probabilities.dtype)
             tile_boundary_mass = (probabilities * boundary_offsets).sum(dim=-1)
             # A best match at the search limit may be censored by an actually
             # larger displacement. Soften its pixel supervision without
             # rejecting the tile or discarding the coarse-statistics path.
             tile_confidence = tile_confidence * (1 - 0.5 * tile_boundary_mass)
-            expected_offset = torch.einsum("bno,od->bnd", probabilities, offset_tensor.float())
+            expected_offset = torch.einsum("bno,bnod->bnd", probabilities, offsets_tensor.float())
 
             dab_flat = dab[:, 0].reshape(batch, -1)
-            sampled = dab.new_zeros((batch, len(origins), base_indices.shape[-1]))
-            expanded_dab = dab_flat[:, None, :].expand(-1, len(origins), -1)
-            for offset_index, (dy, dx) in enumerate(offsets):
-                shifted_indices = (base_indices + dy * width + dx)[None].expand(batch, -1, -1)
-                shifted_dab = torch.gather(expanded_dab, 2, shifted_indices)
-                sampled += shifted_dab * probabilities[..., offset_index, None]
+            sample_indices = base_indices[None, :, None, :] + (
+                offsets_tensor[..., 0] * width + offsets_tensor[..., 1]
+            )[..., None]
+            dab_candidates = torch.gather(
+                dab_flat[:, None, None, :].expand(-1, len(origins), offsets_tensor.shape[2], -1),
+                3, sample_indices,
+            )
+            sampled = (dab_candidates * probabilities[..., None]).sum(dim=2)
             window = _raised_cosine(inner, inner, he.device).reshape(1, 1, -1)
             support = window.expand(batch, len(origins), -1)
             weighted_confidence = support * tile_confidence[..., None]

@@ -1,63 +1,62 @@
-# Spatial DAB and stripe fixes
+# Corrective follow-up: spatial DAB and stripe diagnostics
 
-## Candidate changes
+## Evidence from the completed run
 
-The `mist_her2_spatial_dab.json` candidate now uses a dense, translation-
-equivariant PPO observation and action field. Policy actions are defined at
-pixel resolution, then passed through a reflected 5x5 binomial filter before
-they correct the flow velocity. This removes the policy's region-sized action
-lattice while keeping sampled corrections spatially smooth. The policy's
-H&E morphology context is also kept at pixel resolution for this mode; its
-latent Gaussian actions are still the quantities scored by PPO.
+The archived step-232100 run used code from `194f05f`, before the candidate
+changes in this branch. Its paired-image alignment confidence averaged about
+`0.0046`, and roughly `0.65` of the match probability landed on the configured
+search boundary. The run limited local alignment to 4 RGB pixels. This is
+direct evidence that the matcher was frequently censored by its search range;
+it is not evidence that wider alignment alone will improve generated images.
 
-The PPO DAB amount reward uses overlapping half-window averages with valid-area
-normalization at image borders. The Flow Matching objective keeps its existing
-four-phase 16 px OD supervision; changing that objective's phase grouping is
-outside this patch.
+The exploratory stripe report found excess row energy around 7–9 px and a
+deficit around 24–40 px. That pattern does not support attributing the artifact
+to the 32 px PPO region lattice. The U-Net already used an anti-alias option,
+but that option only averaged 2x2 cells, a weak stride-2 low-pass filter.
 
-The local DAB distance compares a confidence-adaptive blurred DAB map and its
-horizontal and vertical Sobel responses. Registration confidence blends a
-sharper and a more tolerant target; it does not mask the local supervision.
-The same structural distance contributes to the PPO spatial reward. The
-generator still has three top-level objectives, and the spatial term remains
-inside the existing flow objective.
+## Changes in this follow-up
 
-The Flow Matching residual receives a bounded per-image DAB expression weight:
+1. **U-Net downsampling:** add a fixed separable 3-tap binomial low-pass
+   before the existing 2x2 average in the candidate profile. The average
+   keeps the prior half-pixel sampling phase and feature geometry; the fixed
+   filter adds no parameters or checkpoint keys. Configurations without the
+   new `antialias_filter` field retain the prior box filter, so old checkpoints
+   do not silently change their sampling operator.
+2. **Local DAB registration:** search to 16 RGB pixels in the candidate profile
+   using a coarse 4 px grid and local refinement at 2 px spacing. This covers
+   the wider search with a small correlation set instead of 289 sequential
+   offset evaluations. Configuration validation now measures the shift margin
+   in pooled-image pixels and verifies that the matcher retains an 8 px pooled
+   interior.
+3. **Expression-weighted CFM:** keep the regional signed-mean objective intact
+   and apply bounded expression weights only after squaring the pixel-detail
+   error. This avoids cancelling positive and negative residuals by applying a
+   spatial weight before regional pooling.
+4. **PPO field:** the candidate returns to the legacy regional policy field.
+   The completed-run frequency evidence did not implicate its 32 px action
+   lattice, while a dense per-pixel policy greatly increases PPO action and
+   likelihood tensors. Dense policy mode remains an opt-in code path and is
+   not selected by the candidate training profile.
+5. **Stripe probe:** retain edge measurements and add 7, 9, 24, 28, 36, and
+   40 px periods around the bands seen in the exploratory report.
 
-```text
-w(x) = normalize_image(sqrt(1 + DAB_target(x) / marker_scale), max=4)
-r_OD(x) = stain_basis @ (v_pred(x) - v_target(x))
-L_CFM = phase_regional_MSE(sqrt(w) * r_OD) + mean((sqrt(w) * r_OD)^2)
-```
+The generator still has the same three top-level losses. No new loss or
+hard rejection gate was added. Existing local DAB spatial distance remains the
+same intensity-plus-edge formula shared by the flow path and the PPO reward.
 
-This increases the CFM gradient share of strongly positive areas while keeping
-one CFM objective and a positive weight on weakly stained tissue.
+## Validation status
 
-The stripe probe now checks 2, 4, 8, 16, 32, and 64 px periods and reports
-edge energy separately. Its replay wrapper forwards `state` and `dt` to the
-current velocity-correction API.
+The added tests cover: 12 px synthetic paired-image translation recovery;
+configuration geometry; reduced period-4 alias energy while preserving
+constant fields; expression-weighted pixel-error arithmetic; and stripe
+periods 7, 9, 24, and 40 px plus existing edge/32/64 px cases.
 
-## Checkpoint compatibility
-
-`policy_field_mode` is serialized in the effective config. Older checkpoints
-that lack the field load as `regional`, preserving their original
-region-pooled observation semantics. The candidate profile sets
-`dense_smoothed`; exact-config resume checks therefore reject checkpoints
-trained with the older policy observation. Start the candidate from a fresh
-joint-training initialization, or add a deliberate policy warm-start path
-before attempting to reuse an older policy optimizer state.
-
-## Verification
-
-- Full regression suite: 136 passed.
-- Compilation and `git diff --check`: passed.
-- Synthetic structure tests distinguish equal-mass ring, stripe, and speckle
-  maps; stronger target DAB receives more CFM gradient than weak target DAB.
-- Synthetic dense-policy tests verify pixel-resolved translation equivariance
-  and show that smoothing suppresses alternating pixel actions by more than
-  90% in neighboring-pixel variation.
-- Stripe probes detect 32 px and 64 px patterns and edge-localized signals.
-- No CUDA device is available in this environment. These tests verify code
-  behavior and synthetic mechanisms, not improvement on MIST-HER2 images,
-  FID, Fiji Rave, or training throughput. Run a short fresh candidate GPU
-  preflight before using the changed policy field in formal training.
+This workspace does not include PyTorch or TorchCFM, so runtime tests and CUDA
+profiling cannot be executed here. Static compilation, JSON parsing, and Git
+whitespace checks are required before publishing. Passing those checks does
+not establish lower FID, higher Fiji Rave, or reduced stripes on MIST-HER2.
+The modified filter and matcher need one short local CUDA preflight and a
+matched fixed-input evaluation before the candidate is used for a new formal
+run. Existing checkpoints were trained with the old downsampling filter and
+4 px alignment configuration; this code change is not an inference-only fix
+for those weights.

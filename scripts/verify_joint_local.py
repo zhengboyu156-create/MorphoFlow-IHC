@@ -28,7 +28,9 @@ from morphoflow_ihc.stains import decompose
 
 ROOT = Path(__file__).resolve().parents[1]
 ARMS = ("rgb", "phase", "antialias", "stain", "quality", "zero")
-PERIODS = (2, 4, 8, 16, 32, 64)
+# Dense around the observed 7–9 px artifact and the broader 24–40 px band,
+# while retaining octave-scale checks and explicit edge measurements.
+PERIODS = (2, 4, 7, 8, 9, 16, 24, 28, 32, 36, 40, 64)
 
 
 def json_file(path):

@@ -15,6 +15,7 @@ from morphoflow_ihc.data import IHCCrops, _manifest_rows, prepare
 from morphoflow_ihc.engine import amp_dtype
 from morphoflow_ihc.model import VelocityPolicy
 from morphoflow_ihc.morphology import LocalMorphologyFPN, hematoxylin_map, morphology_channels
+from morphoflow_ihc.quality import AntialiasedDownsample, lowpass_downsample
 from morphoflow_ihc.stains import decompose, unit
 from morphoflow_ihc.trajectory import action_distribution, policy_update, terminal_reward
 
@@ -29,6 +30,30 @@ def test_default_flow_region_fits_crop_and_preserves_64px_training_scale():
         Config(flow_objective="unknown")
     with pytest.raises(ValueError, match="policy_field_mode"):
         Config(policy_field_mode="unknown")
+    with pytest.raises(ValueError, match="antialias_filter"):
+        Config(antialias_filter="unknown")
+    with pytest.raises(ValueError, match="requires antialias_resampling"):
+        Config(antialias_filter="binomial3")
+
+
+def test_binomial_downsampling_suppresses_stride_two_aliasing_and_preserves_constants():
+    from types import SimpleNamespace
+
+    signal = torch.tensor((1.0, 0.0, -1.0, 0.0)).repeat(32)
+    stripes = signal.view(1, 1, -1, 1).expand(1, 1, 128, 64)
+    legacy_box = torch.nn.functional.avg_pool2d(stripes, 2, 2)
+    filtered = lowpass_downsample(stripes)
+    old_checkpoint_path = AntialiasedDownsample(SimpleNamespace(use_conv=False, op=None))(stripes)
+    candidate_path = AntialiasedDownsample(
+        SimpleNamespace(use_conv=False, op=None), filter_kind="binomial3",
+    )(stripes)
+    assert filtered.shape == legacy_box.shape
+    assert filtered.std() < legacy_box.std() * 0.6
+    torch.testing.assert_close(old_checkpoint_path, legacy_box)
+    torch.testing.assert_close(candidate_path, filtered)
+
+    constant = torch.full((1, 3, 64, 80), 0.37)
+    torch.testing.assert_close(lowpass_downsample(constant), torch.full((1, 3, 32, 40), 0.37))
 
 
 @pytest.mark.parametrize("period", (2, 4, 8))

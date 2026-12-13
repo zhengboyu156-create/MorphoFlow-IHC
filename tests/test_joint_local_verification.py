@@ -86,6 +86,15 @@ def test_stripe_probe_detects_long_periods_and_edges(period):
     assert edge_modes[f"rows_{period}_edge"] > edge_modes[f"rows_{period}"]
 
 
+@pytest.mark.parametrize("period", (7, 9, 24, 40))
+def test_stripe_probe_covers_observed_short_and_midrange_periods(period):
+    height = max(256, period * 8)
+    row_signal = np.where(np.arange(height) % period < period // 2, 1.0, -1.0)
+    stripe = np.broadcast_to(row_signal[:, None, None], (height, 128, 3))
+    modes = stripe_modes(stripe)
+    assert modes[f"rows_{period}"] > 0
+
+
 def test_replay_trace_wrapper_forwards_state_and_step_size():
     trace = [{}]
     observed = {}
