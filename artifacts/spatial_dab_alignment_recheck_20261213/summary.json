@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-13",
+  "candidate": {
+    "branch": "fix/spatial-structure-dab-20261213",
+    "commit": "bbb1c9653410f3cdd9e4e3ef7c77e7087062c387",
+    "alignment_fix_commit": "3df7338c975d148ee904f16527815e71c1e7cd8c",
+    "worktree_clean": true
+  },
+  "environment": {
+    "python": "3.12.4",
+    "pytorch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "gpu_total_memory_bytes": 17094475776
+  },
+  "checks": {
+    "candidate_config": "passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "pytest": {
+      "status": "passed",
+      "passed": 146,
+      "failed": 0,
+      "seconds": 20.72
+    }
+  },
+  "data": {
+    "dataset": "MIST-HER2",
+    "train_pairs": 4642,
+    "validation_pairs": 0,
+    "official_test_pairs": 1000,
+    "official_test_images_used": false,
+    "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+    "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571"
+  },
+  "configuration": {
+    "sha256": "635438cd2305ebb9fc68098b7e9800be7f0c066d3695ebf64ec7e24e9afa1248",
+    "seed": 1234,
+    "amp": "fp32",
+    "batch_size": 1,
+    "epoch_schedule": 50
+  },
+  "smoke": {
+    "status": "completed",
+    "completed_updates": 100,
+    "epoch_equivalent": 0.021542,
+    "stop_reason": "target_reached",
+    "elapsed_seconds": 128.609,
+    "logged_update_steps": [
+      1,
+      25,
+      50,
+      75,
+      100
+    ],
+    "peak_allocated_bytes": 3842131456,
+    "peak_reserved_bytes": 4315938816,
+    "logged_amp_overflows": 0,
+    "finite_logged_losses_and_diagnostics": true,
+    "nonfinite_generator_gradients": 0,
+    "nonfinite_critic_gradients": 0,
+    "generator_updates_skipped": 0,
+    "critic_updates_skipped": 0,
+    "alignment_fallbacks": 0,
+    "fp64_clip_recoveries": 0,
+    "log_exception_or_cuda_error_count": 0
+  },
+  "ppo_diagnostics": {
+    "updates_with_signal": 100,
+    "optimizer_passes_accepted": 200,
+    "kl_rollbacks": 0,
+    "mean_informative_fraction": 0.969580078125,
+    "mean_abs_loo_advantage": 0.0006668483826433657
+  },
+  "alignment_diagnostics_at_logged_updates": [
+    {
+      "update": 1,
+      "confidence_mean": 0.011040110141038895,
+      "confident_fraction": 0.0,
+      "boundary_mass_mean": 0.23890326917171478
+    },
+    {
+      "update": 25,
+      "confidence_mean": 0.013031361624598503,
+      "confident_fraction": 0.0,
+      "boundary_mass_mean": 0.23224420845508575
+    },
+    {
+      "update": 50,
+      "confidence_mean": 0.009790828451514244,
+      "confident_fraction": 0.0,
+      "boundary_mass_mean": 0.236058309674263
+    },
+    {
+      "update": 75,
+      "confidence_mean": 0.01678614877164364,
+      "confident_fraction": 0.0,
+      "boundary_mass_mean": 0.23923823237419128
+    },
+    {
+      "update": 100,
+      "confidence_mean": 0.019229575991630554,
+      "confident_fraction": 0.0,
+      "boundary_mass_mean": 0.2039138525724411
+    }
+  ],
+  "loss_snapshots": [
+    {
+      "update": 1,
+      "flow": 0.709216833114624,
+      "flow_local_dab": 0.5808240175247192,
+      "policy": -1.3050444067630451e-06,
+      "patchnce": 2.262083053588867,
+      "critic": 0.7017937898635864,
+      "adversarial": 1.5714588165283203
+    },
+    {
+      "update": 25,
+      "flow": 0.3801303505897522,
+      "flow_local_dab": 0.09331716597080231,
+      "policy": 2.1727442799601704e-05,
+      "patchnce": 0.8244314193725586,
+      "critic": 1.5780531167984009,
+      "adversarial": 2.9661359786987305
+    },
+    {
+      "update": 50,
+      "flow": 1.3488093614578247,
+      "flow_local_dab": 2.2639591693878174,
+      "policy": -1.03410093288403e-05,
+      "patchnce": 2.0584163665771484,
+      "critic": 0.36953654885292053,
+      "adversarial": 2.495225429534912
+    },
+    {
+      "update": 75,
+      "flow": 0.045109450817108154,
+      "flow_local_dab": 0.11594276130199432,
+      "policy": -1.6251287888735533e-06,
+      "patchnce": 2.440203905105591,
+      "critic": 0.7941514253616333,
+      "adversarial": 0.47262170910835266
+    },
+    {
+      "update": 100,
+      "flow": 0.9633508920669556,
+      "flow_local_dab": 1.6353533267974854,
+      "policy": -0.00018313934560865164,
+      "patchnce": 0.595973014831543,
+      "critic": 0.7080351710319519,
+      "adversarial": 0.5450676083564758
+    }
+  ],
+  "checkpoint": {
+    "step": 100,
+    "sha256": "0ea39c55bfc749437e2d2d321d8408b120309fe2ec07ee443139169d6e1a01c0",
+    "restoration": "passed",
+    "flow_optimizer_state_entries": 235,
+    "critic_optimizer_state_entries": 13,
+    "policy_optimizer_state_entries": 6,
+    "optimizer_moment_shapes_and_finiteness": "passed"
+  },
+  "image_quality": {
+    "fid": "not_run",
+    "fiji_rave": "not_run",
+    "reason": "100-update smoke only; not an efficacy evaluation"
+  },
+  "formal_training_started": false,
+  "interpretation": "Engineering preflight passed; image-quality efficacy is unverified."
+}
