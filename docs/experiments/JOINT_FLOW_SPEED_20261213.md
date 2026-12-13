@@ -57,4 +57,4 @@ if ($LASTEXITCODE -ne 0) { throw "Inspect the console, logs and summary in $Run"
 - 新旧代码分别读取对应的第 2 组权重，对同一张训练集 H&E、同一噪声、开启策略做 1024×1024 推理。两张图的 RGB 像素与导出 DAB 数组均无差异。PNG 的 SHA-256 为 `47c8d61d46b815153afcc1be444af23bc170ffb19301d70ee570d2a68c155824`。
 - 另用 96 px 裁块、16 px 策略区域、32 px 奖励区域、2 个 CPU 线程验证测速脚本。两次运行每版本各 8 次更新，计时 5 次更新，分别从 2.595 降至 2.064 秒/更新、从 2.090 降至 1.883 秒/更新。每次 1,016 个状态张量全部一致。该小尺寸不会触发原生 512 px 的激活重算，不能按这个比例推算 GPU 收益。
 
-目标 GPU 上的短程速度/显存测量记录在对应的 `run/retain-flow-activations-gpu-speed-20261213` 结果分支。未使用官方测试图，未启动 50 轮训练，未评估 FID 或 Fiji Rave。短程更新一致或 A/A 漂移相近都不能保证完整训练的指标相同。
+目标 GPU 上保留 2/3 次激活的短程速度、显存和 A/A 数值对照见[复验结果](https://github.com/zhengboyu156-create/MorphoFlow-IHC/tree/run/retain-flow-activation-speed-recheck-20261213)。未使用官方测试图，未启动 50 轮训练，未评估 FID 或 Fiji Rave。短程更新一致或 A/A 漂移相近都不能保证完整训练的指标相同。
