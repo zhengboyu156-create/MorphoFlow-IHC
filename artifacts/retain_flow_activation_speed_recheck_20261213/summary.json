@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-13",
+  "candidate_branch": "perf/retain-flow-activations-20261213",
+  "training_optimization_commit": "5e6295bdda0e4cd0846d5e063593c35abf334e59",
+  "benchmark_control_commit": "743307bec6b3da2ddcab92e51b7422f00c2adecc",
+  "current_branch_head": "02d9284debbe2baa98a104fcc962fd573c97d2f7",
+  "environment": {
+    "python": "3.12.4",
+    "pytorch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti"
+  },
+  "results": {
+    "retention_3": {
+      "retention": 3,
+      "timed_updates_per_arm": 8,
+      "total_updates_per_arm": 11,
+      "baseline_seconds_per_update": 1.1697180374976597,
+      "candidate_seconds_per_update": 0.8823910499995691,
+      "baseline_repeat_seconds_per_update": 1.1683969874975446,
+      "speedup": 1.3256231888324694,
+      "time_saved_percent": 24.56378189334928,
+      "baseline_peak_allocated_bytes": 3842131456,
+      "baseline_peak_reserved_bytes": 4315938816,
+      "candidate_peak_allocated_bytes": 11860127232,
+      "candidate_peak_reserved_bytes": 12461277184,
+      "a_b_checkpoint_comparison": {
+        "tensors": 1016,
+        "different_tensors": 762,
+        "max_abs_difference": 0.00012436136603355408
+      },
+      "a_a_checkpoint_comparison": {
+        "tensors": 1016,
+        "different_tensors": 759,
+        "max_abs_difference": 0.00016074237464636099
+      },
+      "a_b_logged_updates": {
+        "records_match": true,
+        "left_records": 2,
+        "right_records": 2,
+        "updates": [
+          {
+            "update": 1,
+            "bitwise_equal": false,
+            "different_fields": 8
+          },
+          {
+            "update": 11,
+            "bitwise_equal": false,
+            "different_fields": 28
+          }
+        ]
+      },
+      "a_a_logged_updates": {
+        "records_match": true,
+        "left_records": 2,
+        "right_records": 2,
+        "updates": [
+          {
+            "update": 1,
+            "bitwise_equal": false,
+            "different_fields": 9
+          },
+          {
+            "update": 11,
+            "bitwise_equal": false,
+            "different_fields": 28
+          }
+        ]
+      },
+      "comparison_status": "completed_with_numeric_drift; inspect baseline repeat control",
+      "candidate_dirty": false,
+      "baseline_commit": "bbb1c9653410f3cdd9e4e3ef7c77e7087062c387",
+      "candidate_commit": "743307bec6b3da2ddcab92e51b7422f00c2adecc",
+      "config_sha256": "635438cd2305ebb9fc68098b7e9800be7f0c066d3695ebf64ec7e24e9afa1248",
+      "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+      "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+      "training_pairs": 4642,
+      "seed": 1234,
+      "precision": "torch.float32",
+      "batch_size": 1
+    },
+    "retention_2": {
+      "retention": 2,
+      "timed_updates_per_arm": 8,
+      "total_updates_per_arm": 11,
+      "baseline_seconds_per_update": 1.1675162499996077,
+      "candidate_seconds_per_update": 0.9302283750002971,
+      "baseline_repeat_seconds_per_update": 1.167073087501194,
+      "speedup": 1.255085612712292,
+      "time_saved_percent": 20.324160370306643,
+      "baseline_peak_allocated_bytes": 3842131456,
+      "baseline_peak_reserved_bytes": 4315938816,
+      "candidate_peak_allocated_bytes": 9191769088,
+      "candidate_peak_reserved_bytes": 9734979584,
+      "a_b_checkpoint_comparison": {
+        "tensors": 1016,
+        "different_tensors": 762,
+        "max_abs_difference": 0.00016138702630996704
+      },
+      "a_a_checkpoint_comparison": {
+        "tensors": 1016,
+        "different_tensors": 762,
+        "max_abs_difference": 0.00016455115110147744
+      },
+      "a_b_logged_updates": {
+        "records_match": true,
+        "left_records": 2,
+        "right_records": 2,
+        "updates": [
+          {
+            "update": 1,
+            "bitwise_equal": false,
+            "different_fields": 6
+          },
+          {
+            "update": 11,
+            "bitwise_equal": false,
+            "different_fields": 29
+          }
+        ]
+      },
+      "a_a_logged_updates": {
+        "records_match": true,
+        "left_records": 2,
+        "right_records": 2,
+        "updates": [
+          {
+            "update": 1,
+            "bitwise_equal": true,
+            "different_fields": 0
+          },
+          {
+            "update": 11,
+            "bitwise_equal": false,
+            "different_fields": 25
+          }
+        ]
+      },
+      "comparison_status": "completed_with_numeric_drift; inspect baseline repeat control",
+      "candidate_dirty": false,
+      "baseline_commit": "bbb1c9653410f3cdd9e4e3ef7c77e7087062c387",
+      "candidate_commit": "743307bec6b3da2ddcab92e51b7422f00c2adecc",
+      "config_sha256": "635438cd2305ebb9fc68098b7e9800be7f0c066d3695ebf64ec7e24e9afa1248",
+      "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+      "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+      "training_pairs": 4642,
+      "seed": 1234,
+      "precision": "torch.float32",
+      "batch_size": 1
+    }
+  },
+  "linear_50_epoch_projection": {
+    "updates_assumed": 232100,
+    "retention_2_baseline_hours": 75.27236711803026,
+    "retention_2_candidate_hours": 59.97389051043582,
+    "retention_2_hours_saved": 15.29847660759444,
+    "retention_3_baseline_hours": 75.4143212508908,
+    "retention_3_candidate_hours": 56.88971186247222,
+    "retention_3_hours_saved": 18.52460938841858,
+    "warning": "rough extrapolation from eight timed updates per arm; excludes save and diagnostic overhead"
+  },
+  "recommendation": "retention 2 is the measured starting point for a 16 GB RTX 5070 Ti; retention 3 is faster but uses more peak VRAM",
+  "fid": "not_run",
+  "fiji_rave": "not_run",
+  "formal_training_started": false,
+  "full_regression_suite_rerun": false,
+  "raw_logs_checkpoints_and_images_uploaded": false
+}
