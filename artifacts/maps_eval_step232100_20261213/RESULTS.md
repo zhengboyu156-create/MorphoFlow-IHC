@@ -28,3 +28,11 @@ Final Rave components are **Rc 0.869532** and **Rp 0.686688**. Relative to step 
 - This archive contains the checkpoint hash/configuration, logs, provenance, metrics and Fiji tables; it does not contain checkpoint weights or prediction PNGs.
 
 Local predictions: `D:\2222\morphoflow_step232100_maps_eval_20261213\results\predictions` (1,000 PNGs).
+
+## Complete training logs and post-hoc artifact analysis
+
+The initial raw training stream is archived as [`training_initial.stdout.log`](training_initial.stdout.log); it covers step 0 through the step-126,000 resume point. The resumed stream is [`training_progress.log`](training_progress.log), which was SHA-256 verified byte-identical to the resumed stdout log and reaches step 232,100. Both stderr files are retained and empty. The exact launch JSON and resume metadata remain [`training_launch_manifest.json`](training_launch_manifest.json) and [`training_resume.json`](training_resume.json); [`training_config.json`](training_config.json) preserves the config file whose hash matches the launch record, and [`checkpoint_config.json`](checkpoint_config.json) preserves the resolved checkpoint configuration.
+
+For easier review, [`training_epoch_summary.csv`](training_epoch_summary.csv) aggregates logged snapshots by epoch. Recreate it from this directory with `python summarize_training_logs.py`. The post-hoc explanation of weak DAB, coarse membrane supervision, alignment-confidence readings and the exploratory stripe-frequency check is in [`TRAINING_LOG_ANALYSIS.md`](TRAINING_LOG_ANALYSIS.md). The row-frequency check can be rerun with [`row_spectrum_diagnostic.py`](row_spectrum_diagnostic.py) against the local MIST-HER2 images and predictions; its measured result and sampled pair IDs are recorded in [`row_spectrum_diagnostic.json`](row_spectrum_diagnostic.json). The check is exploratory and is not a validated pathology metric.
+
+This archive still excludes checkpoint weights and prediction PNGs.
