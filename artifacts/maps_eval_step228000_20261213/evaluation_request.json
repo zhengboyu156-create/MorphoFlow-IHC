@@ -1,0 +1,27 @@
+{
+  "started_at": "2026-12-13T10:55:36.1951586+08:00",
+  "checkpoint_step": 228000,
+  "checkpoint_sha256": "1BFA622FC10F00CFB2CABB23F2248EC53CC743252329C3C02569311BCB80FEC8",
+  "epoch_equivalent": 49.11676,
+  "completed_epochs": 49,
+  "last_completed_boundary_step": 227458,
+  "steps_after_boundary": 542,
+  "training_code_commit": "194f05f0d9dab91045bced99485c4376d48e2551",
+  "evaluation_source_commit": "e4f0c40f7a7b7c27579022dea4fc244190113854",
+  "official_manifest_sha256": "BD667A845DDF15071815C6F31A042D190ABC353ECF2C14F5CFC5F6D8C6695571",
+  "source_snapshot": "D:\\2222\\morphoflow_eval_source_194f05f",
+  "source_eval_manifest_sha256": "BD667A845DDF15071815C6F31A042D190ABC353ECF2C14F5CFC5F6D8C6695571",
+  "official_test_pairs": 1000,
+  "native_size": "1024x1024",
+  "seed": 1234,
+  "metrics": [
+    "SSIM",
+    "PSNR",
+    "FID 2048",
+    "direct Fiji Rave"
+  ],
+  "official_test_previously_used": true,
+  "final_checkpoint_gate_omitted": "interim checkpoint, not final epoch 50",
+  "fiji_sha256": "FB0C5E6007D0C50A0F09CAB493F886902F37EEF1296180CBA6EF350965BC1C8C",
+  "fiji_macro_sha256": "5CD5510C16EC466E95C97F19517CA1D9CF1E144C8F45B6DA633FFD5194808464"
+}
