@@ -22,7 +22,7 @@ Formal launch is blocked on selecting one exact, internally consistent training 
 
 `configs/mist_her2_formal_ppo1_stain_palette.json` is the documented formal stain-style profile and passes the explicit validator. It enables H/DAB palette projection and uses `phase_regional_od_detail`, while both spatial-DAB weights are zero. It therefore does not include the spatial-DAB objective from the speed-benchmark profile.
 
-Do not describe the spatial-DAB profile as the validated stain-palette formal profile. Enabling palette projection in the spatial-DAB profile would change source, target, critic-reference, and render behavior; it needs its own resolved config hash and exact-profile GPU smoke before launch. The prior palette pilot supports palette projection as a color-drift control, but does not establish the efficacy of a combined palette-plus-spatial-DAB run.
+Do not describe the original spatial-DAB profile as the validated stain-palette formal profile. A separate `mist_her2_formal_spatial_dab_palette.json` profile was created for the requested combination and completed an exact-profile FP32 GPU smoke; see the [preflight report](FORMAL_SPATIAL_DAB_PALETTE_PREFLIGHT_20261214.md). This resolves the configuration ambiguity and verifies the combined training/inference path, but does not establish image-quality efficacy for the combined objective.
 
 ## Code-path findings
 
@@ -34,4 +34,4 @@ Do not describe the spatial-DAB profile as the validated stain-palette formal pr
 
 ## Release decision
 
-Code regression and static checks pass. Do not start a formal run from `mist_her2_spatial_dab.json` under the claim that color-drift risk has been removed. The documented stain-palette formal profile is the current color-constrained recipe; if the spatial-DAB objective is also required, first create and validate a separately named combined profile, then run its exact FP32 GPU smoke and inspect its checkpoint-embedded config. Neither route guarantees final image quality without held-out evaluation.
+Code regression and static checks pass. The new combined profile passed a four-update exact-config FP32 GPU preflight and native-size inference. This clears engineering-path checks; it is not evidence that the combined profile fixes color/texture or improves metrics. Full training still requires fresh initialization, the exact new config, and a fresh output path; do not resume weights trained under another config.
