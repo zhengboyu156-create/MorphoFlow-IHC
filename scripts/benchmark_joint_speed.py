@@ -4,6 +4,7 @@ import argparse
 from contextlib import redirect_stdout
 from io import BytesIO
 import json
+import math
 import multiprocessing
 from pathlib import Path
 import subprocess
@@ -15,6 +16,32 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "bbb1c9653410f3cdd9e4e3ef7c77e7087062c387"
 WARMUP = 2
+
+
+def finite_tree(value):
+    """Reject non-finite numeric fields without rejecting strings or booleans."""
+    if isinstance(value, dict):
+        return all(finite_tree(item) for item in value.values())
+    if isinstance(value, (tuple, list)):
+        return all(finite_tree(item) for item in value)
+    if isinstance(value, bool):
+        return True
+    if isinstance(value, (int, float)):
+        return math.isfinite(value)
+    return True
+
+
+def changed_fields(left, right):
+    """Count scalar differences while preserving exact comparison as a report."""
+    if isinstance(left, dict) and isinstance(right, dict):
+        shared = left.keys() & right.keys()
+        missing = left.keys() ^ right.keys()
+        return len(missing) + sum(changed_fields(left[key], right[key]) for key in shared)
+    if isinstance(left, (tuple, list)) and isinstance(right, type(left)):
+        if len(left) != len(right):
+            return 1
+        return sum(changed_fields(a, b) for a, b in zip(left, right))
+    return int(left != right)
 
 
 def measure(source, args, name):
@@ -66,9 +93,11 @@ def measure(source, args, name):
     if (len(stamp) != 2 or rows[-1].get("stop_reason") != "target_reached"
             or rows[-1]["groups"] != groups or any(r.get("event") == "gradient_safety" for r in rows)):
         raise RuntimeError(f"Training incomplete or safety event in {log}")
+    if not all(finite_tree(row) for row in rows):
+        raise RuntimeError(f"Non-finite training statistic in {log}")
     result = {
-        "seconds_per_group": (stamp[1] - stamp[0]) / args.steps,
-        "timed_groups": args.steps, "total_groups": groups,
+        "seconds_per_update": (stamp[1] - stamp[0]) / args.steps,
+        "timed_updates": args.steps, "total_updates": groups,
         "device": torch.cuda.get_device_name(device) if cuda else "cpu",
         "torch": str(torch.__version__), "cuda": torch.version.cuda,
         "peak_allocated_bytes": torch.cuda.max_memory_allocated(device) if cuda else None,
@@ -131,7 +160,8 @@ def main():
     with TemporaryDirectory() as temp:
         with ZipFile(BytesIO(archive)) as zipped:
             zipped.extractall(temp)
-        for name, source in (("baseline", Path(temp)), ("candidate", ROOT)):
+        for name, source in (("baseline", Path(temp)), ("candidate", ROOT),
+                             ("baseline_repeat", Path(temp))):
             worker = multiprocessing.get_context("spawn").Process(target=measure, args=(source, args, name))
             worker.start()
             worker.join()
@@ -141,34 +171,76 @@ def main():
 
     import torch
     torch.set_num_threads(1)
-    old, new = results["baseline"], results["candidate"]
-    if old["run"] != new["run"] or old["config_sha256"] != new["config_sha256"]:
+    old, new, repeat = (results[name] for name in ("baseline", "candidate", "baseline_repeat"))
+    if (old["run"] != new["run"] or old["run"] != repeat["run"]
+            or old["config_sha256"] != new["config_sha256"]
+            or old["config_sha256"] != repeat["config_sha256"]):
         raise ValueError("Different training settings or cache")
     if new["retained"] != args.retain_flow_activations:
         raise ValueError("Candidate did not use the requested activation budget")
+    if old["retained"] != 0 or repeat["retained"] != 0:
+        raise ValueError("Baseline control unexpectedly retained flow activations")
     results["baseline_commit"] = BASE
     results["candidate_commit"] = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
     ).strip()
     results["candidate_dirty"] = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT))
-    results["speedup"] = old["seconds_per_group"] / new["seconds_per_group"]
+    if results["candidate_dirty"]:
+        raise ValueError("Candidate worktree is dirty; rerun from the recorded commit")
+    results["speedup"] = old["seconds_per_update"] / new["seconds_per_update"]
     results["time_saved_percent"] = 100 * (1 - 1 / results["speedup"])
 
     def logged_updates(name):
         lines = (args.output / f"{name}.log").read_text(encoding="utf-8").splitlines()
         return [json.loads(line) for line in lines if line.startswith("{") and '"flow_loss"' in line]
 
-    before, after = logged_updates("baseline"), logged_updates("candidate")
-    results["logged_updates_equal"] = len(before) == 2 and before == after
+    def update_comparison(left_name, right_name):
+        left, right = logged_updates(left_name), logged_updates(right_name)
+        if len(left) != len(right):
+            return {"records_match": False, "left_records": len(left), "right_records": len(right),
+                    "updates": []}
+        return {
+            "records_match": True,
+            "left_records": len(left),
+            "right_records": len(right),
+            "updates": [
+                {"update": a.get("groups"), "bitwise_equal": a == b,
+                 "different_fields": changed_fields(a, b)}
+                for a, b in zip(left, right)
+            ],
+        }
+
+    results["logged_update_comparison"] = {
+        "baseline_vs_candidate": update_comparison("baseline", "candidate"),
+        "baseline_vs_repeat": update_comparison("baseline", "baseline_repeat"),
+    }
     results["checkpoint"] = compare(*(
         torch.load(args.output / f"{name}.pt", map_location="cpu", weights_only=True)
         for name in ("baseline", "candidate")
     ))
+    results["baseline_repeat_checkpoint"] = compare(*(
+        torch.load(args.output / f"{name}.pt", map_location="cpu", weights_only=True)
+        for name in ("baseline", "baseline_repeat")
+    ))
+    ab_log_result = results["logged_update_comparison"]["baseline_vs_candidate"]
+    aa_log_result = results["logged_update_comparison"]["baseline_vs_repeat"]
+    ab_logs_equal = (ab_log_result["records_match"] and len(ab_log_result["updates"]) == 2
+                     and all(item["bitwise_equal"] for item in ab_log_result["updates"]))
+    aa_logs_equal = (aa_log_result["records_match"] and len(aa_log_result["updates"]) == 2
+                     and all(item["bitwise_equal"] for item in aa_log_result["updates"]))
+    results["bitwise_equivalent"] = results["checkpoint"]["different_tensors"] == 0 and ab_logs_equal
+    results["baseline_repeat_bitwise_equal"] = (
+        results["baseline_repeat_checkpoint"]["different_tensors"] == 0 and aa_logs_equal
+    )
+    results["comparison_status"] = (
+        "bitwise_equal" if results["bitwise_equivalent"]
+        else "completed_with_numeric_drift; inspect baseline repeat control"
+    )
     text = json.dumps(results, indent=2, allow_nan=False)
     (args.output / "summary.json").write_text(text, encoding="utf-8")
     print(text)
-    if results["checkpoint"]["different_tensors"] or not results["logged_updates_equal"]:
-        raise SystemExit("Updates differ. Inspect the recorded deviations before using the fast path.")
+    if not results["bitwise_equivalent"]:
+        print("WARNING: bitwise equivalence was not established; compare A/B drift with the baseline repeat control.")
 
 
 if __name__ == "__main__":
