@@ -54,11 +54,10 @@ def measure(source, args, name):
         "--seed", "1234", "--device", str(device), "--batch", "1", "--amp", "fp32",
         "--workers", str(args.workers),
         "--no-time-limit", "--save-every", str(groups + 1),
+        "--retain-flow-activations", str(args.retain_flow_activations),
     ]
     if args.maps_protocol:
         command.append("--maps-protocol")
-    if name == "candidate":
-        command.extend(["--retain-flow-activations", str(args.retain_flow_activations)])
     log = prefix.with_suffix(".log")
     with log.open("x", encoding="utf-8") as stream, redirect_stdout(stream):
         train(command)
@@ -165,10 +164,8 @@ def main():
             or old["workers"] != new["workers"]
             or old["workers"] != repeat["workers"]):
         raise ValueError("Different training settings or cache")
-    if new["retained"] != args.retain_flow_activations:
-        raise ValueError("Candidate did not use the requested activation budget")
-    if old["retained"] != 0 or repeat["retained"] != 0:
-        raise ValueError("Baseline repeat unexpectedly retained flow activations")
+    if any(item["retained"] != args.retain_flow_activations for item in (old, new, repeat)):
+        raise ValueError("Baseline, candidate and repeat must use the same activation budget")
     results["baseline_commit"] = BASE
     results["candidate_commit"] = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
