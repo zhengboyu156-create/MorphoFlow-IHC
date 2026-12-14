@@ -1,0 +1,136 @@
+{
+  "baseline": {
+    "seconds_per_group": 0.8692954250000184,
+    "timed_groups": 16,
+    "total_groups": 19,
+    "device": "NVIDIA GeForce RTX 5070 Ti",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "peak_allocated_bytes": 9204196352,
+    "peak_reserved_bytes": 9749659648,
+    "workers": 4,
+    "config_sha256": "258b28a90d8416b877d6d7df66f5040961bec1bea57b44a209f5b29c05dc2a76",
+    "run": {
+      "amp": "torch.float32",
+      "batch": 1,
+      "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+      "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+      "comparison_protocol": "maps-mist-her2-v1",
+      "decay_epochs": 10,
+      "epochs": 50,
+      "full_path_ppo_update": "factorized_cellwise_credit_v1",
+      "objective": "ppo",
+      "policy_trajectory_mode": "full_path_counterfactual",
+      "policy_weight_decay": 0.0,
+      "schedule": "joint_flow_ppo_each_batch_v1",
+      "seed": 1234,
+      "tf32": false,
+      "train_pairs": 4642,
+      "training_augmentation": "paired-native-random-crop-horizontal-flip",
+      "training_manifest_sha256": "bba26774d5047b08607e592c7bd01055106174475e1ba7c82d76c67277098ff0"
+    },
+    "retained": 2
+  },
+  "candidate": {
+    "seconds_per_group": 0.8611577000010584,
+    "timed_groups": 16,
+    "total_groups": 19,
+    "device": "NVIDIA GeForce RTX 5070 Ti",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "peak_allocated_bytes": 9204212224,
+    "peak_reserved_bytes": 9749659648,
+    "workers": 4,
+    "config_sha256": "258b28a90d8416b877d6d7df66f5040961bec1bea57b44a209f5b29c05dc2a76",
+    "run": {
+      "amp": "torch.float32",
+      "batch": 1,
+      "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+      "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+      "comparison_protocol": "maps-mist-her2-v1",
+      "decay_epochs": 10,
+      "epochs": 50,
+      "full_path_ppo_update": "factorized_cellwise_credit_v1",
+      "objective": "ppo",
+      "policy_trajectory_mode": "full_path_counterfactual",
+      "policy_weight_decay": 0.0,
+      "schedule": "joint_flow_ppo_each_batch_v1",
+      "seed": 1234,
+      "tf32": false,
+      "train_pairs": 4642,
+      "training_augmentation": "paired-native-random-crop-horizontal-flip",
+      "training_manifest_sha256": "bba26774d5047b08607e592c7bd01055106174475e1ba7c82d76c67277098ff0"
+    },
+    "retained": 2
+  },
+  "baseline_repeat": {
+    "seconds_per_group": 0.8669256812499953,
+    "timed_groups": 16,
+    "total_groups": 19,
+    "device": "NVIDIA GeForce RTX 5070 Ti",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "peak_allocated_bytes": 9204196352,
+    "peak_reserved_bytes": 9749659648,
+    "workers": 4,
+    "config_sha256": "258b28a90d8416b877d6d7df66f5040961bec1bea57b44a209f5b29c05dc2a76",
+    "run": {
+      "amp": "torch.float32",
+      "batch": 1,
+      "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+      "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+      "comparison_protocol": "maps-mist-her2-v1",
+      "decay_epochs": 10,
+      "epochs": 50,
+      "full_path_ppo_update": "factorized_cellwise_credit_v1",
+      "objective": "ppo",
+      "policy_trajectory_mode": "full_path_counterfactual",
+      "policy_weight_decay": 0.0,
+      "schedule": "joint_flow_ppo_each_batch_v1",
+      "seed": 1234,
+      "tf32": false,
+      "train_pairs": 4642,
+      "training_augmentation": "paired-native-random-crop-horizontal-flip",
+      "training_manifest_sha256": "bba26774d5047b08607e592c7bd01055106174475e1ba7c82d76c67277098ff0"
+    },
+    "retained": 2
+  },
+  "baseline_commit": "5e6295bdda0e4cd0846d5e063593c35abf334e59",
+  "candidate_commit": "5ac847d54eb28b95b83acc53e668af006c7b1b2c",
+  "candidate_dirty": false,
+  "speedup": 1.0094497500271438,
+  "baseline_repeat_speed_ratio": 1.0027335027687798,
+  "time_saved_percent": 0.9361288193780459,
+  "logged_update_comparison": {
+    "baseline_vs_candidate": {
+      "records_match": true,
+      "left_records": 2,
+      "right_records": 2,
+      "different_fields": 32,
+      "bitwise_equal": false
+    },
+    "baseline_vs_repeat": {
+      "records_match": true,
+      "left_records": 2,
+      "right_records": 2,
+      "different_fields": 28,
+      "bitwise_equal": false
+    }
+  },
+  "checkpoint": {
+    "tensors": 1016,
+    "different_tensors": 762,
+    "max_abs_difference": 0.00036216340959072113
+  },
+  "baseline_repeat_checkpoint": {
+    "tensors": 1016,
+    "different_tensors": 762,
+    "max_abs_difference": 0.0002779550850391388
+  },
+  "candidate_vs_baseline_repeat_drift": {
+    "checkpoint_changed_tensors_not_above_repeat": true,
+    "checkpoint_max_abs_not_above_repeat": false,
+    "log_different_fields_not_above_repeat": false
+  },
+  "comparison_status": "numeric_drift_reported_against_AA_control"
+}

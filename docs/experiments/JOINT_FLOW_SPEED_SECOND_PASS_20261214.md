@@ -2,6 +2,8 @@
 
 This follow-up builds on commit `5e6295bdda0e4cd0846d5e063593c35abf334e59`. It keeps the flow objective, PPO reward and update schedule, random draws, optimizer steps, and checkpoint format unchanged. It reduces Python/GPU synchronization and duplicate deterministic work.
 
+The matched-activation RTX 5070 Ti results and A/A numerical-drift control are recorded in [the GPU speed report](JOINT_FLOW_GPU_SPEED_RESULTS_20261214.md). The benchmark uses equal activation retention in baseline/candidate/repeat; do not use the earlier retention-0 versus retention-3 timing to attribute the second-pass gain.
+
 ## Changes
 
 - Stack the per-step PPO means and actions, then evaluate their independent Normal log probabilities in one call. Random-number draws remain in the original order.
