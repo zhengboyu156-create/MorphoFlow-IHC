@@ -169,6 +169,7 @@ def _run_pair(
         "he_sha256": sha256(pair["he_path"]),
         "reference_sha256": sha256(pair["reference_path"]),
         "action_activity_ratio_median": _median(action_ratios),
+        "action_activity_ratios_per_step": action_ratios,
         "action_diagnostics": action_diagnostics,
         "results": summaries,
         "comparisons": comparisons,
@@ -177,7 +178,9 @@ def _run_pair(
 
 
 def _screen_summary(records: list[dict], training_groups: int, min_reward_spread: float):
-    activity = [row["action_activity_ratio_median"] for row in records]
+    activity = [
+        value for row in records for value in row["action_activity_ratios_per_step"]
+    ]
     reward_zero = [
         abs(row["results"]["policy_on"]["reward"] - row["results"]["zero"]["reward"])
         for row in records
