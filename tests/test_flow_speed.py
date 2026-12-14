@@ -9,7 +9,7 @@ from morphoflow_ihc import engine, model
 from morphoflow_ihc.config import read_config
 from morphoflow_ihc.fixed import fixed_like
 from morphoflow_ihc.quality import lowpass_downsample
-from scripts.benchmark_joint_speed import compare
+from scripts.benchmark_joint_speed import changed_fields, compare
 
 
 @pytest.mark.parametrize("retained,spatial", [(1, True), (3, True), (4, True), (3, False)])
@@ -80,3 +80,10 @@ def test_benchmark_checks_optimizer_state_and_rejects_nonfinite():
     b["optimizer"]["state"][0]["exp_avg"].fill_(float("nan"))
     with pytest.raises(ValueError, match="Nonfinite"):
         compare(a, b)
+
+
+def test_benchmark_changed_fields_counts_nested_numeric_drift():
+    a = {"loss": 1.0, "nested": {"kl": 0.25, "step": 2}}
+    b = {"loss": 1.001, "nested": {"kl": 0.25, "step": 2}}
+    assert changed_fields(a, a) == 0
+    assert changed_fields(a, b) == 1
