@@ -4,6 +4,8 @@
 
 The **engineering preflight passed** for the new combined configuration. This is not an image-quality result and does not establish that palette projection improves FID/Rave or membrane detail. No full training was started.
 
+**Retrospective risk note:** a prior direct MIST-HER2 audit measured a mean Lab `a*` shift of +6.24 from this fixed H/DAB projection alone. This configuration still enables that projection. The smoke result must not be read as color-safety evidence; see the [projection risk review](PALETTE_PROJECTION_RISK_20261214.md). The existing `mist_her2_spatial_dab.json` disables the projection while retaining the spatial DAB objective.
+
 The new profile retains the existing spatial-DAB terms and turns on the H/DAB palette projection that was missing from the speed-benchmark profile. The previous profiles remain unchanged for reproducibility.
 
 ## Frozen configuration

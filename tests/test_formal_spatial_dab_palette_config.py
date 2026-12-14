@@ -15,6 +15,8 @@ def test_combined_formal_spatial_dab_palette_config_is_explicit_and_validated():
     assert cfg["flow_dab_spatial_weight"] == 0.125
     assert cfg["policy_dab_spatial_weight"] == 0.25
     assert cfg["flow_objective"] == "phase_regional_od_expression"
+    assert result["quality_status"] == "unverified"
+    assert "6.24" in result["known_palette_projection_risk"]
     assert len(result["config_sha256"]) == 64
 
 

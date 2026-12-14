@@ -15,6 +15,8 @@ def test_formal_stain_palette_profile_is_explicit_and_validated():
     assert cfg["flow_objective"] == "phase_regional_od_detail"
     assert cfg["policy_control_space"] == "dab_only"
     assert cfg["flow_dab_mass_weight"] == 0.0
+    assert result["quality_status"] == "unverified"
+    assert "6.24" in result["known_palette_projection_risk"]
     assert len(result["config_sha256"]) == 64
 
 

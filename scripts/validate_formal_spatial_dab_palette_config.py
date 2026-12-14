@@ -64,6 +64,12 @@ def validate_config(path: Path) -> dict:
         raise ValueError("Formal spatial-DAB/palette profile mismatch: " + "; ".join(details))
     return {
         "profile": "mist_her2_formal_spatial_dab_palette_v1",
+        "quality_status": "unverified",
+        "known_palette_projection_risk": (
+            "A prior direct MIST-HER2 audit measured a mean Lab a* increase of 6.24 "
+            "from this fixed H/DAB projection alone. This validator checks config "
+            "identity only; it does not establish color fidelity or image quality."
+        ),
         "config_path": str(path.resolve()),
         "config_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "effective_config": asdict(cfg),

@@ -22,6 +22,8 @@ Formal launch is blocked on selecting one exact, internally consistent training 
 
 `configs/mist_her2_formal_ppo1_stain_palette.json` is the documented formal stain-style profile and passes the explicit validator. It enables H/DAB palette projection and uses `phase_regional_od_detail`, while both spatial-DAB weights are zero. It therefore does not include the spatial-DAB objective from the speed-benchmark profile.
 
+A later direct MIST-HER2 audit found that this same fixed H/DAB projection shifts mean Lab `a*` by +6.24 on projected references and matches the red shift in generated images. The combined spatial-DAB palette profile also sets this projection to true. Its four-update preflight verified execution only. See the [projection-risk review](PALETTE_PROJECTION_RISK_20261214.md); neither palette-enabled profile is currently validated for color fidelity.
+
 Do not describe the original spatial-DAB profile as the validated stain-palette formal profile. A separate `mist_her2_formal_spatial_dab_palette.json` profile was created for the requested combination and completed an exact-profile FP32 GPU smoke; see the [preflight report](FORMAL_SPATIAL_DAB_PALETTE_PREFLIGHT_20261214.md). This resolves the configuration ambiguity and verifies the combined training/inference path, but does not establish image-quality efficacy for the combined objective.
 
 ## Code-path findings
