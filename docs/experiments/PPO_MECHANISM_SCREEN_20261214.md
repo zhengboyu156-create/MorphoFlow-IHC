@@ -55,3 +55,9 @@ step 5 机制结果仍然有效，但它只有 5/4,642 = 0.00108 个缓存遍历
 在新的训练/画质结果产生前，冻结如下诊断规则：动作活跃度 rho = median(RMS(policy mean action)/action_std)，告警线为 rho < 0.01。只有它同时伴随 policy-on 与零动作的配对奖励差不超过 max(1e-5, 3 × A/A reward SD)，且 float RGB、DAB 输出差不超过同 checkpoint 重复推理的 99 百分位误差，才称为“一遍缓存筛查预算内未观察到可测策略作用”。A/A 基线固定同输入和噪声重复推理 5 次。此规则只描述筛查结果，不是 PPO 理论有效/无效判据，不增加训练中的动作屏蔽或拒绝逻辑。1% 告警线以当前单图合成 DAB 干预作局部量级校准；它不是画质改善门槛，也不追溯应用于 step 5。
 
 新的执行规则已写入 [本地 Codex 执行任务](LOCAL_CODEX_QUALITY_PPO_EFFICACY_PREFLIGHT_20261214.md)。本补充只修正判断协议；未改模型、奖励、损失或权重，也未启动训练。
+
+## 诊断代码与本地自检（2026-12-14）
+
+为落实该规则，新增批量诊断脚本 scripts/diagnose_policy_action_mechanism_batch.py：从冻结 JSON pair 清单评估所有图像上的 policy-on、零动作、等范数打乱动作；对前 5 个 pair 各重复 5 次推理，估计 A/A 重复误差；输出逐例 CSV、动作/奖励/输出汇总和有边界的筛查状态。单图脚本现在记录 checkpoint 的实际训练组数及 epoch-equivalent，并明确把五步 checkpoint 标记为 smoke-only，不再硬编码“5 updates”。
+
+数值规则和 manifest 检查封装在 morphoflow_ihc/ppo_preflight.py，新增 CPU 回归测试。虚拟环境中的全套测试为 **168 项通过**；三份相关脚本 py_compile 通过，批量脚本 --help 和 git diff --check 通过。这个环境没有 CUDA（torch.cuda.is_available=False），所以没有启动 CUDA 烟测、三种子筛查或画质评估。此处验证只说明预检工具和 CPU 回归通过；GPU 链路仍需由本地 Codex 在目标 RTX 5070 Ti 上按执行单核验。

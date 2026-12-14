@@ -31,6 +31,10 @@ from morphoflow_ihc.trajectory import (
     reward_reference,
 )
 from morphoflow_ihc.morphology import morphology_channels, morphology_weights
+from morphoflow_ihc.ppo_preflight import (
+    MIN_TRAIN_GROUPS_PER_SCREEN,
+    assess_ppo_activity_screen,
+)
 
 
 def sha256(path: Path) -> str:
@@ -249,12 +253,33 @@ def main():
         }
 
     ref_tissue = np.asarray(decompose(reference_rgb, model.cfg, "IHC")[2], dtype=bool)
+    checkpoint_step = int(checkpoint["step"])
+    action_ratios = [
+        row["raw_policy_mean"]["rms"] / max(float(model.cfg.action_std), 1e-12)
+        for row in action_diagnostics["policy_on"]["per_step"]
+    ]
+    screen_assessment = assess_ppo_activity_screen(
+        training_groups=checkpoint_step,
+        pair_count=1,
+        action_activity_ratio_median=(
+            float(np.median(action_ratios)) if action_ratios else None
+        ),
+        median_abs_reward_delta_vs_zero=None,
+        median_abs_reward_delta_vs_shuffle=None,
+        median_output_deltas=None,
+        output_repeatability_p99=None,
+        aa_reward_sd=None,
+        min_reward_spread=float(model.cfg.min_reward_spread),
+    )
     metrics = {
         "metadata": {
             "git_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
             "checkpoint": str(args.checkpoint.resolve()),
             "checkpoint_sha256": sha256(args.checkpoint),
-            "checkpoint_step": int(checkpoint["step"]),
+            "checkpoint_step": checkpoint_step,
+            "training_groups": checkpoint_step,
+            "training_groups_per_screen_pass": MIN_TRAIN_GROUPS_PER_SCREEN,
+            "epoch_equivalent": checkpoint_step / MIN_TRAIN_GROUPS_PER_SCREEN,
             "prior_checkpoint_sha256": sha256(args.prior_checkpoint),
             "prior_checkpoint_step": int(prior.get("step", -1)),
             "config": vars(model.cfg),
@@ -268,7 +293,13 @@ def main():
             "noise_seed": args.seed,
             "synthetic_action_amplitude": args.synthetic_amplitude,
             "euler_steps": model.cfg.ode_steps,
-            "modeled_epochs": "5 updates / 4,642 train pairs = 0.00108 epoch-equivalents",
+        },
+        "screen_assessment": {
+            **screen_assessment,
+            "action_activity_ratio_median": (
+                float(np.median(action_ratios)) if action_ratios else None
+            ),
+            "scope": "single_pair_mechanism_diagnostic",
         },
         "action_diagnostics": action_diagnostics,
         "comparisons_to_zero": comparisons,
