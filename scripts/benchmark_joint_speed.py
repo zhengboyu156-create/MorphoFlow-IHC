@@ -13,7 +13,7 @@ import time
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "bbb1c9653410f3cdd9e4e3ef7c77e7087062c387"
+BASE = "5e6295bdda0e4cd0846d5e063593c35abf334e59"
 WARMUP = 2
 
 
@@ -52,6 +52,7 @@ def measure(source, args, name):
         "train-joint", "--cache", str(args.cache), "--config", str(args.config),
         "--output", str(prefix.with_suffix(".pt")), "--epochs", "50", "--groups", str(groups),
         "--seed", "1234", "--device", str(device), "--batch", "1", "--amp", "fp32",
+        "--workers", str(args.workers),
         "--no-time-limit", "--save-every", str(groups + 1),
     ]
     if args.maps_protocol:
@@ -73,6 +74,7 @@ def measure(source, args, name):
         "torch": str(torch.__version__), "cuda": torch.version.cuda,
         "peak_allocated_bytes": torch.cuda.max_memory_allocated(device) if cuda else None,
         "peak_reserved_bytes": torch.cuda.max_memory_reserved(device) if cuda else None,
+        "workers": args.workers,
         "config_sha256": sha256(args.config),
         "run": rows[0]["run"], "retained": rows[0].get("retain_flow_activations", 0),
     }
@@ -118,10 +120,11 @@ def main():
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--maps-protocol", action="store_true")
     parser.add_argument("--retain-flow-activations", type=int, default=3)
+    parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--steps", type=int, default=8)
     args = parser.parse_args()
-    if args.steps < 1 or args.retain_flow_activations < 0:
-        parser.error("Steps must be positive and retention must be nonnegative")
+    if args.steps < 1 or args.retain_flow_activations < 0 or args.workers < 0:
+        parser.error("Steps must be positive; retention and workers must be nonnegative")
     archive = subprocess.check_output(
         ["git", "archive", "--format=zip", BASE, "morphoflow_ihc", "datasets/MIST_HER2/manifest.csv"],
         cwd=ROOT,
@@ -142,7 +145,8 @@ def main():
     import torch
     torch.set_num_threads(1)
     old, new = results["baseline"], results["candidate"]
-    if old["run"] != new["run"] or old["config_sha256"] != new["config_sha256"]:
+    if (old["run"] != new["run"] or old["config_sha256"] != new["config_sha256"]
+            or old["workers"] != new["workers"]):
         raise ValueError("Different training settings or cache")
     if new["retained"] != args.retain_flow_activations:
         raise ValueError("Candidate did not use the requested activation budget")

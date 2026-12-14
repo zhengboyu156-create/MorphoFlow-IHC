@@ -12,6 +12,7 @@ from torchcfm.models.unet.unet import UNetModel
 
 from .config import Config
 from .fixed import fixed_like
+from .training_stats import scalar_metrics
 from .morphology import LocalMorphologyFPN, hematoxylin_map, morphology_channels
 from .patchnce import PatchSampleF, paired_patchnce
 from .spatial_dab import prepare_spatial_dab_target, spatial_dab_error
@@ -100,7 +101,7 @@ def expression_balance_weights(endpoint, expression_scale):
         raise ValueError("Expression weights expect a three-channel BCHW stain endpoint")
     scale = torch.as_tensor(expression_scale, device=endpoint.device,
                             dtype=torch.float32).reshape(-1, 1, 1, 1)
-    if scale.shape[0] != endpoint.shape[0] or not torch.isfinite(scale).all() or (scale <= 0).any():
+    if scale.shape[0] != endpoint.shape[0] or not (torch.isfinite(scale) & (scale > 0)).all():
         raise ValueError("Expression scales must be finite, positive and match the batch")
     dab_level = endpoint[:, 1:2].detach().float().clamp_min(0) / scale
     weights = (1 + dab_level).sqrt().clamp(max=4.0)
@@ -355,10 +356,10 @@ class StainFlow(nn.Module):
                 self.cfg.flow_region, stride, scales, return_weights=True,
             )
             flow_diagnostics = {
-                "flow_expression_weight_max": expression_weights.amax(dim=(-2, -1)).mean().item(),
+                "flow_expression_weight_max": expression_weights.amax(dim=(-2, -1)).mean(),
                 "flow_expression_weight_above_one_fraction": (
                     expression_weights > 1
-                ).float().mean().item(),
+                ).float().mean(),
             }
         elif self.cfg.flow_objective == "phase_regional_white":
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
@@ -369,7 +370,7 @@ class StainFlow(nn.Module):
         return flow_loss, target, flow_diagnostics
 
     def losses(self, image, he, marker, policy=None, *, return_diagnostics=False,
-               paired_targets=None, bridge=None):
+               paired_targets=None, bridge=None, defer_metrics=False):
         if bridge is None:
             bridge = self.bridge_loss(image, he, marker)
         flow_loss, target, flow_diagnostics = bridge
@@ -394,19 +395,19 @@ class StainFlow(nn.Module):
             local_error = spatial_dab_error(estimated_dab, local_target).mean()
             flow_loss = flow_loss + self.cfg.flow_dab_spatial_weight * local_error
             diagnostics = diagnostics | {
-                "flow_local_dab_loss": local_error.detach().item(),
-                "dab_alignment_confidence_mean": local_target.confidence.mean().item(),
-                "dab_alignment_confident_fraction": (local_target.confidence >= 0.5).float().mean().item(),
+                "flow_local_dab_loss": local_error.detach(),
+                "dab_alignment_confidence_mean": local_target.confidence.mean(),
+                "dab_alignment_confident_fraction": (local_target.confidence >= 0.5).float().mean(),
                 "dab_alignment_similarity_mean": (
-                    local_target.tile_similarity.mean().item()
+                    local_target.tile_similarity.mean()
                     if local_target.tile_similarity.numel() else 1.0
                 ),
                 "dab_alignment_margin_mean": (
-                    local_target.tile_margin.mean().item()
+                    local_target.tile_margin.mean()
                     if local_target.tile_margin.numel() else 1.0
                 ),
                 "dab_alignment_boundary_mass_mean": (
-                    local_target.tile_boundary_mass.mean().item()
+                    local_target.tile_boundary_mass.mean()
                     if local_target.tile_boundary_mass.numel() else 0.0
                 ),
             }
@@ -422,7 +423,9 @@ class StainFlow(nn.Module):
         nce_loss = (self.morphology_loss(he, generated, reference=image) if self.cfg.nce_weight
                     else flow_loss.new_zeros(()))
         if return_diagnostics:
-            return flow_loss, nce_loss, generated, diagnostics
+            return flow_loss, nce_loss, generated, (
+                diagnostics if defer_metrics else scalar_metrics(diagnostics)
+            )
         return flow_loss, nce_loss, generated
 
 

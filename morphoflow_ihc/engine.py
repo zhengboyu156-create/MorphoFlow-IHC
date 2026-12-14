@@ -19,6 +19,7 @@ from .data import IHCCrops, atomic_write
 from . import maps_protocol
 from .model import StainFlow, VelocityPolicy
 from .stains import canonical_size, decompose
+from .training_stats import scalar_metrics
 from .trajectory import (
     collect,
     direct_policy_update,
@@ -296,7 +297,8 @@ def clip_grad_norm_safely(parameters, max_norm):
 
 
 def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=None, scaler=None,
-                amp="auto", paired_targets=None, retain_flow_activations=0):
+                amp="auto", paired_targets=None, retain_flow_activations=0,
+                defer_metrics=False):
     cfg = model.cfg
     critic_enabled = cfg.adversarial_weight > 0
     scale_before = scaler.get_scale() if scaler is not None and scaler.is_enabled() else None
@@ -333,7 +335,7 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         with precision(he.device, amp), model.retain_flow_activations(retain_flow_activations):
             flow_loss, nce_loss, fake, loss_diagnostics = model.losses(
                 image, he, marker, policy=policy, return_diagnostics=True,
-                paired_targets=paired_targets, bridge=bridge,
+                paired_targets=paired_targets, bridge=bridge, defer_metrics=defer_metrics,
             )
             if critic_enabled:
                 critic_loss = critic_logistic_loss(
@@ -425,8 +427,11 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         if policy is not None:
             for parameter, requires_grad in zip(policy.parameters(), policy_grad_state):
                 parameter.requires_grad_(requires_grad)
-    stats = {**loss_diagnostics, "flow_loss": flow_loss.item(), "nce_loss": nce_loss.item(),
-             "critic_loss": critic_loss.item(), "adversarial_loss": adversarial_loss.item(),
+    losses = {"flow_loss": flow_loss.detach(), "nce_loss": nce_loss.detach(),
+              "critic_loss": critic_loss.detach(), "adversarial_loss": adversarial_loss.detach()}
+    if not defer_metrics:
+        losses = scalar_metrics(losses)
+    stats = {**loss_diagnostics, **losses,
              "critic_update_skipped": critic_update_skipped,
              "generator_update_skipped": generator_update_skipped,
              "gradient_alignment_fallback": alignment_fallback,
@@ -509,48 +514,109 @@ class PPOTrainingDiagnostics:
         self.groups_with_signal_and_kl = 0
         self.abs_loo_advantage_sum = 0.0
         self.groups_with_loo_advantage = 0
+        self._pending = {
+            "groups_with_signal": [], "signal_fraction_sum": [], "kl_sum": [],
+            "groups_with_signal_and_kl": [], "soft_quality_weight_sum": [],
+            "abs_loo_advantage_sum": [],
+        }
+
+    def _add_weighted(self, name, value, weight=1):
+        if torch.is_tensor(value):
+            # Keep only a bounded report interval on-device, with no per-group
+            # scalar readback or tiny accumulation kernels.
+            self._pending[name].append((value.detach(), weight))
+        else:
+            setattr(self, name, getattr(self, name) + float(value) * float(weight))
 
     def add(self, stats, batch_size):
         if not stats:
             return
         if batch_size < 1:
             raise ValueError("PPO diagnostic batch size must be positive")
-        signal = float(stats.get("signal_fraction", 0.0))
-        if not math.isfinite(signal) or not 0 <= signal <= 1:
-            raise ValueError("PPO signal_fraction must be finite and in [0, 1]")
-        informative_groups = int(stats.get("groups_with_any_signal", batch_size if signal > 0 else 0))
-        if not 0 <= informative_groups <= batch_size:
-            raise ValueError("PPO groups_with_any_signal must be between zero and batch size")
+        signal = stats.get("signal_fraction", 0.0)
+        if "groups_with_any_signal" in stats:
+            informative_groups = stats["groups_with_any_signal"]
+        elif torch.is_tensor(signal):
+            informative_groups = (signal > 0).to(dtype=torch.int64) * batch_size
+        else:
+            informative_groups = batch_size if signal > 0 else 0
+        tensor_metrics = torch.is_tensor(signal) or torch.is_tensor(informative_groups)
+        if not tensor_metrics:
+            signal = float(signal)
+            informative_groups = int(informative_groups)
+            if not math.isfinite(signal) or not 0 <= signal <= 1:
+                raise ValueError("PPO signal_fraction must be finite and in [0, 1]")
+            if not 0 <= informative_groups <= batch_size:
+                raise ValueError("PPO groups_with_any_signal must be between zero and batch size")
         self.groups += batch_size
-        self.signal_fraction_sum += signal * batch_size
-        self.groups_with_signal += informative_groups
-        if informative_groups > 0:
-            kl = float(stats.get("kl", 0.0))
-            if math.isfinite(kl):
-                self.kl_sum += kl * informative_groups
-                self.groups_with_signal_and_kl += informative_groups
+        self._add_weighted("signal_fraction_sum", signal, batch_size)
+        self._add_weighted("groups_with_signal", informative_groups)
+        kl = stats.get("kl", 0.0)
+        if torch.is_tensor(kl):
+            self._add_weighted("kl_sum", kl, informative_groups)
+            self._add_weighted("groups_with_signal_and_kl", informative_groups)
+        elif informative_groups > 0 and math.isfinite(float(kl)):
+            self._add_weighted("kl_sum", kl, informative_groups)
+            self._add_weighted("groups_with_signal_and_kl", informative_groups)
         accepted = int(stats.get("accepted", 0))
         self.accepted_passes += accepted
         if accepted:
             self.groups_with_accepted_pass += batch_size
         self.kl_rollback_passes += int(stats.get("kl_rejected_passes", 0))
         if "mean_soft_quality_weight" in stats:
-            weight = float(stats["mean_soft_quality_weight"])
-            if not math.isfinite(weight) or not 0 < weight <= 1:
-                raise ValueError("Soft quality weight must be finite and in (0, 1]")
-            self.soft_quality_weight_sum += weight * batch_size
+            weight = stats["mean_soft_quality_weight"]
+            if not torch.is_tensor(weight):
+                weight = float(weight)
+                if not math.isfinite(weight) or not 0 < weight <= 1:
+                    raise ValueError("Soft quality weight must be finite and in (0, 1]")
+            self._add_weighted("soft_quality_weight_sum", weight, batch_size)
             self.groups_with_quality_weight += batch_size
         if "counterfactual_loo_advantage_abs" in stats:
-            self.abs_loo_advantage_sum += float(stats["counterfactual_loo_advantage_abs"]) * batch_size
+            self._add_weighted("abs_loo_advantage_sum",
+                               stats["counterfactual_loo_advantage_abs"], batch_size)
             self.groups_with_loo_advantage += batch_size
 
+    def _flush(self):
+        names = ("groups_with_signal", "signal_fraction_sum", "kl_sum",
+                 "groups_with_signal_and_kl", "soft_quality_weight_sum", "abs_loo_advantage_sum")
+        sums = []
+        active_names = []
+        for name in names:
+            entries = self._pending[name]
+            if not entries:
+                continue
+            device = entries[0][0].device if torch.is_tensor(entries[0][0]) else None
+            if device is None:
+                continue
+            values = torch.stack([
+                value.detach().to(device=device, dtype=torch.float64)
+                if torch.is_tensor(value) else torch.tensor(value, device=device, dtype=torch.float64)
+                for value, _ in entries
+            ])
+            weights = torch.stack([
+                weight.detach().to(device=device, dtype=torch.float64)
+                if torch.is_tensor(weight) else torch.tensor(weight, device=device, dtype=torch.float64)
+                for _, weight in entries
+            ])
+            active_names.append(name)
+            sums.append((values * weights).sum())
+        if sums:
+            values = torch.stack(sums).tolist()
+            for name, value in zip(active_names, values):
+                setattr(self, name, getattr(self, name) + value)
+        for entries in self._pending.values():
+            entries.clear()
+
     def as_dict(self):
+        self._flush()
+        groups_with_signal = int(self.groups_with_signal)
+        groups_with_signal_and_kl = int(self.groups_with_signal_and_kl)
         return {
             "scope": "since_process_start",
             "groups_observed": self.groups,
-            "groups_with_any_signal": self.groups_with_signal,
+            "groups_with_any_signal": groups_with_signal,
             "fraction_groups_with_any_signal": (
-                self.groups_with_signal / self.groups if self.groups else 0.0
+                groups_with_signal / self.groups if self.groups else 0.0
             ),
             "mean_informative_fraction": (
                 self.signal_fraction_sum / self.groups if self.groups else 0.0
@@ -559,8 +625,8 @@ class PPOTrainingDiagnostics:
             "accepted_optimizer_passes": self.accepted_passes,
             "kl_rollback_passes": self.kl_rollback_passes,
             "mean_reported_kl_on_signal_groups": (
-                self.kl_sum / self.groups_with_signal_and_kl
-                if self.groups_with_signal_and_kl else 0.0
+                self.kl_sum / groups_with_signal_and_kl
+                if groups_with_signal_and_kl else 0.0
             ),
             "mean_soft_quality_weight": (
                 self.soft_quality_weight_sum / self.groups_with_quality_weight
@@ -697,7 +763,7 @@ def _train_joint(args, cfg, maps):
                 with precision(device, args.amp), torch.no_grad():
                     experience = collect(model, policy, he, image, marker, direct=False,
                                          paired_targets=paired_targets)
-                policy_stats = policy_update(policy, policy_optimizer, experience, cfg)
+                policy_stats = policy_update(policy, policy_optimizer, experience, cfg, defer_metrics=True)
                 ppo_diagnostics.add(policy_stats, he.shape[0])
                 if report:
                     # Match deployment precision and reuse this comparison's noise for both actions.
@@ -713,7 +779,8 @@ def _train_joint(args, cfg, maps):
         torch.manual_seed(args.seed + groups)
         flow_stats = flow_update(model, flow_optimizer, critic_optimizer, image, he, marker,
                                  policy=None if args.zero_action else policy, scaler=scaler, amp=args.amp,
-                                 paired_targets=paired_targets, retain_flow_activations=retain)
+                                 paired_targets=paired_targets, retain_flow_activations=retain,
+                                 defer_metrics=True)
         stats = {**policy_stats, **flow_stats,
                  "epoch": epoch_index + 1, "lr_factor": lr_factor,
                  "flow_lr": flow_optimizer.param_groups[0]["lr"],
@@ -729,6 +796,12 @@ def _train_joint(args, cfg, maps):
         safety_action = any((flow_stats["critic_update_skipped"], flow_stats["generator_update_skipped"],
                              flow_stats["gradient_alignment_fallback"], flow_stats["fp64_clip_recoveries"]))
         if safety_action:
+            flow_stats = scalar_metrics(flow_stats)
+            stats = {**policy_stats, **flow_stats,
+                     "epoch": epoch_index + 1, "lr_factor": lr_factor,
+                     "flow_lr": flow_optimizer.param_groups[0]["lr"],
+                     "critic_lr": critic_optimizer.param_groups[0]["lr"],
+                     "policy_lr": policy_optimizer.param_groups[0]["lr"]}
             if (skipped_update or flow_stats["fp64_clip_recoveries"]):
                 save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
                                 critic_optimizer=critic_optimizer, policy_objective="ppo",
@@ -750,6 +823,7 @@ def _train_joint(args, cfg, maps):
                             flow_optimizer=flow_optimizer, scaler=scaler, run=run)
             next_save = groups + args.save_every
         if report:
+            stats = scalar_metrics(stats)
             print(json.dumps({"stage": "joint", "groups": groups,
                               "ppo_cumulative": ppo_diagnostics.as_dict(),
                               "gradient_safety_cumulative": gradient_safety, **stats}), flush=True)

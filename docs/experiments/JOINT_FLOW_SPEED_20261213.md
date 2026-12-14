@@ -1,5 +1,7 @@
 # 联合训练提速与本地 GPU 核验
 
+2026-12-14 后续优化及当前 GPU 核验命令见 [第二轮记录](JOINT_FLOW_SPEED_SECOND_PASS_20261214.md)。
+
 适用于 `configs/mist_her2_spatial_dab.json`，基线为 [bbb1c96](https://github.com/zhengboyu156-create/MorphoFlow-IHC/commit/bbb1c9653410f3cdd9e4e3ef7c77e7087062c387)。这次只改计算和存储方式。四步 Euler、完整反事实 PPO、DAB 目标、PatchNCE、PatchGAN、梯度对齐与裁剪、随机种子、精度和 40+10 轮日程均保留。配置文件和 checkpoint 格式不变。
 
 ## 本地 Codex 直接执行

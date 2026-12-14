@@ -9,6 +9,7 @@ import torch.nn.functional as F
 from torchdiffeq import odeint
 
 from .fixed import fixed_like
+from .training_stats import scalar_metrics
 from .morphology import morphology_channels, morphology_weights
 from .quality import clamp_optical_density
 from .spatial_dab import (
@@ -353,7 +354,7 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
     structure_weights = _policy_morphology_weights(structure, cfg)
     state = model.initial_state(h, noise)
     states, base_velocities = [], []
-    observations, means, actions, log_probs, epsilons = [], [], [], [], []
+    observations, means, actions, epsilons = [], [], [], []
     for index in range(cfg.ode_steps):
         states.append(state)
         base = model.velocity(times[index], state, h, marker)
@@ -364,7 +365,6 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         mean = policy_mean_action(policy, observation, cfg)
         epsilon = torch.randn_like(mean)
         action = mean + cfg.action_std * epsilon
-        log_prob = Normal(mean.float(), cfg.action_std).log_prob(action)
         dt = times[index + 1] - times[index]
         state = state + dt * corrected_velocity(
             model, base, action, state=state, dt=dt
@@ -372,9 +372,13 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         observations.append(observation)
         means.append(mean)
         actions.append(action)
-        log_probs.append(log_prob)
         epsilons.append(epsilon)
 
+    # Draw noise at each original step. Only the independent elementwise
+    # likelihoods (including Normal's input checks) can be computed together.
+    means = torch.stack(means)
+    actions = torch.stack(actions)
+    log_probs = Normal(means.float(), cfg.action_std).log_prob(actions)
     full_rgb = model.render_state(state)
     if paired_targets is None:
         paired_targets = prepare_paired_dab_targets(
@@ -445,8 +449,8 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         quality_weights.append(quality_weight)
 
     return (
-        torch.stack(observations), torch.stack(means), torch.stack(actions),
-        torch.stack(log_probs), torch.stack(advantages), torch.stack(baselines),
+        torch.stack(observations), means, actions,
+        log_probs, torch.stack(advantages), torch.stack(baselines),
         torch.stack(quality_weights),
     )
 
@@ -768,29 +772,29 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise, *, pair
     guided_support = torch.stack(_support_scores(guided_dab, fine)).mean(0)
     baseline_support = torch.stack(_support_scores(baseline_dab, fine)).mean(0)
     diagnostics = {
-        "mean_action_reward": guided_stats["reward"].mean().item(),
-        "zero_action_reward": baseline_stats["reward"].mean().item(),
+        "mean_action_reward": guided_stats["reward"].mean(),
+        "zero_action_reward": baseline_stats["reward"].mean(),
         "mean_minus_zero_reward": (
             guided_stats["reward"] - baseline_stats["reward"]
-        ).mean().item(),
-        "mean_minus_zero_fine_support_score": (guided_support - baseline_support).mean().item(),
-        "mean_vs_zero_rgb01_mae": ((guided.float() - baseline.float()).abs().mean() / 2).item(),
+        ).mean(),
+        "mean_minus_zero_fine_support_score": (guided_support - baseline_support).mean(),
+        "mean_vs_zero_rgb01_mae": ((guided.float() - baseline.float()).abs().mean() / 2),
     }
     if cfg.policy_reward_mode == "regional_mass":
         guided_bias = guided_stats["dab_mean_signed_error"]
         baseline_bias = baseline_stats["dab_mean_signed_error"]
         diagnostics.update({
-            "mean_action_dab_mean_signed_error": guided_bias.mean().item(),
-            "zero_action_dab_mean_signed_error": baseline_bias.mean().item(),
-            "mean_action_dab_mean_abs_error": guided_bias.abs().mean().item(),
-            "zero_action_dab_mean_abs_error": baseline_bias.abs().mean().item(),
+            "mean_action_dab_mean_signed_error": guided_bias.mean(),
+            "zero_action_dab_mean_signed_error": baseline_bias.mean(),
+            "mean_action_dab_mean_abs_error": guided_bias.abs().mean(),
+            "zero_action_dab_mean_abs_error": baseline_bias.abs().mean(),
         })
         if cfg.policy_dab_spatial_weight:
             diagnostics.update({
-                "mean_action_dab_spatial_error": guided_stats["dab_spatial_error"].mean().item(),
-                "zero_action_dab_spatial_error": baseline_stats["dab_spatial_error"].mean().item(),
+                "mean_action_dab_spatial_error": guided_stats["dab_spatial_error"].mean(),
+                "zero_action_dab_spatial_error": baseline_stats["dab_spatial_error"].mean(),
             })
-    return diagnostics
+    return scalar_metrics(diagnostics)
 
 
 def collect(model, policy, he, reference, marker, *, direct=False, paired_targets=None):
@@ -822,10 +826,15 @@ def collect(model, policy, he, reference, marker, *, direct=False, paired_target
     return observation, mean, actions, log_prob, torch.stack(rewards)
 
 
+@torch.no_grad()
+def _mean_action_kl(mean, old_mean, cfg):
+    delta = mean.float() - old_mean
+    return (delta.square() / (2 * cfg.action_std ** 2)).flatten(1).sum(1).mean()
+
+
+@torch.no_grad()
 def action_kl(policy, observation, old_mean, cfg):
-    with torch.no_grad():
-        delta = policy_mean_action(policy, observation, cfg).float() - old_mean
-        return (delta.square() / (2 * cfg.action_std ** 2)).flatten(1).sum(1).mean()
+    return _mean_action_kl(policy_mean_action(policy, observation, cfg), old_mean, cfg)
 
 
 def reward_group_stats(rewards, cfg, baseline_reward=None):
@@ -884,9 +893,11 @@ def direct_policy_update(policy, optimizer, experience, cfg, scaler=None):
     return stats
 
 
-def policy_update(policy, optimizer, experience, cfg, passes=2):
+def policy_update(policy, optimizer, experience, cfg, passes=2, *, defer_metrics=False):
     if cfg.policy_trajectory_mode == "full_path_counterfactual":
-        return _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, passes)
+        return _full_path_counterfactual_policy_update(
+            policy, optimizer, experience, cfg, passes, defer_metrics=defer_metrics
+        )
     observation, old_mean, actions, old_log_prob, rewards = experience[:5]
     baseline_reward = experience[5] if len(experience) > 5 else None
     sampled_step = experience[6] if len(experience) > 6 else None
@@ -940,7 +951,7 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
     return stats
 
 
-def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, passes):
+def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, passes, *, defer_metrics=False):
     observations, old_means, actions, old_log_prob, advantages, baselines, quality_weights = experience
     if (observations.ndim != 5 or observations.shape[0] != cfg.ode_steps
             or old_means.shape[:2] != observations.shape[:2]
@@ -953,41 +964,34 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
             or baselines.shape != observations.shape[:2]
             or quality_weights.shape != observations.shape[:2]):
         raise ValueError("Full-path PPO experience must have matching [steps, batch, ...] tensors")
-    if not torch.isfinite(advantages).all() or not torch.isfinite(baselines).all():
+    if not (torch.isfinite(advantages).all() & torch.isfinite(baselines).all()):
         raise FloatingPointError("Nonfinite leave-one-step-out return")
-    if (not torch.isfinite(quality_weights).all()
-            or (quality_weights <= 0).any() or (quality_weights > 1).any()):
+    if not ((quality_weights > 0) & (quality_weights <= 1)).all():
         raise ValueError("Full-path soft quality weights must match advantages and lie in (0, 1]")
-    signal_weights = advantages.abs() / (advantages.abs() + cfg.min_reward_spread)
+    magnitudes = advantages.abs()
+    signal_weights = magnitudes / (magnitudes + cfg.min_reward_spread)
     if cfg.policy_reward_mode == "regional_mass":
         # Regional-mass maps are additive and their mean equals the scalar
         # reward difference; preserve that scale rather than normalizing each
         # image's strongest cell to unit magnitude.
         weighted_advantages = advantages
     else:
-        scale = advantages.abs().amax(dim=(0, 2, 3, 4), keepdim=True).clamp_min(1e-8)
+        scale = magnitudes.amax(dim=(0, 2, 3, 4), keepdim=True).clamp_min(1e-8)
         weighted_advantages = (advantages / scale).clamp(-1, 1)
     sample_weights = signal_weights * quality_weights[:, :, None, None, None]
-    informative = advantages.abs() >= cfg.min_reward_spread
+    informative = magnitudes >= cfg.min_reward_spread
     informative_by_image = informative.flatten(2).any(-1)
-    stats = {
-        "reward": baselines.mean().item(),
-        "spread": advantages.abs().mean().item(),
-        "spread_median": advantages.abs().median().item(),
-        "signal_fraction": informative.float().mean().item(),
-        "groups_with_any_signal": int(informative_by_image.any(dim=0).sum().item()),
-        "candidate0_win_rate": (
-            advantages.mean(dim=(2, 3, 4)) > 0
-        ).float().mean().item(),
-        "counterfactual_loo_advantage": advantages.mean(dim=(2, 3, 4)).mean().item(),
-        "counterfactual_loo_advantage_abs": advantages.abs().mean().item(),
-        "spatial_advantage_positive_fraction": (advantages > 0).float().mean().item(),
-        "spatial_advantage_abs_mean": advantages.abs().mean().item(),
-        "mean_soft_quality_weight": float(quality_weights.mean()),
-        "accepted": 0,
-        "policy_loss": 0.0,
-        "kl": 0.0,
-        "kl_rejected_passes": 0,
+    by_step = advantages.mean(dim=(2, 3, 4))
+    metrics = {
+        "reward": baselines.mean(),
+        "spread": magnitudes.mean(),
+        "spread_median": magnitudes.median(),
+        "signal_fraction": informative.float().mean(),
+        "groups_with_any_signal": informative_by_image.any(dim=0).sum(),
+        "candidate0_win_rate": (by_step > 0).float().mean(),
+        "counterfactual_loo_advantage": by_step.mean(),
+        "spatial_advantage_positive_fraction": (advantages > 0).float().mean(),
+        "mean_soft_quality_weight": quality_weights.mean(),
     }
     flat_obs = observations.reshape(-1, *observations.shape[2:])
     flat_means = old_means.reshape(-1, *old_means.shape[2:]).detach()
@@ -995,9 +999,12 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
     flat_log_prob = old_log_prob.reshape(-1, *old_log_prob.shape[2:])
     flat_advantages = weighted_advantages.reshape(-1, *weighted_advantages.shape[2:])
     flat_weights = sample_weights.reshape(-1, *sample_weights.shape[2:])
-    for _ in range(passes):
+    mean = None
+    accepted = 0
+    for index in range(passes):
         optimizer.zero_grad(set_to_none=True)
-        mean = policy_mean_action(policy, flat_obs, cfg)
+        if mean is None:
+            mean = policy_mean_action(policy, flat_obs, cfg)
         dist = Normal(mean.float(), cfg.action_std)
         ratio = (dist.log_prob(flat_actions) - flat_log_prob).clamp(-30, 30).exp()
         selected_advantage = flat_advantages
@@ -1011,11 +1018,28 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
         loss.backward()
         torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
         optimizer.step()
-        kl = action_kl(policy, flat_obs, flat_means, cfg)
-        stats["policy_loss"], stats["kl"] = loss.item(), kl.item()
+        # VelocityPolicy is deterministic. The post-step mean needed by KL
+        # is the next pass's input, with no intervening parameter change.
+        if index + 1 < passes:
+            mean = policy_mean_action(policy, flat_obs, cfg)
+            kl = _mean_action_kl(mean, flat_means, cfg)
+        else:
+            kl = action_kl(policy, flat_obs, flat_means, cfg)
         if not torch.isfinite(kl):
             raise FloatingPointError("Nonfinite policy KL after full-path PPO update")
-        stats["accepted"] += 1
+        accepted += 1
+    if accepted:
+        metrics.update(policy_loss=loss.detach(), kl=kl)
+    stats = metrics
+    stats.update(accepted=accepted, kl_rejected_passes=0,
+                 counterfactual_loo_advantage_abs=metrics["spread"],
+                 spatial_advantage_abs_mean=metrics["spread"])
+    if not accepted:
+        stats.update(policy_loss=0.0, kl=0.0)
+    if defer_metrics:
+        return stats
+    stats = scalar_metrics(stats)
+    stats["groups_with_any_signal"] = int(stats["groups_with_any_signal"])
     return stats
 
 

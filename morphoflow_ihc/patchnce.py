@@ -16,12 +16,12 @@ class PatchSampleF(nn.Module):
             nn.Linear(projection_channels, projection_channels),
         )
 
-    def forward(self, features: torch.Tensor, patch_ids: torch.Tensor):
+    def forward(self, features: torch.Tensor, patch_ids: torch.Tensor, *, _from_randperm=False):
         batch, channels, height, width = features.shape
         tokens = features.flatten(2).transpose(1, 2)
         if patch_ids.ndim != 1 or patch_ids.numel() == 0:
             raise ValueError("patch_ids must be a nonempty 1-D shared spatial index")
-        if int(patch_ids.min()) < 0 or int(patch_ids.max()) >= height * width:
+        if not _from_randperm and (int(patch_ids.min()) < 0 or int(patch_ids.max()) >= height * width):
             raise ValueError("patch_ids are outside the morphology feature map")
         sampled = tokens.index_select(1, patch_ids.to(features.device))
         projected = self.mlp(sampled.reshape(batch * patch_ids.numel(), channels))
@@ -63,9 +63,11 @@ def paired_patchnce(source: torch.Tensor, generated: torch.Tensor, sampler: Patc
     if count < 2:
         raise ValueError("PatchNCE needs at least two feature-map positions")
     patch_ids = torch.randperm(spatial, device=source.device)[:count]
+    # The paired shapes match and randperm(spatial) guarantees valid indices.
+    # Avoid reading the minimum and maximum back twice from the training GPU.
     with torch.no_grad():
-        key = sampler(source, patch_ids)
-    query = sampler(generated, patch_ids)
+        key = sampler(source, patch_ids, _from_randperm=True)
+    query = sampler(generated, patch_ids, _from_randperm=True)
     if edges is not None:
         source_edges, generated_edges = edges
         key = _with_edge_tokens(key, source_edges, patch_ids)
