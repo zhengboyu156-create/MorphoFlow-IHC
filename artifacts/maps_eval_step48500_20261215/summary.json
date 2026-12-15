@@ -1,0 +1,57 @@
+{
+  "checkpoint_step": 48500,
+  "epoch_equivalent": 10.4480827238,
+  "checkpoint_sha256": "CCA2ABCB8448610E74B6C7D98E2A69854564802E4CFEA3811E668154067B0C38",
+  "config_sha256": "2c6ac8849934d96fa66721e9219206cfc80cfdbe86aa2dcb3c4773d286a894a1",
+  "training_cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+  "cohort": "MAPS/MIST-HER2 official test, 1000 pairs, reused in prior checkpoint monitoring",
+  "protocol": {
+    "native_size": [1024, 1024],
+    "precision": "FP32, TF32 disabled",
+    "seed": 1234,
+    "policy_enabled": true,
+    "noise_seed": "per-pair deterministic"
+  },
+  "runtime": {
+    "pytorch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "evaluate_maps_py_sha256": "12bb1f391524f4aa2a6f60e467da59a0eb4377742819dd3578b9614f86d50c56",
+    "prediction_provenance_sha256": "ce3a4d9d589650b6c6ae76625a513a9762e6eb8b5aa31e1271b36c43e7575b18",
+    "per_image_metrics_sha256": "56fc24d3820d3b99677494b83a8db3f898f1101087a8f6d8fdea50e8fb48eea7"
+  },
+  "metrics": {
+    "SSIM": 0.1839909313412196,
+    "PSNR": 13.63390315973991,
+    "FID": 87.06941697562286,
+    "Rave": 0.5912457900896818,
+    "Rc": 0.9155717890109042,
+    "Rp": 0.2669197911684594,
+    "dab_global_mean_abs_error": 0.2097976333159878,
+    "dab_global_mean_signed_error": -0.18330735646915558,
+    "tissue_white_fraction": 0.00016950957720609524
+  },
+  "comparison_step_32000": {
+    "SSIM": 0.19147211202907477,
+    "PSNR": 13.961116950286675,
+    "FID": 120.71761758629725,
+    "Rave": 0.5665932361524326,
+    "Rc": 0.8912746212782543,
+    "Rp": 0.24191185102661084,
+    "dab_global_mean_abs_error": 0.2315494402738784,
+    "tissue_white_fraction": 0.00010281838284479352
+  },
+  "coverage": {
+    "prediction_pngs": 1000,
+    "per_image_metric_rows": 1000,
+    "reference_fiji_rows": 1000,
+    "generated_fiji_rows": 1000,
+    "reference_fiji_done_marker": "1000",
+    "generated_fiji_done_marker": "1000",
+    "fiji_exit_codes": [1, 1],
+    "integrity_check": "passed despite nonzero Fiji exit codes"
+  },
+  "output_path": "D:\\2222\\morphoflow_latest_step48500_maps_eval_20261215\\results",
+  "training_resumed_from_step": 48500,
+  "training_resume_pid_at_report": 34932
+}
