@@ -22,8 +22,8 @@ class SpatialDABTarget:
     scale: torch.Tensor
     comparison_confidence: torch.Tensor
     comparison_dab: torch.Tensor
-    comparison_dx: torch.Tensor
-    comparison_dy: torch.Tensor
+    comparison_dx: torch.Tensor | None
+    comparison_dy: torch.Tensor | None
     margin: int
     shift_xy: torch.Tensor
     tile_shifts: torch.Tensor
@@ -91,13 +91,17 @@ def _structure_distance(error):
     mixed derivative is counted twice in the squared Hessian norm. Derivative
     kernels are scaled to keep their maximum frequency response bounded.
     """
-    dx, dy = _sobel(error)
-    xx_kernel = fixed_like(error, ((0, 0, 0), (1, -2, 1), (0, 0, 0)))[None, None] / 4
-    xy_kernel = fixed_like(error, ((1, 0, -1), (0, 0, 0), (-1, 0, 1)))[None, None] / 4
-    padded = F.pad(error, (1, 1, 1, 1), mode="reflect")
-    dxx = F.conv2d(padded, xx_kernel)
-    dyy = F.conv2d(padded, xx_kernel.transpose(-1, -2))
-    dxy = F.conv2d(padded, xy_kernel)
+    # Compute the five derivative maps in one convolution with a shared
+    # reflected pad. The kernels below include their original /8 or /4 scale.
+    kernels = fixed_like(error, (
+        ((-0.125, 0, 0.125), (-0.25, 0, 0.25), (-0.125, 0, 0.125)),
+        ((-0.125, -0.25, -0.125), (0, 0, 0), (0.125, 0.25, 0.125)),
+        ((0, 0, 0), (0.25, -0.5, 0.25), (0, 0, 0)),
+        ((0, 0.25, 0), (0, -0.5, 0), (0, 0.25, 0)),
+        ((0.25, 0, -0.25), (0, 0, 0), (-0.25, 0, 0.25)),
+    ))[:, None]
+    derivatives = F.conv2d(F.pad(error, (1, 1, 1, 1), mode="reflect"), kernels)
+    dx, dy, dxx, dyy, dxy = derivatives.split(1, dim=1)
     energy = (error.square() + dx.square() + dy.square() + dxx.square()
               + dyy.square() + 2 * dxy.square())
     # sqrt(1 + energy) - 1, written without subtractive cancellation.
@@ -272,8 +276,13 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             target_soft = _binomial_blur(target_tight, passes=1)
         comparison_dab = (comparison_confidence * target_tight
                           + (1 - comparison_confidence) * target_soft)
-        comparison_level = _comparison_level(comparison_dab, scale, metric)
-        comparison_dx, comparison_dy = _sobel(comparison_level)
+        # The structure metric differentiates the residual directly and never
+        # reads target derivatives. Avoid preparing unused maps for each batch.
+        if metric == "od_structure":
+            comparison_dx, comparison_dy = None, None
+        else:
+            comparison_level = _comparison_level(comparison_dab, scale, metric)
+            comparison_dx, comparison_dy = _sobel(comparison_level)
         return SpatialDABTarget(
             dab, unregistered_dab, weights, confidence, scale,
             comparison_confidence, comparison_dab, comparison_dx, comparison_dy,
