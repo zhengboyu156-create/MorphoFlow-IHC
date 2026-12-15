@@ -247,7 +247,7 @@ def relativistic_generator_loss(real_logits, fake_logits):
 
 
 @torch.no_grad()
-def align_auxiliary_gradients(parameters, flow_gradients):
+def align_auxiliary_gradients(parameters, flow_gradients, nce_gradients=None):
     """Keep the shared network's auxiliary update within the CFM descent cone."""
     parameters, flow_gradients = tuple(parameters), tuple(flow_gradients)
     updates = tuple(parameter.grad for parameter in parameters)
@@ -273,8 +273,25 @@ def align_auxiliary_gradients(parameters, flow_gradients):
         return False
 
     auxiliary = total - flow
-    projection = (torch.dot(auxiliary, flow) / flow_norm).clamp(max=0)
-    aligned_auxiliary = auxiliary - projection * (flow / flow_norm)
+    direction = flow / flow_norm
+
+    def remove_conflict(gradient):
+        projection = torch.dot(gradient, direction).clamp(max=0)
+        return gradient - projection * direction
+
+    if nce_gradients is None:
+        aligned_auxiliary = remove_conflict(auxiliary)
+    else:
+        nce_gradients = tuple(nce_gradients)
+        if len(nce_gradients) != len(flow_gradients):
+            return False
+        nce = torch.cat([gradient.detach().reshape(-1) for gradient in nce_gradients]).double()
+        if not torch.isfinite(nce).all():
+            return False
+        # Project each auxiliary objective against the flow direction before
+        # combining them. Opposing auxiliary gradients can otherwise hide a
+        # conflict with flow when only their sum is inspected.
+        aligned_auxiliary = remove_conflict(nce) + remove_conflict(auxiliary - nce)
     auxiliary_norm = torch.linalg.vector_norm(aligned_auxiliary)
     if not torch.isfinite(auxiliary_norm):
         return False
@@ -414,6 +431,16 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                     flow_gradients = torch.autograd.grad(scaled_flow, shared, retain_graph=True)
                     if bridge_gradients is not None:
                         flow_gradients = tuple(g + b for g, b in zip(flow_gradients, bridge_gradients))
+                nce_gradients = None
+                if (cfg.auxiliary_gradient_mode == "separate" and cfg.nce_weight > 0
+                        and critic_enabled and nce_loss.requires_grad):
+                    weighted_nce = cfg.nce_weight * nce_loss
+                    if scaler is not None:
+                        weighted_nce = scaler.scale(weighted_nce)
+                    raw_nce = torch.autograd.grad(weighted_nce, shared, retain_graph=True,
+                                                  allow_unused=True)
+                    nce_gradients = tuple(torch.zeros_like(p) if g is None else g
+                                          for p, g in zip(shared, raw_nce))
             (scaler.scale(loss) if scaler is not None else loss).backward()
             if bridge_gradients is not None:
                 # Restore the same bridge contribution to the total gradient
@@ -426,7 +453,9 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             # Both gradients are in the same AMP scale. GradScaler subsequently
             # checks the adjusted gradients for nonfinite values before stepping.
             if align:
-                if not align_auxiliary_gradients(shared, flow_gradients):
+                aligned = (align_auxiliary_gradients(shared, flow_gradients) if nce_gradients is None
+                           else align_auxiliary_gradients(shared, flow_gradients, nce_gradients))
+                if not aligned:
                     flat_flow = torch.cat([gradient.detach().reshape(-1) for gradient in flow_gradients])
                     if torch.isfinite(flat_flow).all():
                         for parameter, gradient in zip(shared, flow_gradients):
