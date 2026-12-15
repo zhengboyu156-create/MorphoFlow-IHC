@@ -79,9 +79,29 @@ def _comparison_level(dab, scale, metric):
     """Map DAB OD to the dimensionless scale used by the local distance."""
     if metric == "log_relative":
         return torch.log1p(dab.clamp_min(0) / scale.clamp_min(1e-6))
-    if metric == "linear":
+    if metric in {"linear", "od_structure"}:
         return dab / scale.clamp_min(1e-6)
     raise ValueError(f"Unknown spatial DAB metric: {metric}")
+
+
+def _structure_distance(error):
+    """Robust distance on OD residuals and their local spatial derivatives.
+
+    The second derivatives respond to narrow bands and isolated peaks. The
+    mixed derivative is counted twice in the squared Hessian norm. Derivative
+    kernels are scaled to keep their maximum frequency response bounded.
+    """
+    dx, dy = _sobel(error)
+    xx_kernel = fixed_like(error, ((0, 0, 0), (1, -2, 1), (0, 0, 0)))[None, None] / 4
+    xy_kernel = fixed_like(error, ((1, 0, -1), (0, 0, 0), (-1, 0, 1)))[None, None] / 4
+    padded = F.pad(error, (1, 1, 1, 1), mode="reflect")
+    dxx = F.conv2d(padded, xx_kernel)
+    dyy = F.conv2d(padded, xx_kernel.transpose(-1, -2))
+    dxy = F.conv2d(padded, xy_kernel)
+    energy = (error.square() + dx.square() + dy.square() + dxx.square()
+              + dyy.square() + 2 * dxy.square())
+    # sqrt(1 + energy) - 1, written without subtractive cancellation.
+    return energy / (torch.sqrt(1 + energy) + 1)
 
 
 def _alignment_confidence(correlations):
@@ -218,7 +238,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             weighted_xy = expected_xy.transpose(1, 2)[..., None] * weighted_confidence[:, None]
             motion.scatter_add_(2, destinations.expand(-1, 2, -1), weighted_xy.flatten(2))
             motion = (motion / confidence_sum.clamp_min(1e-8)).reshape(batch, 2, height, width)
-            if getattr(cfg, "spatial_dab_metric", "linear") == "log_relative":
+            if getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure"}:
                 # A tiny nonzero confidence must not apply a full displacement:
                 # the weighted average above otherwise cancels the confidence.
                 # Uncertain tiles stay close to the original paired coordinates.
@@ -242,7 +262,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
         comparison_confidence = _binomial_blur(confidence, passes=1).clamp(0, 1)
         metric = getattr(cfg, "spatial_dab_metric", "linear")
-        if metric == "log_relative":
+        if metric in {"log_relative", "od_structure"}:
             # DAB is already pooled at stride 2. Keep its sharper map when
             # aligned and use one additional pass for uncertain locations.
             target_tight = dab
@@ -279,7 +299,7 @@ def spatial_dab_error_map(predicted_dab, target):
         # Confidence changes tolerance, never whether a region is supervised.
         # The opt-in metric retains one more level of membrane detail.
         metric = getattr(target, "metric", "linear")
-        if metric == "log_relative":
+        if metric in {"log_relative", "od_structure"}:
             predicted_tight = predicted
             predicted_soft = _binomial_blur(predicted, passes=1)
         else:
@@ -291,7 +311,7 @@ def spatial_dab_error_map(predicted_dab, target):
         target_dy = getattr(target, "comparison_dy", None)
         if comparison_dab is None:
             confidence = _binomial_blur(target.confidence.detach().float(), passes=1).clamp(0, 1)
-            if metric == "log_relative":
+            if metric in {"log_relative", "od_structure"}:
                 target_tight, target_soft = target.dab, _binomial_blur(target.dab, passes=1)
             else:
                 target_tight = _binomial_blur(target.dab, passes=1)
@@ -305,6 +325,8 @@ def spatial_dab_error_map(predicted_dab, target):
         # Log-relative depth is opt-in; linear OD preserves historical runs.
         predicted_level = _comparison_level(predicted_structure, target.scale, metric)
         target_level = _comparison_level(target_structure, target.scale, metric)
+        if metric == "od_structure":
+            return _structure_distance(predicted_level - target_level) * target.weights
         if target_dx is None or target_dy is None:
             target_dx, target_dy = _sobel(target_level)
         intensity_error = F.smooth_l1_loss(
