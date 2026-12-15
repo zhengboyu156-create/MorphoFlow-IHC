@@ -11,6 +11,7 @@ from morphoflow_ihc.model import StainFlow
 from morphoflow_ihc.quality import decode_stain_state, stain_basis
 from morphoflow_ihc.spatial_dab import (
     _alignment_confidence,
+    _binomial_blur,
     _tile_correlations,
     prepare_spatial_dab_target,
     spatial_dab_error,
@@ -292,6 +293,70 @@ def test_spatial_distance_distinguishes_membranes_stripes_and_speckles_at_equal_
     assert ring_error.item() == pytest.approx(0.0, abs=1e-6)
     assert stripe_error.item() > ring_error.item()
     assert speckles_error.item() > ring_error.item()
+
+
+def test_relative_depth_error_prefers_correct_stain_and_pushes_pale_dab_up():
+    target_dab = torch.zeros(1, 1, 16, 16)
+    target_dab[:, :, 4:12, 4:12] = 0.8
+    target = SimpleNamespace(
+        dab=target_dab, weights=torch.ones_like(target_dab),
+        confidence=torch.ones_like(target_dab), scale=torch.tensor(0.35).view(1, 1, 1, 1),
+        metric="log_relative",
+    )
+    rendered_target = target_dab.repeat_interleave(2, -2).repeat_interleave(2, -1)
+    pale = (rendered_target * 0.25).requires_grad_()
+    darker = rendered_target * 0.75
+
+    exact_error = spatial_dab_error(rendered_target, target)
+    pale_error = spatial_dab_error(pale, target)
+    darker_error = spatial_dab_error(darker, target)
+    torch.testing.assert_close(exact_error, torch.zeros_like(exact_error), atol=1e-6, rtol=0)
+    assert pale_error.item() > darker_error.item() > exact_error.item()
+    pale_error.mean().backward()
+    assert torch.isfinite(pale.grad).all()
+    assert pale.grad[:, :, 12:20, 12:20].mean() < 0
+
+
+def test_relative_profile_retains_detail_when_registration_is_ambiguous():
+    cfg = candidate_config(spatial_dab_metric="log_relative")
+    marker = torch.zeros(1, dtype=torch.long)
+    h = torch.full((1, 1, 32, 32), 0.2)
+    dab = torch.zeros_like(h)
+    dab[:, :, 10:16, 10:16] = 0.8
+    he = render(h, torch.zeros_like(h), cfg)
+    reference = render(h, dab, cfg)
+    target = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
+    torch.testing.assert_close(target.confidence, torch.zeros_like(target.confidence))
+    torch.testing.assert_close(target.comparison_dab, _binomial_blur(target.dab, passes=1))
+
+
+def test_relative_profile_damps_uncertain_displacements(monkeypatch):
+    import morphoflow_ihc.spatial_dab as spatial
+
+    original = spatial._alignment_confidence
+
+    def low_confidence(correlations):
+        similarity, margin, confidence = original(correlations)
+        return similarity, margin, torch.full_like(confidence, 0.01)
+
+    monkeypatch.setattr(spatial, "_alignment_confidence", low_confidence)
+    cfg = candidate_config(crop=128, reward_region=32, overlap=16,
+                           dab_alignment_tile_size=128, dab_alignment_max_shift=16)
+    marker = torch.zeros(1, dtype=torch.long)
+    torch.manual_seed(51)
+    h = 0.1 + 0.7 * torch.rand(1, 1, 128, 128)
+    dab = torch.zeros_like(h)
+    dab[:, :, 40:76, 38:70] = 0.8
+    he = render(h, torch.zeros_like(h), cfg)
+    reference = render(torch.roll(h, (8, -8), (-2, -1)),
+                       torch.roll(dab, (8, -8), (-2, -1)), cfg)
+    legacy = prepare_spatial_dab_target(he, reference, rgb_to_dab(reference, cfg), cfg, marker)
+    revised = prepare_spatial_dab_target(
+        he, reference, rgb_to_dab(reference, cfg), replace(cfg, spatial_dab_metric="log_relative"), marker)
+    legacy_motion = (legacy.dab - legacy.unregistered_dab).abs().mean()
+    revised_motion = (revised.dab - revised.unregistered_dab).abs().mean()
+    assert legacy_motion > 0.01
+    assert revised_motion < legacy_motion * 0.1
 
 
 def test_same_regional_mass_with_wrong_location_loses_reward_and_has_correct_gradients():
