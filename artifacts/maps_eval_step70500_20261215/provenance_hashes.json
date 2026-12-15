@@ -1,0 +1,16 @@
+{
+  "checkpoint_sha256": "43df6cff824e51de213577b94dc371ce759c6d87a64470cd62a32bf311eec039",
+  "checkpoint_step": 70500,
+  "training_cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+  "training_cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+  "training_manifest_sha256": "bba26774d5047b08607e592c7bd01055106174475e1ba7c82d76c67277098ff0",
+  "official_test_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+  "matched_test_stems_sha256": "a47a9ac7f92f668788afc9110d85c67cff02df068181f6e43b8e57446d5e11f5",
+  "evaluate_maps_py_sha256": "12bb1f391524f4aa2a6f60e467da59a0eb4377742819dd3578b9614f86d50c56",
+  "effective_config_sha256": "2c6ac8849934d96fa66721e9219206cfc80cfdbe86aa2dcb3c4773d286a894a1",
+  "training_source_commit": "943941e90d38d2eef1a90c456221fa9d7d41ba18",
+  "fiji_launcher_sha256": "fb0c5e6007d0c50a0f09cab493f886902f37eef1296180cba6ef350965bc1c8c",
+  "fiji_macro_sha256": "5cd5510c16ec466e95c97f19517ca1d9cf1e144c8f45b6da633ffd5194808464",
+  "fid_weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+  "per_image_metrics_sha256": "5c2713dba07a00097e85b6c2295b2c2bf1848ae159ef43673f7b83a1b8ff301b"
+}

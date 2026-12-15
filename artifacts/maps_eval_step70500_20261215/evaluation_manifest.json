@@ -1,0 +1,26 @@
+{
+  "checkpoint_step": 70500,
+  "checkpoint_sha256": null,
+  "official_pairs": 1000,
+  "official_root": "D:\\2222\\morphoflow_latest_step32000_eval_20261215",
+  "fiji": "D:\\Fiji\\Fiji\\fiji-windows-x64.exe",
+  "seed": 1234,
+  "device": "cuda",
+  "evaluation_mode": "intermediate-checkpoint diagnostic; MAPS final checkpoint gate intentionally omitted",
+  "args": [
+    "--official-root",
+    "D:\\2222\\morphoflow_latest_step32000_eval_20261215",
+    "--checkpoint",
+    "D:\\2222\\morphoflow_latest_step70500_maps_eval_20261215\\checkpoint_step70500.pt",
+    "--device",
+    "cuda",
+    "--seed",
+    "1234",
+    "--fiji",
+    "D:\\Fiji\\Fiji\\fiji-windows-x64.exe",
+    "--fiji-work-root",
+    "D:\\2222\\morphoflow_latest_step70500_maps_eval_20261215\\fiji_work_step70500",
+    "--output",
+    "D:\\2222\\morphoflow_latest_step70500_maps_eval_20261215\\results_step70500\\results_step70500"
+  ]
+}

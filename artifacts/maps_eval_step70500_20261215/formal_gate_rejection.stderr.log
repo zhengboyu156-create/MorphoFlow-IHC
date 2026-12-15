@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\Administrator\.codex\worktrees\palette-projection-risk-20261214\MorphoFlow-IHC\scripts\evaluate_maps.py", line 395, in <module>
+    main()
+  File "C:\Users\Administrator\.codex\worktrees\palette-projection-risk-20261214\MorphoFlow-IHC\scripts\evaluate_maps.py", line 232, in main
+    evaluate(args)
+  File "C:\Users\Administrator\.codex\worktrees\palette-projection-risk-20261214\MorphoFlow-IHC\scripts\evaluate_maps.py", line 256, in evaluate
+    maps_protocol.require_final_checkpoint(state, cfg, MANIFEST, holdout)
+  File "C:\Users\Administrator\.codex\worktrees\palette-projection-risk-20261214\MorphoFlow-IHC\morphoflow_ihc\maps_protocol.py", line 177, in require_final_checkpoint
+    raise ValueError("The MAPS comparison requires a completed epoch-50 MAPS-protocol checkpoint")
+ValueError: The MAPS comparison requires a completed epoch-50 MAPS-protocol checkpoint
