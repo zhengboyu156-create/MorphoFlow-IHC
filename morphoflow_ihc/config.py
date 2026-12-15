@@ -46,6 +46,10 @@ class Config:
     ode_steps: int = 4
     action_step: int = 2
     policy_trajectory_mode: str = "single_step"
+    # Historical full-path PPO remains the default.
+    policy_counterfactual_sampling: str = "all"
+    policy_sampling_uniform_mix: float = 0.1
+    policy_sampling_ema_decay: float = 0.95
     policy_control_space: str = "all"
     policy_field_mode: str = "regional"
     policy_reward_mode: str = "support_amount"
@@ -183,6 +187,16 @@ class Config:
                 "policy_trajectory_mode must be single_step, counterfactual_time, "
                 "or full_path_counterfactual"
             )
+        if self.policy_counterfactual_sampling not in {"all", "uniform", "cost_adaptive"}:
+            raise ValueError("policy_counterfactual_sampling must be all, uniform or cost_adaptive")
+        if self.policy_counterfactual_sampling != "all" and (
+                self.policy_trajectory_mode != "full_path_counterfactual"
+                or self.policy_reward_mode != "regional_mass"):
+            raise ValueError("Sampled counterfactuals require full_path_counterfactual and regional_mass")
+        if not 0 < self.policy_sampling_uniform_mix <= 1:
+            raise ValueError("policy_sampling_uniform_mix must lie in (0, 1]")
+        if not 0 <= self.policy_sampling_ema_decay < 1:
+            raise ValueError("policy_sampling_ema_decay must lie in [0, 1)")
         if self.policy_control_space not in {"all", "dab_only"}:
             raise ValueError("policy_control_space must be all or dab_only")
         if self.policy_field_mode not in {"regional", "overlapping", "dense_smoothed"}:
