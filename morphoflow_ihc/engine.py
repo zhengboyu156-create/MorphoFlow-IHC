@@ -233,6 +233,19 @@ def critic_logistic_loss(real_logits, fake_logits, smoothing):
     return 0.5 * (real + fake)
 
 
+def relativistic_critic_loss(real_logits, fake_logits, smoothing):
+    """Classify each logit relative to the opposite sample distribution."""
+    return critic_logistic_loss(real_logits - fake_logits.mean(),
+                                fake_logits - real_logits.mean(), smoothing)
+
+
+def relativistic_generator_loss(real_logits, fake_logits):
+    """Reverse the relative logistic labels, retaining the fake mean gradient."""
+    real_logits = real_logits.detach()
+    return 0.5 * (F.softplus(-(fake_logits - real_logits.mean())).mean()
+                  + F.softplus(real_logits - fake_logits.mean()).mean())
+
+
 @torch.no_grad()
 def align_auxiliary_gradients(parameters, flow_gradients):
     """Keep the shared network's auxiliary update within the CFM descent cone."""
@@ -351,10 +364,12 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                 paired_targets=paired_targets, bridge=bridge,
             )
             if critic_enabled:
-                critic_loss = critic_logistic_loss(
-                    model.critic(model.critic_reference(image), marker),
-                    model.critic(fake.detach(), marker), cfg.critic_label_smoothing
-                )
+                real_logits = model.critic(model.critic_reference(image), marker)
+                fake_logits = model.critic(fake.detach(), marker)
+                critic_objective = (relativistic_critic_loss
+                                    if cfg.adversarial_objective == "relativistic_average"
+                                    else critic_logistic_loss)
+                critic_loss = critic_objective(real_logits, fake_logits, cfg.critic_label_smoothing)
             else:
                 critic_loss = flow_loss.new_zeros(())
         if not torch.isfinite(critic_loss):
@@ -378,8 +393,16 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         model.critic.eval().requires_grad_(False)
         try:
             with precision(he.device, amp):
-                adversarial_loss = (F.softplus(-model.critic(fake, marker)).mean()
-                                    if critic_enabled else flow_loss.new_zeros(()))
+                if critic_enabled:
+                    fake_logits = model.critic(fake, marker)
+                    if cfg.adversarial_objective == "relativistic_average":
+                        with torch.no_grad():
+                            real_logits = model.critic(model.critic_reference(image), marker)
+                        adversarial_loss = relativistic_generator_loss(real_logits, fake_logits)
+                    else:
+                        adversarial_loss = F.softplus(-fake_logits).mean()
+                else:
+                    adversarial_loss = flow_loss.new_zeros(())
                 loss = flow_loss + cfg.nce_weight * nce_loss + cfg.adversarial_weight * adversarial_loss
             if not torch.isfinite(loss):
                 raise FloatingPointError("Nonfinite flow training loss")
