@@ -50,6 +50,8 @@ class Config:
     policy_counterfactual_sampling: str = "all"
     policy_sampling_uniform_mix: float = 0.1
     policy_sampling_ema_decay: float = 0.95
+    policy_counterfactual_estimator: str = "exact"
+    policy_sensitivity_exact_probability: float = 0.25
     policy_control_space: str = "all"
     policy_field_mode: str = "regional"
     policy_reward_mode: str = "support_amount"
@@ -197,6 +199,12 @@ class Config:
             raise ValueError("policy_sampling_uniform_mix must lie in (0, 1]")
         if not 0 <= self.policy_sampling_ema_decay < 1:
             raise ValueError("policy_sampling_ema_decay must lie in [0, 1)")
+        if self.policy_counterfactual_estimator not in {"exact", "frozen_flow_cv"}:
+            raise ValueError("policy_counterfactual_estimator must be exact or frozen_flow_cv")
+        if self.policy_counterfactual_estimator != "exact" and self.policy_counterfactual_sampling == "all":
+            raise ValueError("frozen_flow_cv requires sampled counterfactuals")
+        if not 0 < self.policy_sensitivity_exact_probability <= 1:
+            raise ValueError("policy_sensitivity_exact_probability must lie in (0, 1]")
         if self.policy_control_space not in {"all", "dab_only"}:
             raise ValueError("policy_control_space must be all or dab_only")
         if self.policy_field_mode not in {"regional", "overlapping", "dense_smoothed"}:
