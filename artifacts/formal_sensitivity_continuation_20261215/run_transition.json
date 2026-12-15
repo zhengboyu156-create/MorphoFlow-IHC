@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-15 Asia/Shanghai",
+  "code_commit": "2fc78e41a4aa783239f608285cb90c52a3874e27",
+  "run_branch": "run/sensitivity-formal-resume-20261215",
+  "config_file": "configs/mist_her2_spatial_dab_sensitivity_resume.json",
+  "config_sha256": "2a2395810da6fc657af0eb6defe7910891ebc5a17444536aff642fce74526d9c",
+  "estimator": "frozen_flow_cv",
+  "sampling": "uniform",
+  "exact_correction_probability": 0.25,
+  "source_checkpoint_step": 72000,
+  "source_checkpoint_sha256": "4DE262238A23794D7F0B45727158F5D0B6340F3D212FA8E77C9E215846AB1FB5",
+  "metadata_migrated_checkpoint_sha256": "0986F5CA9B50B87C8CCA5F0DFB160C00558AD21EB2E173D62A21D4ED4EA6057A",
+  "preflight_checkpoint_step": 72001,
+  "preflight_checkpoint_sha256": "3D90E48001BD4911AFBCC09B71B6F89671485E7DF6FA703B52CB19E4EAEDAEAB",
+  "model_and_optimizer_tensor_state_unchanged_during_metadata_migration": true,
+  "preflight": {
+    "updates": 1,
+    "accepted_ppo_passes": 2,
+    "kl_rollbacks": 0,
+    "signal_fraction": 1.0,
+    "sensitivity_approximate": 1,
+    "sensitivity_exact_sampled": 1,
+    "sensitivity_advantage_mae": 0.002128188032656908,
+    "critic_updates_skipped": 0,
+    "generator_updates_skipped": 0,
+    "alignment_fallbacks": 0,
+    "fp64_clip_recoveries": 0
+  },
+  "formal_schedule": {
+    "epochs": 50,
+    "decay_epochs": 10,
+    "batch": 1,
+    "seed": 1234,
+    "precision": "FP32",
+    "tf32": false,
+    "workers": 4,
+    "retain_flow_activations": 3,
+    "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+    "target_groups": 232100
+  },
+  "training_log_local": "D:\\2222\\formal_mist_her2_spatial_dab_sensitivity_seed1234_20261215\\train_sensitivity.stdout.log",
+  "training_pid": 8808
+}
