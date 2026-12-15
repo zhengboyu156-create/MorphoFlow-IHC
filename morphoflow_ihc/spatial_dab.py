@@ -32,6 +32,7 @@ class SpatialDABTarget:
     tile_boundary_mass: torch.Tensor
     tile_confidence: torch.Tensor
     tile_origins: torch.Tensor
+    metric: str = "linear"
 
 
 def _tile_starts(length, tile, stride):
@@ -72,6 +73,15 @@ def _sobel(image):
     vertical = horizontal.transpose(-1, -2)
     padded = F.pad(image, (1, 1, 1, 1), mode="reflect")
     return F.conv2d(padded, horizontal), F.conv2d(padded, vertical)
+
+
+def _comparison_level(dab, scale, metric):
+    """Map DAB OD to the dimensionless scale used by the local distance."""
+    if metric == "log_relative":
+        return torch.log1p(dab.clamp_min(0) / scale.clamp_min(1e-6))
+    if metric == "linear":
+        return dab / scale.clamp_min(1e-6)
+    raise ValueError(f"Unknown spatial DAB metric: {metric}")
 
 
 def _alignment_confidence(correlations):
@@ -208,6 +218,11 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             weighted_xy = expected_xy.transpose(1, 2)[..., None] * weighted_confidence[:, None]
             motion.scatter_add_(2, destinations.expand(-1, 2, -1), weighted_xy.flatten(2))
             motion = (motion / confidence_sum.clamp_min(1e-8)).reshape(batch, 2, height, width)
+            if getattr(cfg, "spatial_dab_metric", "linear") == "log_relative":
+                # A tiny nonzero confidence must not apply a full displacement:
+                # the weighted average above otherwise cancels the confidence.
+                # Uncertain tiles stay close to the original paired coordinates.
+                motion = motion * confidence
             y, x = torch.meshgrid(torch.arange(height, device=he.device),
                                   torch.arange(width, device=he.device), indexing="ij")
             grid = torch.stack(((x + 0.5 + motion[:, 0]) * (2 / width) - 1,
@@ -226,22 +241,30 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         # trusted rather than rejecting the tile from supervision.
         weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
         comparison_confidence = _binomial_blur(confidence, passes=1).clamp(0, 1)
-        target_tight = _binomial_blur(dab, passes=1)
-        target_soft = _binomial_blur(target_tight, passes=1)
+        metric = getattr(cfg, "spatial_dab_metric", "linear")
+        if metric == "log_relative":
+            # DAB is already pooled at stride 2. Keep its sharper map when
+            # aligned and use one additional pass for uncertain locations.
+            target_tight = dab
+            target_soft = _binomial_blur(dab, passes=1)
+        else:
+            target_tight = _binomial_blur(dab, passes=1)
+            target_soft = _binomial_blur(target_tight, passes=1)
         comparison_dab = (comparison_confidence * target_tight
                           + (1 - comparison_confidence) * target_soft)
-        comparison_dx, comparison_dy = _sobel(comparison_dab / scale)
+        comparison_level = _comparison_level(comparison_dab, scale, metric)
+        comparison_dx, comparison_dy = _sobel(comparison_level)
         return SpatialDABTarget(
             dab, unregistered_dab, weights, confidence, scale,
             comparison_confidence, comparison_dab, comparison_dx, comparison_dy,
             margin, shift_xy,
             tile_shifts, tile_similarity, tile_margin, tile_boundary_mass,
-            tile_confidence, tile_origins,
+            tile_confidence, tile_origins, metric,
         )
 
 
 def spatial_dab_error_map(predicted_dab, target):
-    """Return a shift-tolerant local DAB amount-and-structure error map.
+    """Return a shift-tolerant local DAB depth-and-structure error map.
 
     Registration confidence selects how much of the sharper versus softer
     paired structure is compared. It never gates the error to zero, so an
@@ -253,29 +276,42 @@ def spatial_dab_error_map(predicted_dab, target):
         if predicted.shape != target.dab.shape:
             raise ValueError("Predicted and paired DAB maps must have matching geometry")
 
-        # One binomial pass preserves membrane edges; two passes forgive a
-        # small local displacement when paired serial sections are ambiguous.
         # Confidence changes tolerance, never whether a region is supervised.
-        predicted_tight = _binomial_blur(predicted, passes=1)
-        predicted_soft = _binomial_blur(predicted_tight, passes=1)
+        # The opt-in metric retains one more level of membrane detail.
+        metric = getattr(target, "metric", "linear")
+        if metric == "log_relative":
+            predicted_tight = predicted
+            predicted_soft = _binomial_blur(predicted, passes=1)
+        else:
+            predicted_tight = _binomial_blur(predicted, passes=1)
+            predicted_soft = _binomial_blur(predicted_tight, passes=1)
         confidence = getattr(target, "comparison_confidence", None)
         comparison_dab = getattr(target, "comparison_dab", None)
         target_dx = getattr(target, "comparison_dx", None)
         target_dy = getattr(target, "comparison_dy", None)
         if comparison_dab is None:
             confidence = _binomial_blur(target.confidence.detach().float(), passes=1).clamp(0, 1)
-            target_tight = _binomial_blur(target.dab, passes=1)
-            target_soft = _binomial_blur(target_tight, passes=1)
+            if metric == "log_relative":
+                target_tight, target_soft = target.dab, _binomial_blur(target.dab, passes=1)
+            else:
+                target_tight = _binomial_blur(target.dab, passes=1)
+                target_soft = _binomial_blur(target_tight, passes=1)
             comparison_dab = (confidence * target_tight + (1 - confidence) * target_soft)
-            target_dx, target_dy = _sobel(comparison_dab / target.scale)
+            target_level = _comparison_level(comparison_dab, target.scale, getattr(target, "metric", "linear"))
+            target_dx, target_dy = _sobel(target_level)
         target_structure = comparison_dab
         predicted_structure = confidence * predicted_tight + (1 - confidence) * predicted_soft
 
+        # Log-relative depth is opt-in; linear OD preserves historical runs.
+        predicted_level = _comparison_level(predicted_structure, target.scale, metric)
+        target_level = _comparison_level(target_structure, target.scale, metric)
+        if target_dx is None or target_dy is None:
+            target_dx, target_dy = _sobel(target_level)
         intensity_error = F.smooth_l1_loss(
-            (predicted_structure - target_structure) / target.scale,
-            torch.zeros_like(predicted_structure), reduction="none",
+            predicted_level - target_level,
+            torch.zeros_like(predicted_level), reduction="none",
         )
-        predicted_dx, predicted_dy = _sobel(predicted_structure / target.scale)
+        predicted_dx, predicted_dy = _sobel(predicted_level)
         edge_x_error = F.smooth_l1_loss(
             predicted_dx - target_dx, torch.zeros_like(predicted_dx), reduction="none",
         )
