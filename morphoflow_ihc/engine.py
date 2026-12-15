@@ -5,7 +5,9 @@ from dataclasses import asdict
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
+import shutil
 import time
 
 import numpy as np
@@ -89,6 +91,19 @@ def save_checkpoint(path, model, optimizer, step, stage, policy=None, critic_opt
         state["policy"] = policy.state_dict()
         state["policy_objective"] = policy_objective
     atomic_write(path, lambda stream: torch.save(state, stream))
+
+
+def save_epoch_snapshot(latest_path, epoch):
+    """Keep a numbered, byte-identical full-state checkpoint at each epoch end."""
+    latest_path = Path(latest_path)
+    snapshot = latest_path.with_name(f"{latest_path.stem}_epoch_{epoch:02d}{latest_path.suffix}")
+    temporary = snapshot.with_name(snapshot.name + ".tmp")
+    try:
+        shutil.copyfile(latest_path, temporary)
+        os.replace(temporary, snapshot)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return snapshot
 
 
 def open_checkpoint(path, device, *, allow_legacy=False):
@@ -476,9 +491,15 @@ def train_flow(args, cfg):
         torch.manual_seed(args.seed + step)
         stats = flow_update(model, optimizer, critic_optimizer, image, he, marker, scaler=scaler, amp=args.amp)
         step += 1
-        if step == 1 or step % args.save_every == 0 or step == target:
+        epoch_complete = step % updates_per_epoch == 0
+        if step == 1 or step % args.save_every == 0 or step == target or epoch_complete:
             save_checkpoint(args.output, model, optimizer, step, "flow", critic_optimizer=critic_optimizer,
                             scaler=scaler, run=run)
+            if epoch_complete:
+                snapshot = save_epoch_snapshot(args.output, step // updates_per_epoch)
+                print(json.dumps({"stage": "flow", "event": "epoch_checkpoint_saved",
+                                  "epoch": step // updates_per_epoch, "step": step,
+                                  "file": str(snapshot)}), flush=True)
             print(json.dumps({"stage": "flow", "step": step, **stats}), flush=True)
         if step >= target or (deadline is not None and time.monotonic() >= deadline):
             break
@@ -744,11 +765,20 @@ def _train_joint(args, cfg, maps):
                 "the latest safe checkpoint was written before stopping"
             )
         finished = groups >= target_groups or (deadline is not None and time.monotonic() >= deadline)
-        if groups >= next_save and not finished:
+        epoch_complete = groups % len(dataset) == 0
+        save_latest = (groups >= next_save and not finished) or epoch_complete or finished
+        if save_latest:
             save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
                             critic_optimizer=critic_optimizer, policy_objective="ppo",
                             flow_optimizer=flow_optimizer, scaler=scaler, run=run)
-            next_save = groups + args.save_every
+            if groups >= next_save:
+                next_save = groups + args.save_every
+        if epoch_complete:
+            epoch_number = groups // len(dataset)
+            snapshot = save_epoch_snapshot(args.output, epoch_number)
+            print(json.dumps({"stage": "joint", "event": "epoch_checkpoint_saved",
+                              "epoch": epoch_number, "step": groups,
+                              "file": str(snapshot)}), flush=True)
         if report:
             print(json.dumps({"stage": "joint", "groups": groups,
                               "ppo_cumulative": ppo_diagnostics.as_dict(),
@@ -876,10 +906,17 @@ def train_policy(args):
         stats["flow_lr"] = flow_optimizer.param_groups[0]["lr"]
         stats["critic_lr"] = critic_optimizer.param_groups[0]["lr"]
         groups += he.shape[0]
-        if groups >= next_save or groups == args.groups or groups == he.shape[0]:
+        epoch_complete = groups % len(dataset) == 0
+        if groups >= next_save or groups == args.groups or groups == he.shape[0] or epoch_complete:
             save_checkpoint(args.output, model, optimizer, groups, "rl", policy, critic_optimizer=critic_optimizer,
                             policy_objective=objective, flow_optimizer=flow_optimizer, scaler=scaler, run=run)
             next_save = groups + args.save_every
+            if epoch_complete:
+                epoch_number = groups // len(dataset)
+                snapshot = save_epoch_snapshot(args.output, epoch_number)
+                print(json.dumps({"stage": "rl", "event": "epoch_checkpoint_saved",
+                                  "epoch": epoch_number, "step": groups,
+                                  "file": str(snapshot)}), flush=True)
             print(json.dumps({"stage": "rl", "groups": groups, **stats}), flush=True)
         if groups >= target_groups or (deadline is not None and time.monotonic() >= deadline):
             break
