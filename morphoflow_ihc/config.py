@@ -58,7 +58,9 @@ class Config:
     patch_projection_dim: int = 128
     nce_patches: int = 64
     nce_temperature: float = 0.07
+    nce_negative_weighting: str = "uniform"
     adversarial_weight: float = 0.1
+    adversarial_objective: str = "non_saturating"
     critic_lr: float = 0.0002
     critic_label_smoothing: float = 0.0
     tissue_od: float = 0.10
@@ -158,6 +160,10 @@ class Config:
             raise ValueError("antialias_filter must be box or binomial3 and requires antialias_resampling")
         if not math.isfinite(self.nce_weight) or self.nce_weight < 0:
             raise ValueError("PatchNCE weight must be finite and nonnegative")
+        if self.nce_negative_weighting not in {"uniform", "source_similarity"}:
+            raise ValueError("nce_negative_weighting must be uniform or source_similarity")
+        if self.adversarial_objective not in {"non_saturating", "relativistic_average"}:
+            raise ValueError("adversarial_objective must be non_saturating or relativistic_average")
         if self.morphology_width < 8 or self.morphology_channels < 8:
             raise ValueError("Morphology FPN widths must be at least 8")
         if self.patch_projection_dim < 8 or self.nce_patches < 2:
