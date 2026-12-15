@@ -10,7 +10,7 @@ FLOW_OBJECTIVES = (
     "regional", "phase_regional", "phase_regional_white",
     "phase_regional_od_detail", "phase_regional_od_unit_sum",
     "phase_regional_od_expression", "phase_regional_od_centered_expression",
-    "phase_regional_od_stain_detail", "pixel",
+    "phase_regional_od_stain_detail", "phase_regional_od_state_detail", "pixel",
 )
 
 
@@ -152,7 +152,7 @@ class Config:
         if self.flow_objective in {
             "phase_regional_white", "phase_regional_od_detail", "phase_regional_od_unit_sum",
             "phase_regional_od_expression", "phase_regional_od_centered_expression",
-            "phase_regional_od_stain_detail",
+            "phase_regional_od_stain_detail", "phase_regional_od_state_detail",
         } and self.flow_space != "stain":
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:
