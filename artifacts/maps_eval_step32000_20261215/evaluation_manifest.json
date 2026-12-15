@@ -1,0 +1,10 @@
+{
+  "checkpoint": "D:\\2222\\morphoflow_latest_step32000_eval_20261215\\checkpoint_step32000.pt",
+  "checkpoint_step": 32000,
+  "checkpoint_sha256": "B8C5240DE9D4C6A814FFE0A732AE884190F57FAB294C860BA4493B7194F9EC7A",
+  "official_pairs": 1000,
+  "hardlinked_image_files": 2000,
+  "official_root": "D:\\2222\\morphoflow_latest_step32000_eval_20261215",
+  "source_root": "D:\\xuniranse\\MIST\\HER2-003\\HER2\\TrainValAB",
+  "created_at": "2026-12-15T09:28:39.2142895+08:00"
+}
