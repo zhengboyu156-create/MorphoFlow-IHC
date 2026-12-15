@@ -320,6 +320,10 @@ class CounterfactualSample:
     step: int
     probability: float
     steps: int
+    approximate: bool = False
+    exact_probability: float = 1.0
+    exact_advantage: torch.Tensor | None = None
+    exact_quality: torch.Tensor | None = None
 
 
 def counterfactual_probabilities(cfg, second_moments=None):
@@ -460,9 +464,8 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         ablated_steps = (selected,)
     else:
         ablated_steps = range(cfg.ode_steps)
-    for ablated_step in ablated_steps:
-        # The state and base field at the split are identical. Set the action
-        # to zero by taking the base Euler step, then recompute the suffix.
+    def exact_endpoint(ablated_step):
+        # Reuse the full prefix and exploration noise, then recompute the suffix.
         dt = times[ablated_step + 1] - times[ablated_step]
         counterfactual_state = states[ablated_step] + dt * base_velocities[ablated_step]
         for index in range(ablated_step + 1, cfg.ode_steps):
@@ -475,6 +478,9 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
             counterfactual_state = counterfactual_state + dt * corrected_velocity(
                 model, base, action, state=counterfactual_state, dt=dt
             )
+        return counterfactual_state
+
+    def evaluate_endpoint(counterfactual_state):
         counterfactual_rgb = model.render_state(counterfactual_state)
         counterfactual_dab = rgb_to_dab(counterfactual_rgb, cfg)
         if cfg.policy_reward_mode == "regional_mass":
@@ -487,7 +493,6 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
                 model, counterfactual_rgb, reference, marker, prepared=prepared,
                 estimated_dab=counterfactual_dab,
             )}
-        baseline_reward = baseline_reward_stats["reward"]
         spatial_advantage = _counterfactual_spatial_advantage(
             full_reward_stats, baseline_reward_stats, cfg, action_grid, full_distance=full_distance
         )
@@ -498,9 +503,39 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         quality_weight = soft_quality_weight(
             full_support, full_white, baseline_support, baseline_white
         )
-        baselines.append(baseline_reward)
-        advantages.append(spatial_advantage)
-        quality_weights.append(quality_weight)
+        return baseline_reward_stats["reward"], spatial_advantage, quality_weight
+
+    for ablated_step in ablated_steps:
+        use_sensitivity = (sample is not None
+                           and cfg.policy_counterfactual_estimator == "frozen_flow_cv"
+                           and cfg.policy_sensitivity_exact_probability < 1
+                           and ablated_step < cfg.ode_steps - 1)
+        if not use_sensitivity:
+            baseline, advantage, quality = evaluate_endpoint(exact_endpoint(ablated_step))
+        else:
+            # Approximate the suffix transition Jacobian by I. The removed
+            # Euler increment is propagated to the endpoint without new U-Net
+            # calls. Rendering and reward evaluation still use the real maps.
+            dt = times[ablated_step + 1] - times[ablated_step]
+            base = base_velocities[ablated_step]
+            increment = dt * (corrected_velocity(
+                model, base, actions[ablated_step], state=states[ablated_step], dt=dt
+            ) - base)
+            baseline, advantage, quality = evaluate_endpoint(state - increment)
+            probability = cfg.policy_sensitivity_exact_probability
+            # An independent Bernoulli sample corrects the *PPO surrogate*
+            # below. Never clip or mix the advantages before that correction.
+            if torch.rand(()).item() < probability:
+                _, exact_advantage, exact_quality = evaluate_endpoint(exact_endpoint(ablated_step))
+            else:
+                exact_advantage, exact_quality = None, None
+            sample = CounterfactualSample(
+                sample.step, sample.probability, sample.steps, True, probability,
+                exact_advantage, exact_quality,
+            )
+        baselines.append(baseline)
+        advantages.append(advantage)
+        quality_weights.append(quality)
 
     if sample is not None:
         # Preserve a leading step axis of length one for the PPO updater.
@@ -1018,6 +1053,12 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
             raise ValueError("Invalid counterfactual sampling metadata")
     elif cfg.policy_counterfactual_sampling != "all":
         raise ValueError("Sampled PPO requires sampling metadata")
+    if sample is not None and sample.approximate:
+        if (cfg.policy_counterfactual_estimator != "frozen_flow_cv"
+                or not math.isfinite(sample.exact_probability)
+                or not 0 < sample.exact_probability < 1
+                or (sample.exact_advantage is None) != (sample.exact_quality is None)):
+            raise ValueError("Invalid sensitivity correction metadata")
     expected_steps = cfg.ode_steps if sample is None else 1
     if (observations.ndim != 5 or observations.shape[0] != expected_steps
             or old_means.shape[:2] != observations.shape[:2]
@@ -1077,17 +1118,43 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
     flat_log_prob = old_log_prob.reshape(-1, *old_log_prob.shape[2:])
     flat_advantages = weighted_advantages.reshape(-1, *weighted_advantages.shape[2:])
     flat_weights = sample_weights.reshape(-1, *sample_weights.shape[2:])
+    exact_advantages, exact_weights = None, None
+    if sample is not None and sample.approximate:
+        stats["sensitivity_approximate"] = 1
+        stats["sensitivity_exact_sampled"] = int(sample.exact_advantage is not None)
+        if sample.exact_advantage is not None:
+            exact_advantages = sample.exact_advantage
+            quality = sample.exact_quality
+            if (exact_advantages.shape != flat_advantages.shape
+                    or quality.shape != quality_weights.shape[1:]
+                    or not torch.isfinite(exact_advantages).all()
+                    or not torch.isfinite(quality).all()
+                    or (quality <= 0).any() or (quality > 1).any()):
+                raise ValueError("Invalid exact sensitivity correction tensors")
+            exact_weights = (exact_advantages.abs() / (exact_advantages.abs() + cfg.min_reward_spread)
+                             * quality[:, None, None, None])
+            stats["sensitivity_advantage_mae"] = (exact_advantages - flat_advantages).abs().mean().item()
+
+    def surrogate_loss(ratio, advantage, weights):
+        surrogate = torch.minimum(
+            ratio * advantage,
+            ratio.clamp(1 - cfg.ppo_clip, 1 + cfg.ppo_clip) * advantage,
+        )
+        return -(surrogate * weights).mean()
+
     for _ in range(passes):
         optimizer.zero_grad(set_to_none=True)
         mean = policy_mean_action(policy, flat_obs, cfg)
         dist = Normal(mean.float(), cfg.action_std)
         ratio = (dist.log_prob(flat_actions) - flat_log_prob).clamp(-30, 30).exp()
-        selected_advantage = flat_advantages
-        surrogate = torch.minimum(
-            ratio * selected_advantage,
-            ratio.clamp(1 - cfg.ppo_clip, 1 + cfg.ppo_clip) * selected_advantage,
-        )
-        loss = -(surrogate * flat_weights).mean() * importance
+        loss = surrogate_loss(ratio, flat_advantages, flat_weights)
+        if sample is not None and sample.approximate and exact_advantages is not None:
+            # Correct the clipped surrogate, including its own sign-dependent
+            # clipping and quality weights. Correcting raw advantages first
+            # would generally change the expected PPO objective.
+            exact_loss = surrogate_loss(ratio, exact_advantages, exact_weights)
+            loss = loss + (exact_loss - loss) / sample.exact_probability
+        loss = loss * importance
         if not torch.isfinite(loss):
             raise FloatingPointError("Nonfinite leave-one-step-out PPO loss")
         loss.backward()
