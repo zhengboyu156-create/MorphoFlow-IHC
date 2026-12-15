@@ -9,7 +9,7 @@ from pathlib import Path
 FLOW_OBJECTIVES = (
     "regional", "phase_regional", "phase_regional_white",
     "phase_regional_od_detail", "phase_regional_od_unit_sum",
-    "phase_regional_od_expression", "pixel",
+    "phase_regional_od_expression", "phase_regional_od_centered_expression", "pixel",
 )
 
 
@@ -26,6 +26,8 @@ class Config:
     flow_objective: str = "regional"
     flow_dab_mass_weight: float = 0.0
     flow_dab_spatial_weight: float = 0.0
+    # Keep the historical metric for existing configurations/checkpoints.
+    spatial_dab_metric: str = "linear"
     align_auxiliary_gradients: bool = False
     antialias_resampling: bool = False
     antialias_filter: str = "box"
@@ -108,6 +110,10 @@ class Config:
             raise ValueError("Spatial DAB supervision requires stain-space generation")
         if self.flow_dab_spatial_weight and self.flow_dab_mass_weight:
             raise ValueError("Choose one of the spatial and global DAB endpoint objectives")
+        if self.spatial_dab_metric not in {"linear", "log_relative"}:
+            raise ValueError("spatial_dab_metric must be linear or log_relative")
+        if self.spatial_dab_metric != "linear" and self.flow_space != "stain":
+            raise ValueError("Relative spatial DAB supervision requires stain-space flow")
         if (type(self.dab_alignment_max_shift) is not int or self.dab_alignment_max_shift % 2
                 or not 0 <= self.dab_alignment_max_shift <= 16):
             raise ValueError("dab_alignment_max_shift must be an even pixel count between 0 and 16")
@@ -141,7 +147,7 @@ class Config:
             raise ValueError("stain_palette_constraint is a boolean and requires stain-space flow when enabled")
         if self.flow_objective in {
             "phase_regional_white", "phase_regional_od_detail", "phase_regional_od_unit_sum",
-            "phase_regional_od_expression",
+            "phase_regional_od_expression", "phase_regional_od_centered_expression",
         } and self.flow_space != "stain":
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:
