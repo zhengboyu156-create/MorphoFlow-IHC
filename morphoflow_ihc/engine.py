@@ -255,50 +255,37 @@ def align_auxiliary_gradients(parameters, flow_gradients, nce_gradients=None):
             or any(update is None for update in updates)):
         return False
 
-    # Accumulate the global projection in FP64. Per-tensor FP32 norms can
-    # underflow for a small CFM gradient, making dot / norm**2 unstable.
-    # Cast each flat vector once, instead of launching a conversion kernel
-    # per parameter. Concatenation does no arithmetic on the gradients.
+    # Accumulate in FP64 to avoid underflow for small flow gradients. Project
+    # with scalar coefficients before applying the direction once. In separate
+    # mode P(nce) + P(adv) = auxiliary - (p_nce + p_adv) * direction.
     flow = torch.cat([gradient.detach().reshape(-1) for gradient in flow_gradients]).double()
     total = torch.cat([gradient.detach().reshape(-1) for gradient in updates]).double()
-    if not (torch.isfinite(flow).all() & torch.isfinite(total).all()):
-        return False
     flow_norm = torch.linalg.vector_norm(flow)
     tiny = torch.finfo(flow.dtype).tiny
-    if not torch.isfinite(flow_norm):
-        return False
-    if flow_norm <= tiny:
-        for update, gradient in zip(updates, flow_gradients):
-            update.copy_(gradient)
-        return False
-
+    direction = flow / flow_norm.clamp_min(tiny)
     auxiliary = total - flow
-    direction = flow / flow_norm
-
-    def remove_conflict(gradient):
-        projection = torch.dot(gradient, direction).clamp(max=0)
-        return gradient - projection * direction
-
     if nce_gradients is None:
-        aligned_auxiliary = remove_conflict(auxiliary)
+        projection = torch.dot(auxiliary, direction).clamp(max=0)
     else:
         nce_gradients = tuple(nce_gradients)
         if len(nce_gradients) != len(flow_gradients):
             return False
         nce = torch.cat([gradient.detach().reshape(-1) for gradient in nce_gradients]).double()
-        if not torch.isfinite(nce).all():
-            return False
-        # Project each auxiliary objective against the flow direction before
-        # combining them. Opposing auxiliary gradients can otherwise hide a
-        # conflict with flow when only their sum is inspected.
-        aligned_auxiliary = remove_conflict(nce) + remove_conflict(auxiliary - nce)
+        projection = (torch.dot(nce, direction).clamp(max=0)
+                      + torch.dot(auxiliary - nce, direction).clamp(max=0))
+    aligned_auxiliary = auxiliary - projection * direction
     auxiliary_norm = torch.linalg.vector_norm(aligned_auxiliary)
-    if not torch.isfinite(auxiliary_norm):
-        return False
     scale = (flow_norm / auxiliary_norm.clamp_min(tiny)).clamp(max=1)
     aligned = flow + scale * aligned_auxiliary
     max_value = min(torch.finfo(update.dtype).max for update in updates)
-    if not (torch.isfinite(aligned).all() & (aligned.abs().max() <= max_value)):
+    valid = (torch.isfinite(flow_norm) & (flow_norm > tiny)
+             & torch.isfinite(auxiliary_norm) & torch.isfinite(aligned).all()
+             & (aligned.abs().max() <= max_value))
+    if not bool(valid):
+        # Preserve the zero-flow fallback and leave invalid gradients untouched.
+        if bool(torch.isfinite(flow_norm) & (flow_norm <= tiny) & torch.isfinite(total).all()):
+            for update, gradient in zip(updates, flow_gradients):
+                update.copy_(gradient)
         return False
     if all(update.dtype == updates[0].dtype for update in updates):
         aligned = aligned.to(dtype=updates[0].dtype)
