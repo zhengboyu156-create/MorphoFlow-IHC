@@ -390,7 +390,7 @@ class StainFlow(nn.Module):
         return paired_patchnce(source, output, self.patch_sampler,
                                patches=self.cfg.nce_patches,
                                temperature=self.cfg.nce_temperature,
-                               edges=edges)
+                               edges=edges, negative_weighting=self.cfg.nce_negative_weighting)
 
     def bridge_loss(self, image, he, marker):
         """Compute just the supervised velocity branch, independent of the rollout."""
