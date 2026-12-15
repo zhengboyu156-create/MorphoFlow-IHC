@@ -314,6 +314,54 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference, *, pa
             action_step, quality_weights)
 
 
+@dataclass(frozen=True)
+class CounterfactualSample:
+    """Sampling metadata for an importance-weighted single-step PPO surrogate."""
+    step: int
+    probability: float
+    steps: int
+
+
+def counterfactual_probabilities(cfg, second_moments=None):
+    """Choose from history only, before observing the current trajectory.
+
+    The cost proxy counts full-path and suffix velocity evaluations plus one
+    unit for endpoint work. Adaptive moments are action-mean gradient proxies,
+    not measured parameter-gradient norms.
+    """
+    count = cfg.ode_steps
+    if cfg.policy_counterfactual_sampling == "uniform":
+        return torch.full((count,), 1.0 / count, dtype=torch.float64)
+    if cfg.policy_counterfactual_sampling != "cost_adaptive":
+        raise ValueError("Sampling probabilities require a sampled PPO mode")
+    moments = torch.ones(count, dtype=torch.float64) if second_moments is None else torch.as_tensor(
+        second_moments, dtype=torch.float64, device="cpu"
+    )
+    if moments.shape != (count,) or not torch.isfinite(moments).all() or (moments < 0).any():
+        raise ValueError("Invalid counterfactual sampling history")
+    costs = count + torch.arange(count - 1, -1, -1, dtype=torch.float64) + 1
+    scores = (moments.clamp_min(1e-16) / costs).sqrt()
+    probabilities = scores / scores.sum()
+    mix = cfg.policy_sampling_uniform_mix
+    return (1 - mix) * probabilities + mix / count
+
+
+def _record_counterfactual_moment(policy, sample, actions, means, advantages, weights, cfg):
+    """Update a detached history once per collected batch, after PPO passes."""
+    if cfg.policy_counterfactual_sampling != "cost_adaptive":
+        return
+    # At the old Gaussian policy, d log pi / d mean = (action - mean) / sigma^2.
+    # This ignores the policy Jacobian and is used only to allocate samples.
+    score = (actions - means) / (cfg.action_std ** 2)
+    moment = ((score * advantages * weights).square().mean()).detach().item()
+    if not math.isfinite(moment):
+        raise FloatingPointError("Nonfinite counterfactual sampling moment")
+    history = list(getattr(policy, "counterfactual_second_moments", [1.0] * sample.steps))
+    decay = cfg.policy_sampling_ema_decay
+    history[sample.step] = decay * history[sample.step] + (1 - decay) * moment
+    policy.counterfactual_second_moments = history
+
+
 def sample_policy_step_mask(model, policy, h, marker, noise, active_steps):
     """Render a deterministic policy-on/off mask over the flow solver steps."""
     cfg = model.cfg
@@ -402,7 +450,17 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
     full_distance = (_distance_grid(full_reward_stats, cfg, action_grid)
                      if "dab_mass_distance_map" in full_reward_stats else None)
     baselines, advantages, quality_weights = [], [], []
-    for ablated_step in range(cfg.ode_steps):
+    sample = None
+    if cfg.policy_counterfactual_sampling != "all":
+        probabilities = counterfactual_probabilities(
+            cfg, getattr(policy, "counterfactual_second_moments", None)
+        )
+        selected = int(torch.multinomial(probabilities, 1).item())
+        sample = CounterfactualSample(selected, float(probabilities[selected]), cfg.ode_steps)
+        ablated_steps = (selected,)
+    else:
+        ablated_steps = range(cfg.ode_steps)
+    for ablated_step in ablated_steps:
         # The state and base field at the split are identical. Set the action
         # to zero by taking the base Euler step, then recompute the suffix.
         dt = times[ablated_step + 1] - times[ablated_step]
@@ -444,11 +502,18 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         advantages.append(spatial_advantage)
         quality_weights.append(quality_weight)
 
-    return (
+    if sample is not None:
+        # Preserve a leading step axis of length one for the PPO updater.
+        observations = [observations[sample.step]]
+        means = [means[sample.step]]
+        actions = [actions[sample.step]]
+        log_probs = [log_probs[sample.step]]
+    experience = (
         torch.stack(observations), torch.stack(means), torch.stack(actions),
         torch.stack(log_probs), torch.stack(advantages), torch.stack(baselines),
         torch.stack(quality_weights),
     )
+    return experience if sample is None else (*experience, sample)
 
 
 def sample_rgb(model, h, marker, noise, policy=None):
@@ -941,8 +1006,20 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
 
 
 def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, passes):
-    observations, old_means, actions, old_log_prob, advantages, baselines, quality_weights = experience
-    if (observations.ndim != 5 or observations.shape[0] != cfg.ode_steps
+    observations, old_means, actions, old_log_prob, advantages, baselines, quality_weights = experience[:7]
+    sample = experience[7] if len(experience) == 8 else None
+    if len(experience) not in (7, 8):
+        raise ValueError("Invalid full-path PPO experience")
+    if sample is not None:
+        if (not isinstance(sample, CounterfactualSample)
+                or cfg.policy_counterfactual_sampling == "all"
+                or sample.steps != cfg.ode_steps or not 0 <= sample.step < sample.steps
+                or not math.isfinite(sample.probability) or not 0 < sample.probability <= 1):
+            raise ValueError("Invalid counterfactual sampling metadata")
+    elif cfg.policy_counterfactual_sampling != "all":
+        raise ValueError("Sampled PPO requires sampling metadata")
+    expected_steps = cfg.ode_steps if sample is None else 1
+    if (observations.ndim != 5 or observations.shape[0] != expected_steps
             or old_means.shape[:2] != observations.shape[:2]
             or actions.shape[:2] != observations.shape[:2]
             or old_log_prob.shape != actions.shape
@@ -989,6 +1066,11 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
         "kl": 0.0,
         "kl_rejected_passes": 0,
     }
+    importance = 1.0 if sample is None else 1.0 / (sample.steps * sample.probability)
+    if sample is not None:
+        stats.update({"sampled_counterfactual_step": sample.step,
+                      "counterfactual_sampling_probability": sample.probability,
+                      "counterfactual_importance_weight": importance})
     flat_obs = observations.reshape(-1, *observations.shape[2:])
     flat_means = old_means.reshape(-1, *old_means.shape[2:]).detach()
     flat_actions = actions.reshape(-1, *actions.shape[2:])
@@ -1005,7 +1087,7 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
             ratio * selected_advantage,
             ratio.clamp(1 - cfg.ppo_clip, 1 + cfg.ppo_clip) * selected_advantage,
         )
-        loss = -(surrogate * flat_weights).mean()
+        loss = -(surrogate * flat_weights).mean() * importance
         if not torch.isfinite(loss):
             raise FloatingPointError("Nonfinite leave-one-step-out PPO loss")
         loss.backward()
@@ -1016,6 +1098,9 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
         if not torch.isfinite(kl):
             raise FloatingPointError("Nonfinite policy KL after full-path PPO update")
         stats["accepted"] += 1
+    if sample is not None:
+        _record_counterfactual_moment(policy, sample, actions, old_means, weighted_advantages,
+                                      sample_weights, cfg)
     return stats
 
 
