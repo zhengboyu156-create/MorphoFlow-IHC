@@ -1,0 +1,39 @@
+{
+  "candidate_branch": "feat/flow-sensitivity-control-variate-20261215",
+  "candidate_commit": "2fc78e41a4aa783239f608285cb90c52a3874e27",
+  "result_branch": "run/afternoon-gpu-preflight-20261215",
+  "cpu_validation": {
+    "pytest": "223 passed in 44.38s",
+    "initial_failures": 3,
+    "initial_failure_cause": "MIST manifest had skip-worktree set and was absent from the new worktree",
+    "manifest_git_blob": "cd35d67cfa918e117d84995d7af19da315d9e493",
+    "restored_manifest_matches_blob": true,
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "benchmark_flow_sensitivity_help_with_project_pythonpath": "passed"
+  },
+  "configuration_comparison": {
+    "common_non_counterfactual_settings_match": true,
+    "arms": [
+      "full-step exact counterfactual",
+      "uniform single-step exact counterfactual",
+      "uniform single-step frozen-flow control variate, 0.25 exact correction probability"
+    ]
+  },
+  "gpu_validation": {
+    "status": "deferred_gpu_busy",
+    "formal_training_pid": 34932,
+    "latest_saved_step_at_check": 66000,
+    "epoch_equivalents_at_check": 14.2171477811,
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "utilization_percent_at_check": 93,
+    "memory_used_mib_at_check": 14294,
+    "memory_total_mib": 16303,
+    "complete_joint_update_timing": null,
+    "peak_memory_comparison": null,
+    "approximation_error": null,
+    "ppo_stability": null
+  },
+  "formal_training_modified_or_stopped": false,
+  "pytest_log": "artifacts/afternoon_gpu_preflight_20261215/pytest_stdout.log"
+}
