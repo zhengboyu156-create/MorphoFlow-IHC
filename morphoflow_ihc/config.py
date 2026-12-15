@@ -29,6 +29,7 @@ class Config:
     # Keep the historical metric for existing configurations/checkpoints.
     spatial_dab_metric: str = "linear"
     align_auxiliary_gradients: bool = False
+    auxiliary_gradient_mode: str = "combined"
     antialias_resampling: bool = False
     antialias_filter: str = "box"
     flow_space: str = "rgb"
@@ -154,6 +155,10 @@ class Config:
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:
             raise ValueError("align_auxiliary_gradients must be a boolean")
+        if self.auxiliary_gradient_mode not in {"combined", "separate"}:
+            raise ValueError("auxiliary_gradient_mode must be combined or separate")
+        if self.auxiliary_gradient_mode == "separate" and not self.align_auxiliary_gradients:
+            raise ValueError("Separate auxiliary gradients require gradient alignment")
         if (not isinstance(self.antialias_filter, str)
                 or self.antialias_filter not in {"box", "binomial3"}
                 or (self.antialias_filter != "box" and not self.antialias_resampling)):
