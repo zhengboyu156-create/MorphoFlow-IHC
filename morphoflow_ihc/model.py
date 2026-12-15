@@ -227,6 +227,11 @@ def phase_regional_od_stain_detail_mse(prediction, target_velocity, endpoint, ba
             or endpoint.shape != prediction.shape or prediction.shape[1] != 3):
         raise ValueError("Stain-detail OD-CFM expects matching three-channel BCHW tensors")
     weights = balanced_dab_weights(endpoint, expression_scale)
+    loss = _phase_regional_od_stain_detail(prediction, target_velocity, basis, window, stride, weights)
+    return (loss, weights) if return_weights else loss
+
+
+def _phase_regional_od_stain_detail(prediction, target_velocity, basis, window, stride, weights):
     with torch.autocast(prediction.device.type, enabled=False):
         stain_error = prediction.float() - target_velocity.float()
         rgb_od_error = torch.einsum("ij,bjhw->bihw", basis.float(), stain_error)
@@ -235,8 +240,28 @@ def phase_regional_od_stain_detail_mse(prediction, target_velocity, endpoint, ba
         detail_weights[:, 1:2] = weights
         detail = phase_regional_centered_detail_mse(stain_error, detail_weights, window, stride,
                                                     weighted_center=True)
-        loss = regional + detail
-        return (loss, weights) if return_weights else loss
+        return regional + detail
+
+
+def phase_regional_od_state_detail_mse(prediction, target_velocity, state, time, basis,
+                                       window, stride, expression_scale, *, return_weights=False):
+    """Weight stain detail using only the conditioning state and time.
+
+    For fixed (t, x_t, H&E), the quadratic metric is independent of the
+    sampled target velocity. Its population minimizer is the conditional mean
+    velocity when the metric is positive definite. The interpolation starts
+    with uniform weights while the state contains little target information.
+    """
+    if (prediction.shape != target_velocity.shape or prediction.shape != state.shape
+            or prediction.ndim != 4 or prediction.shape[1] != 3):
+        raise ValueError("State-detail OD-CFM expects matching three-channel BCHW tensors")
+    time = torch.as_tensor(time, device=state.device, dtype=torch.float32).detach().reshape(-1, 1, 1, 1)
+    if time.shape[0] != state.shape[0] or not (torch.isfinite(time) & (time >= 0) & (time <= 1)).all():
+        raise ValueError("Flow time must be finite, in [0, 1], and match the batch")
+    state_weights = balanced_dab_weights(state.detach(), expression_scale)
+    weights = (1 - time) + time * state_weights
+    loss = _phase_regional_od_stain_detail(prediction, target_velocity, basis, window, stride, weights)
+    return (loss, weights) if return_weights else loss
 
 
 def endpoint_dab_mass_mse(prediction, target, dab_scale):
@@ -447,6 +472,19 @@ class StainFlow(nn.Module):
             flow_loss = phase_regional_od_unit_sum_mse(
                 prediction, target_velocity, self.stain_basis, self.cfg.flow_region, stride,
             )
+        elif self.cfg.flow_objective == "phase_regional_od_state_detail":
+            stride = 2 ** (len(self.cfg.channel_mult) - 1)
+            scales = fixed_like(target, self.cfg.markers.values())[marker]
+            flow_loss, expression_weights = phase_regional_od_state_detail_mse(
+                prediction, target_velocity, z, t, self.stain_basis,
+                self.cfg.flow_region, stride, scales, return_weights=True,
+            )
+            flow_diagnostics = {
+                "flow_expression_weight_max": expression_weights.amax(dim=(-2, -1)).mean().item(),
+                "flow_expression_weight_above_one_fraction": (
+                    expression_weights > 1
+                ).float().mean().item(),
+            }
         elif self.cfg.flow_objective in {
                 "phase_regional_od_expression", "phase_regional_od_centered_expression",
                 "phase_regional_od_stain_detail"}:
