@@ -1,0 +1,58 @@
+{
+  "code_commit": "4a58289fda998c82a3b2267ac9ba271da75c29a2",
+  "checkpoint_step": 35000,
+  "checkpoint_sha256": "E83801C3ABC84102C691C4B13E958C777428C634BD950F345E11C17BE5B3D0E3",
+  "checkpoint_source_and_copy_hash_match": true,
+  "effective_config_sha256": "2c6ac8849934d96fa66721e9219206cfc80cfdbe86aa2dcb3c4773d286a894a1",
+  "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti",
+  "training_update_seconds_previous_gpu_retest_retention3": 0.83438,
+  "live_500_update_interval_seconds": 430,
+  "live_seconds_per_update": 0.86,
+  "logical_velocity_evaluations_per_update": {
+    "full_path_ppo": 10,
+    "generator_cfm_and_render": 5,
+    "total": 15,
+    "every_500_update_diagnostic_extra": 8,
+    "diagnostic_amortized_extra_per_update": 0.016,
+    "activation_rematerialization_retention3": 2,
+    "actual_total_retention3": 17
+  },
+  "alignment_benchmark": {
+    "crop": "512x512",
+    "timed_repeats": 12,
+    "tiles": 49,
+    "max_shift_rgb_px": 16,
+    "search_plus_target_builder_median_ms": 3.155168,
+    "no_search_target_builder_median_ms": 0.583008,
+    "incremental_search_median_ms": 2.57216,
+    "incremental_fraction_of_update": 0.00308,
+    "alignment_confidence_mean": 0.0087596,
+    "training_log_confident_pixel_fraction_ge_0_5": 0.0
+  },
+  "policy_screen": {
+    "checkpoint_step": 35000,
+    "pair_count": 8,
+    "pair_scope": "training cache, in-sample descriptive only",
+    "elapsed_seconds": 11.8,
+    "policy_reward_wins": 8,
+    "median_abs_reward_delta_vs_zero": 0.01341757,
+    "mean_signed_reward_delta_vs_zero": 0.01315830,
+    "reward_delta_min": 0.00450611,
+    "reward_delta_max": 0.01916778,
+    "median_rgb01_mae_vs_zero": 0.00601182,
+    "median_dab_mae_vs_zero": 0.01649371,
+    "median_action_to_exploration_scale_ratio": 5.77052,
+    "same_input_same_noise_rgb8_repeatability_p99": 0.0,
+    "assessment": "descriptive_only_fewer_than_100_pairs"
+  },
+  "periodic_training_diagnostics_steps_32500_to_35000": {
+    "report_count": 6,
+    "policy_reward_above_zero_reports": 1,
+    "mean_policy_minus_zero_reward": -0.01893409,
+    "interpretation": "noisy training-batch diagnostic, not held-out efficacy"
+  },
+  "training_resumed_from_step": 35000,
+  "training_resume_pid": 42356,
+  "metrics_not_evaluated": ["FID", "SSIM", "PSNR", "Fiji Rave", "visual quality"]
+}
