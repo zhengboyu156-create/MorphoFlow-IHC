@@ -70,7 +70,7 @@ def phase_regional_velocity_mse(prediction, target, window, stride):
     )
 
 
-def phase_regional_centered_detail_mse(residual, weights, window, stride):
+def phase_regional_centered_detail_mse(residual, weights, window, stride, *, weighted_center=False):
     """Measure within-window detail after removing each phase-window mean.
 
     The regional term already penalizes the signed mean error in each window.
@@ -98,8 +98,13 @@ def phase_regional_centered_detail_mse(residual, weights, window, stride):
         padded = F.pad(residual.float(), pad)
         padded_weights = F.pad(weights.float(), pad)
         counts = F.avg_pool2d(valid, window, stride=window) * (window * window)
-        means = (F.avg_pool2d(padded, window, stride=window) * (window * window)
-                 / counts.clamp_min(1))
+        if weighted_center:
+            weight_sum = F.avg_pool2d(padded_weights * valid, window, stride=window) * (window * window)
+            means = (F.avg_pool2d(padded * padded_weights, window, stride=window) * (window * window)
+                     / weight_sum.clamp_min(1e-8))
+        else:
+            means = (F.avg_pool2d(padded, window, stride=window) * (window * window)
+                     / counts.clamp_min(1))
         means = means.repeat_interleave(window, -2).repeat_interleave(window, -1)
         detail = padded - means
         effective_weights = padded_weights * valid
@@ -206,6 +211,30 @@ def phase_regional_od_centered_expression_mse(prediction, target_velocity, endpo
         detail_weights = torch.ones_like(residual)
         detail_weights[:, 1:2] = weights
         detail = phase_regional_centered_detail_mse(residual, detail_weights, window, stride)
+        loss = regional + detail
+        return (loss, weights) if return_weights else loss
+
+
+def phase_regional_od_stain_detail_mse(prediction, target_velocity, endpoint, basis,
+                                      window, stride, expression_scale, *, return_weights=False):
+    """Use RGB OD for regional color and stain coefficients for weighted detail.
+
+    The flow state is in stain coordinates. Multiplying by the basis maps it
+    to RGB OD, whose second channel is green, not DAB. Keep DAB weighting in
+    stain coordinates and center detail with the same weights used to score it.
+    """
+    if (prediction.shape != target_velocity.shape or prediction.ndim != 4
+            or endpoint.shape != prediction.shape or prediction.shape[1] != 3):
+        raise ValueError("Stain-detail OD-CFM expects matching three-channel BCHW tensors")
+    weights = balanced_dab_weights(endpoint, expression_scale)
+    with torch.autocast(prediction.device.type, enabled=False):
+        stain_error = prediction.float() - target_velocity.float()
+        rgb_od_error = torch.einsum("ij,bjhw->bihw", basis.float(), stain_error)
+        regional = phase_regional_velocity_mse(rgb_od_error, torch.zeros_like(rgb_od_error), window, stride)
+        detail_weights = torch.ones_like(stain_error)
+        detail_weights[:, 1:2] = weights
+        detail = phase_regional_centered_detail_mse(stain_error, detail_weights, window, stride,
+                                                    weighted_center=True)
         loss = regional + detail
         return (loss, weights) if return_weights else loss
 
@@ -419,12 +448,15 @@ class StainFlow(nn.Module):
                 prediction, target_velocity, self.stain_basis, self.cfg.flow_region, stride,
             )
         elif self.cfg.flow_objective in {
-                "phase_regional_od_expression", "phase_regional_od_centered_expression"}:
+                "phase_regional_od_expression", "phase_regional_od_centered_expression",
+                "phase_regional_od_stain_detail"}:
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
             scales = fixed_like(target, self.cfg.markers.values())[marker]
-            objective = (phase_regional_od_centered_expression_mse
-                         if self.cfg.flow_objective == "phase_regional_od_centered_expression"
-                         else phase_regional_od_expression_mse)
+            objective = {
+                "phase_regional_od_expression": phase_regional_od_expression_mse,
+                "phase_regional_od_centered_expression": phase_regional_od_centered_expression_mse,
+                "phase_regional_od_stain_detail": phase_regional_od_stain_detail_mse,
+            }[self.cfg.flow_objective]
             flow_loss, expression_weights = objective(
                 prediction, target_velocity, target, self.stain_basis,
                 self.cfg.flow_region, stride, scales, return_weights=True,
