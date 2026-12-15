@@ -1,0 +1,12 @@
+{
+  "checkpoint_step": 87501,
+  "checkpoint_sha256": "61DF8837D4267491A9EA557962FEFE4C0CC9C597D5185EF94D8DD6D036BDA87E",
+  "official_pairs": 1000,
+  "official_root": "D:\\2222\\morphoflow_latest_step32000_eval_20261215",
+  "fiji": "D:\\Fiji\\Fiji\\fiji-windows-x64.exe",
+  "seed": 1234,
+  "device": "cuda",
+  "mode": "intermediate_checkpoint_diagnostic",
+  "training_config_sha256": "2a2395810da6fc657af0eb6defe7910891ebc5a17444536aff642fce74526d9c",
+  "training_code_commit": "535901a79f27e2def87526c8f06db446a24f84e9"
+}
