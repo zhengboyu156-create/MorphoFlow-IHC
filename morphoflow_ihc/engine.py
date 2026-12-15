@@ -90,6 +90,8 @@ def save_checkpoint(path, model, optimizer, step, stage, policy=None, critic_opt
     if policy is not None:
         state["policy"] = policy.state_dict()
         state["policy_objective"] = policy_objective
+        if hasattr(policy, "counterfactual_second_moments"):
+            state["counterfactual_second_moments"] = list(policy.counterfactual_second_moments)
     atomic_write(path, lambda stream: torch.save(state, stream))
 
 
@@ -148,6 +150,12 @@ def open_checkpoint(path, device, *, allow_legacy=False):
                 (first_layer, first_layer.new_zeros(first_layer.shape[0], 1, *first_layer.shape[2:])), dim=1
             )
         policy.load_state_dict(policy_state)
+        if "counterfactual_second_moments" in state:
+            history = state["counterfactual_second_moments"]
+            if (not isinstance(history, list) or len(history) != model.cfg.ode_steps
+                    or any(not math.isfinite(value) or value < 0 for value in history)):
+                raise ValueError("Invalid checkpoint counterfactual sampling history")
+            policy.counterfactual_second_moments = history
         policy.to(device)
     return model, policy, state
 
