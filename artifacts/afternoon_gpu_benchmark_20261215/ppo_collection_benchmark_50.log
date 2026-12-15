@@ -1,0 +1,17 @@
+{
+  "full_exact": {
+    "median_seconds": 0.2053825499897357
+  },
+  "uniform_exact": {
+    "median_seconds": 0.10892700002295896
+  },
+  "uniform_sensitivity": {
+    "median_seconds": 0.08948125000461005
+  },
+  "advantage_error": {
+    "mean_absolute": 0.0015855423203902318,
+    "mean_exact_absolute": 0.03091642612591386,
+    "relative_to_mean_exact_absolute": 0.051284786732229866
+  },
+  "scope": "Synthetic inputs; PPO collection only. No optimizer or image-quality evaluation."
+}

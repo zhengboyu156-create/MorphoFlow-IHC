@@ -1,0 +1,112 @@
+{
+  "candidate_commit": "2fc78e41a4aa783239f608285cb90c52a3874e27",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti",
+  "pytorch": "2.7.1+cu128",
+  "cuda": "12.8",
+  "seed": 1234,
+  "batch": 1,
+  "amp": "FP32",
+  "tf32": false,
+  "workers": 4,
+  "retain_flow_activations": 3,
+  "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+  "full_joint_64_update_profiles": {
+    "full_exact": {
+      "seconds_end_to_end": 78.95299999997951,
+      "updates": 64,
+      "seconds_per_update_including_setup_and_final_save": 1.2336406249996799,
+      "peak_allocated_gib": 11.056015968322754,
+      "peak_reserved_gib": 11.611328125,
+      "status": "completed",
+      "amp_overflows": 0,
+      "accepted_ppo_passes": 128,
+      "kl_rollbacks": 0,
+      "mean_signal_fraction": 0.960662841796875,
+      "config_sha256": "75f449ad87c81fff23049d0ca91022863cc0d1b9ce6d6b4f10672d54093c900f",
+      "checkpoint_sha256": "f929e1fd3a48f1e13370a39abff67eb821ca3f83e7db418916c83896f81d581a",
+      "torch": "2.7.1+cu128",
+      "gpu": "NVIDIA GeForce RTX 5070 Ti",
+      "relative_speedup_vs_full_exact": 0.0
+    },
+    "uniform_exact": {
+      "seconds_end_to_end": 71.71799999999348,
+      "updates": 64,
+      "seconds_per_update_including_setup_and_final_save": 1.1205937499998981,
+      "peak_allocated_gib": 11.055967330932617,
+      "peak_reserved_gib": 11.611328125,
+      "status": "completed",
+      "amp_overflows": 0,
+      "accepted_ppo_passes": 128,
+      "kl_rollbacks": 0,
+      "mean_signal_fraction": 0.9600830078125,
+      "config_sha256": "db4931cca71f1700d715bde6ff0ceac38798611ea369e43c5a009e3ad551444d",
+      "checkpoint_sha256": "48014987df986871faa43dc6a2fed651291d02004328c418ea519eae36fa2b78",
+      "torch": "2.7.1+cu128",
+      "gpu": "NVIDIA GeForce RTX 5070 Ti",
+      "relative_speedup_vs_full_exact": 0.10088122925885679
+    },
+    "uniform_sensitivity": {
+      "seconds_end_to_end": 70.07900000002701,
+      "updates": 64,
+      "seconds_per_update_including_setup_and_final_save": 1.094984375000422,
+      "peak_allocated_gib": 11.055968761444092,
+      "peak_reserved_gib": 11.611328125,
+      "status": "completed",
+      "amp_overflows": 0,
+      "accepted_ppo_passes": 128,
+      "kl_rollbacks": 0,
+      "mean_signal_fraction": 0.956787109375,
+      "config_sha256": "df785145a52ab9751b821390b1122de6f5d5f5f3b47f4a5f5c78dd8c3e06de9b",
+      "checkpoint_sha256": "8a68a861a4c5846bac8aa98624243783aeb2a219ab94fb3a08d975329da3cb77",
+      "torch": "2.7.1+cu128",
+      "gpu": "NVIDIA GeForce RTX 5070 Ti",
+      "relative_speedup_vs_full_exact": 0.1266285192418426
+    }
+  },
+  "ppo_collection_50_iteration": {
+    "full_exact": {
+      "median_seconds": 0.2053825499897357
+    },
+    "uniform_exact": {
+      "median_seconds": 0.10892700002295896
+    },
+    "uniform_sensitivity": {
+      "median_seconds": 0.08948125000461005
+    },
+    "advantage_error": {
+      "mean_absolute": 0.0015855423203902318,
+      "mean_exact_absolute": 0.03091642612591386,
+      "relative_to_mean_exact_absolute": 0.051284786732229866
+    },
+    "scope": "Synthetic inputs; PPO collection only. No optimizer or image-quality evaluation."
+  },
+  "kernel_benchmark_text": "structure forward+backward median ms: legacy=0.876, optimized=0.633\nprojection separate=False median ms: legacy=0.759, optimized=0.540\nprojection separate=True median ms: legacy=0.960, optimized=0.624",
+  "candidate_checkpoints_finite_state": {
+    "full_exact": {
+      "step": 64,
+      "stage": "rl",
+      "tensor_count": 1016,
+      "nonfinite_floating_values": 0,
+      "sha256": "f929e1fd3a48f1e13370a39abff67eb821ca3f83e7db418916c83896f81d581a"
+    },
+    "uniform_exact": {
+      "step": 64,
+      "stage": "rl",
+      "tensor_count": 1016,
+      "nonfinite_floating_values": 0,
+      "sha256": "48014987df986871faa43dc6a2fed651291d02004328c418ea519eae36fa2b78"
+    },
+    "uniform_sensitivity": {
+      "step": 64,
+      "stage": "rl",
+      "tensor_count": 1016,
+      "nonfinite_floating_values": 0,
+      "sha256": "8a68a861a4c5846bac8aa98624243783aeb2a219ab94fb3a08d975329da3cb77"
+    }
+  },
+  "formal_resume_checkpoint": {
+    "step": 66500,
+    "sha256": "a730afa10d2f99377e6fe8f87269feed5a3fbc8ea7c5cfc1aafcf91d5932787f"
+  },
+  "interpretation": "Short engineering benchmark only. Profile wall times include process/model/data startup and final checkpoint save; no image quality evaluation."
+}

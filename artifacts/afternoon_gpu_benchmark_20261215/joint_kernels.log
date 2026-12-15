@@ -1,0 +1,3 @@
+structure forward+backward median ms: legacy=0.876, optimized=0.633
+projection separate=False median ms: legacy=0.759, optimized=0.540
+projection separate=True median ms: legacy=0.960, optimized=0.624
