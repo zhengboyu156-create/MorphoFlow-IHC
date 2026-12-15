@@ -70,6 +70,51 @@ def phase_regional_velocity_mse(prediction, target, window, stride):
     )
 
 
+def phase_regional_centered_detail_mse(residual, weights, window, stride):
+    """Measure within-window detail after removing each phase-window mean.
+
+    The regional term already penalizes the signed mean error in each window.
+    Centering before the pixel term prevents that mean error from being counted
+    a second time. Space-to-depth keeps detail on the same U-Net phase lattice
+    used by :func:`phase_regional_velocity_mse`.
+    """
+    if (residual.ndim != 4 or weights.shape != residual.shape
+            or not residual.is_floating_point() or not weights.is_floating_point()):
+        raise ValueError("Centered detail expects matching floating BCHW tensors")
+    original_channels = residual.shape[1]
+    period = math.gcd(stride, window, max(1, window // 2), *residual.shape[-2:])
+    if period > 1:
+        residual = F.pixel_unshuffle(residual, period)
+        weights = F.pixel_unshuffle(weights, period)
+        window //= period
+    batch, _, height, width = residual.shape
+    half = max(1, window // 2)
+    losses = []
+    for top, left in ((0, 0), (0, half), (half, 0), (half, half)):
+        bottom = (-(height + top)) % window
+        right = (-(width + left)) % window
+        pad = (left, right, top, bottom)
+        valid = F.pad(residual.new_ones((batch, 1, height, width)), pad)
+        padded = F.pad(residual.float(), pad)
+        padded_weights = F.pad(weights.float(), pad)
+        counts = F.avg_pool2d(valid, window, stride=window) * (window * window)
+        means = (F.avg_pool2d(padded, window, stride=window) * (window * window)
+                 / counts.clamp_min(1))
+        means = means.repeat_interleave(window, -2).repeat_interleave(window, -1)
+        detail = padded - means
+        effective_weights = padded_weights * valid
+        weighted_error = (detail.square() * effective_weights).reshape(
+            batch, original_channels, period * period, *detail.shape[-2:])
+        effective_weights = effective_weights.reshape(
+            batch, original_channels, period * period, *detail.shape[-2:])
+        # Normalize each stain channel independently so DAB weighting cannot
+        # change the contribution of the other two channels.
+        numerator = weighted_error.sum(dim=(2, 3, 4))
+        denominator = effective_weights.sum(dim=(2, 3, 4)).clamp_min(1)
+        losses.append((numerator / denominator).mean())
+    return torch.stack(losses).mean()
+
+
 def phase_regional_od_detail_mse(prediction, target, basis, window, stride):
     """Measure regional OD velocity and within-region detail."""
     if prediction.shape != target.shape or prediction.ndim != 4:
@@ -95,7 +140,7 @@ def phase_regional_od_unit_sum_mse(prediction, target, basis, window, stride):
 
 
 def expression_balance_weights(endpoint, expression_scale):
-    """Bounded per-image emphasis map derived from paired target DAB OD."""
+    """Historical bounded per-image emphasis map from paired target DAB OD."""
     if endpoint.ndim != 4 or endpoint.shape[1] != 3:
         raise ValueError("Expression weights expect a three-channel BCHW stain endpoint")
     scale = torch.as_tensor(expression_scale, device=endpoint.device,
@@ -107,16 +152,28 @@ def expression_balance_weights(endpoint, expression_scale):
     return weights / weights.mean(dim=(-2, -1), keepdim=True).clamp_min(1e-6)
 
 
+def balanced_dab_weights(endpoint, expression_scale):
+    """Soft positive/background balance for the centered DAB detail term."""
+    if endpoint.ndim != 4 or endpoint.shape[1] != 3:
+        raise ValueError("DAB weights expect a three-channel BCHW stain endpoint")
+    scale = torch.as_tensor(expression_scale, device=endpoint.device,
+                            dtype=torch.float32).reshape(-1, 1, 1, 1)
+    if scale.shape[0] != endpoint.shape[0] or not (torch.isfinite(scale) & (scale > 0)).all():
+        raise ValueError("Expression scales must be finite, positive and match the batch")
+    dab_level = endpoint[:, 1:2].detach().float().clamp_min(0)
+    positive = torch.sigmoid((dab_level - scale) / (0.25 * scale))
+    positive_weight = positive / positive.mean(dim=(-2, -1), keepdim=True).clamp_min(1e-6)
+    background = 1 - positive
+    background_weight = background / background.mean(dim=(-2, -1), keepdim=True).clamp_min(1e-6)
+    # Equalize the total influence of positive and background pixels, then cap
+    # rare-positive amplification. The detail loss normalizes by its local
+    # weight sum, so a second global renormalization is unnecessary.
+    return (0.5 * (positive_weight + background_weight)).clamp(max=4.0)
+
+
 def phase_regional_od_expression_mse(prediction, target_velocity, endpoint, basis,
                                      window, stride, expression_scale, *, return_weights=False):
-    """Keep one OD-CFM objective and weight only its pixel-detail component.
-
-    The phase-regional term keeps the original signed-mean objective. A
-    bounded, per-image normalized weight gives stronger target-DAB pixels more
-    influence in the squared detail term without weighting signed residuals
-    before regional pooling. The minimum weight remains positive, so weak and
-    negative areas continue to constrain the same objective.
-    """
+    """Historical regional plus expression-weighted pixel OD-CFM objective."""
     if (prediction.shape != target_velocity.shape or prediction.ndim != 4
             or endpoint.shape != prediction.shape or prediction.shape[1] != 3):
         raise ValueError("Expression-balanced OD-CFM expects matching three-channel BCHW tensors")
@@ -127,15 +184,29 @@ def phase_regional_od_expression_mse(prediction, target_velocity, endpoint, basi
             "ij,bjhw->bihw", basis,
             prediction.float() - target_velocity.float(),
         )
-        # Keep the phase-regional mean-flow term unchanged: multiplying a
-        # signed residual by a varying weight before pooling can introduce
-        # cancellation unrelated to the CFM target. Apply expression weights
-        # only to the existing pixel-detail term, after squaring each error.
         regional = phase_regional_velocity_mse(
             residual, torch.zeros_like(residual), window, stride,
         )
         pixel = (residual.square() * weights).mean()
         loss = regional + pixel
+        return (loss, weights) if return_weights else loss
+
+
+def phase_regional_od_centered_expression_mse(prediction, target_velocity, endpoint, basis,
+                                               window, stride, expression_scale, *, return_weights=False):
+    """OD-CFM with separate regional means and DAB-balanced centered detail."""
+    if (prediction.shape != target_velocity.shape or prediction.ndim != 4
+            or endpoint.shape != prediction.shape or prediction.shape[1] != 3):
+        raise ValueError("Centered OD-CFM expects matching three-channel BCHW tensors")
+    weights = balanced_dab_weights(endpoint, expression_scale)
+    with torch.autocast(prediction.device.type, enabled=False):
+        residual = torch.einsum("ij,bjhw->bihw", basis.float(),
+                                prediction.float() - target_velocity.float())
+        regional = phase_regional_velocity_mse(residual, torch.zeros_like(residual), window, stride)
+        detail_weights = torch.ones_like(residual)
+        detail_weights[:, 1:2] = weights
+        detail = phase_regional_centered_detail_mse(residual, detail_weights, window, stride)
+        loss = regional + detail
         return (loss, weights) if return_weights else loss
 
 
@@ -347,10 +418,14 @@ class StainFlow(nn.Module):
             flow_loss = phase_regional_od_unit_sum_mse(
                 prediction, target_velocity, self.stain_basis, self.cfg.flow_region, stride,
             )
-        elif self.cfg.flow_objective == "phase_regional_od_expression":
+        elif self.cfg.flow_objective in {
+                "phase_regional_od_expression", "phase_regional_od_centered_expression"}:
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
             scales = fixed_like(target, self.cfg.markers.values())[marker]
-            flow_loss, expression_weights = phase_regional_od_expression_mse(
+            objective = (phase_regional_od_centered_expression_mse
+                         if self.cfg.flow_objective == "phase_regional_od_centered_expression"
+                         else phase_regional_od_expression_mse)
+            flow_loss, expression_weights = objective(
                 prediction, target_velocity, target, self.stain_basis,
                 self.cfg.flow_region, stride, scales, return_weights=True,
             )
