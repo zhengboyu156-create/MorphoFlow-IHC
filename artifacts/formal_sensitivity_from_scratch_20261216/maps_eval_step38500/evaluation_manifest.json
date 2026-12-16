@@ -1,0 +1,35 @@
+{
+  "training_was_paused_at_saved_checkpoint_for_eval": true,
+  "native_size_px": [
+    1024,
+    1024
+  ],
+  "checkpoint_step": 38500,
+  "resumed_after_eval": true,
+  "checkpoint_sha256": "630EA01359055B21DE99715CFF69FCB88202E427081B63A197E930E6754614C0",
+  "training_started_from_random_initialization": true,
+  "seed": 1234,
+  "dataset": "MIST-HER2 official test",
+  "evaluation_script": "scripts/evaluate_maps.py",
+  "device": "NVIDIA GeForce RTX 5070 Ti",
+  "pairs": 1000,
+  "policy_enabled": true,
+  "metrics": {
+    "PSNR": 12.177557678855406,
+    "SSIM": 0.1899781076104759,
+    "FID": 163.42132291385377,
+    "Rp": 0.25904432510620323,
+    "Rc": 0.7944425808778892,
+    "Rave": 0.5267434529920463
+  },
+  "checkpoint_local_path": "D:\\2222\\morphoflow_fresh_step38500_maps_eval_20261216\\checkpoint_step38500.pt",
+  "official_manifest_sha256": "BD667A845DDF15071815C6F31A042D190ABC353ECF2C14F5CFC5F6D8C6695571",
+  "prediction_images_committed": false,
+  "fiji_exit_codes": [
+    1,
+    1
+  ],
+  "training_run": "D:\\2222\\formal_mist_her2_spatial_dab_sensitivity_seed1234_from_scratch_20261216",
+  "weights_committed": false,
+  "inference_precision": "FP32_no_TF32"
+}
