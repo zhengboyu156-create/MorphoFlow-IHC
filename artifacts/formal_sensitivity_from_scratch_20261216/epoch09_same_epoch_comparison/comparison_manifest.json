@@ -1,0 +1,51 @@
+{
+  "epoch": 9,
+  "groups_each": 41778,
+  "seed": 1234,
+  "pairs": 1000,
+  "native_size_px": [
+    1024,
+    1024
+  ],
+  "previous_checkpoint_sha256": "7019827ab6701ce8cf1bd57c88eeacad0124203e85f9df82126b75b7a593c7ff",
+  "fresh_sensitivity_checkpoint_sha256": "08589532a926e4f9049a0d545fab240949325a31501eb1b56b5895a7fe235c31",
+  "previous_metrics": {
+    "SSIM": 0.21088344264962813,
+    "PSNR": 13.906741396686117,
+    "FID": 97.89421249412823,
+    "Rave": 0.5816003503226905
+  },
+  "fresh_sensitivity_metrics": {
+    "SSIM": 0.20024492114418557,
+    "PSNR": 13.884274568568856,
+    "FID": 112.09983135479399,
+    "Rave": 0.5680710510430431
+  },
+  "delta_new_minus_previous": {
+    "SSIM": -0.01063852150544256,
+    "PSNR": -0.022466828117261528,
+    "FID": 14.205618860665766,
+    "Rave": -0.013529299279647411
+  },
+  "previous_RcRp": {
+    "Rc": 0.8774689817342665,
+    "Rp": 0.28573171891111465
+  },
+  "fresh_sensitivity_RcRp": {
+    "Rc": 0.854187984373231,
+    "Rp": 0.2819541177128552
+  },
+  "fiji_exit_codes": {
+    "previous": [
+      1,
+      1
+    ],
+    "fresh": [
+      1,
+      1
+    ]
+  },
+  "coverage_rows": 1000,
+  "prediction_images_committed": false,
+  "weights_committed": false
+}
