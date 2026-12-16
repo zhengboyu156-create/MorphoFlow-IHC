@@ -1,0 +1,16 @@
+{
+  "description": "20 representative virtual IHC predictions generated before epoch 9",
+  "checkpoint_stage": null,
+  "checkpoint_step": null,
+  "checkpoint_sha256": null,
+  "seed": null,
+  "cohort": null,
+  "native_size_px": null,
+  "inference_precision": null,
+  "policy_enabled": null,
+  "maps_source_commit": null,
+  "training_manifest_sha256": null,
+  "cache_manifest_sha256": null,
+  "selection_rule": "20 equal-frequency strata by reference Fiji IHC IntDen over the 1000-pair official test cohort; one median-rank case per stratum; same cases as epoch-9 comparison",
+  "n_images": 20
+}
