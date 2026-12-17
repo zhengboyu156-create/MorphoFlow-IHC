@@ -125,23 +125,20 @@ def _local_shift_structure_distance(predicted, target):
     target_features = torch.cat((target, _structure_derivatives(target)), dim=1)
     padded = F.pad(target_features, (radius,) * 4, mode="replicate")
     offsets = [(dy, dx) for dy in (-radius, 0, radius) for dx in (-radius, 0, radius)]
-    shifted = torch.cat([
-        padded[..., radius + dy:radius + dy + height, radius + dx:radius + dx + width]
-        for dy, dx in offsets
-    ], dim=0)
-    batch = predicted.shape[0]
-    residual = predicted_features.repeat(len(offsets), 1, 1, 1) - shifted
-    energy = residual[:, :5].square().sum(dim=1, keepdim=True) + 2 * residual[:, 5:].square()
-    errors = energy / (torch.sqrt(1 + energy) + 1)
-    costs = F.avg_pool2d(errors, 5, stride=1, padding=2, count_include_pad=False)
-    costs = costs.reshape(len(offsets), batch, 1, height, width)
     y = torch.arange(height, device=target.device).view(1, 1, height, 1)
     x = torch.arange(width, device=target.device).view(1, 1, 1, width)
     candidates = []
-    for i, (dy, dx) in enumerate(offsets):
+    # Process offsets separately to avoid materializing nine copies of the
+    # six-channel feature maps and their residuals at the same time.
+    for dy, dx in offsets:
+        shifted = padded[..., radius + dy:radius + dy + height, radius + dx:radius + dx + width]
+        residual = predicted_features - shifted
+        energy = residual[:, :5].square().sum(dim=1, keepdim=True) + 2 * residual[:, 5:].square()
+        errors = energy / (torch.sqrt(1 + energy) + 1)
+        cost = F.avg_pool2d(errors, 5, stride=1, padding=2, count_include_pad=False)
         valid = (y + dy >= 0) & (y + dy < height) & (x + dx >= 0) & (x + dx < width)
         penalty = 0.001 * (dy * dy + dx * dx) / (radius * radius)
-        candidates.append((costs[i] + penalty).masked_fill(~valid, torch.inf))
+        candidates.append((cost + penalty).masked_fill(~valid, torch.inf))
     return torch.stack(candidates, dim=0).amin(dim=0)
 
 
