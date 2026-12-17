@@ -80,18 +80,12 @@ def _comparison_level(dab, scale, metric):
     """Map DAB OD to the dimensionless scale used by the local distance."""
     if metric == "log_relative":
         return torch.log1p(dab.clamp_min(0) / scale.clamp_min(1e-6))
-    if metric in {"linear", "od_structure"}:
+    if metric in {"linear", "od_structure", "od_local_shift"}:
         return dab / scale.clamp_min(1e-6)
     raise ValueError(f"Unknown spatial DAB metric: {metric}")
 
 
-def _structure_distance(error):
-    """Robust distance on OD residuals and their local spatial derivatives.
-
-    The second derivatives respond to narrow bands and isolated peaks. The
-    mixed derivative is counted twice in the squared Hessian norm. Derivative
-    kernels are scaled to keep their maximum frequency response bounded.
-    """
+def _structure_derivatives(error):
     # Compute the five derivative maps in one convolution with a shared
     # reflected pad. The kernels below include their original /8 or /4 scale.
     kernels = fixed_like(error, (
@@ -101,12 +95,54 @@ def _structure_distance(error):
         ((0, 0.25, 0), (0, -0.5, 0), (0, 0.25, 0)),
         ((0.25, 0, -0.25), (0, 0, 0), (-0.25, 0, 0.25)),
     ))[:, None]
-    derivatives = F.conv2d(F.pad(error, (1, 1, 1, 1), mode="reflect"), kernels)
+    return F.conv2d(F.pad(error, (1, 1, 1, 1), mode="reflect"), kernels)
+
+
+def _structure_distance(error):
+    """Robust distance on OD residuals and their local spatial derivatives."""
+    derivatives = _structure_derivatives(error)
     dx, dy, dxx, dyy, dxy = derivatives.split(1, dim=1)
     energy = (error.square() + dx.square() + dy.square() + dxx.square()
               + dyy.square() + 2 * dxy.square())
     # sqrt(1 + energy) - 1, written without subtractive cancellation.
     return energy / (torch.sqrt(1 + energy) + 1)
+
+
+def _local_shift_structure_distance(predicted, target):
+    """Compare DAB structure with a bounded, patch-consistent displacement.
+
+    Offsets are in pooled pixels. Each candidate is scored over a 5x5
+    neighborhood before choosing the lowest penalized cost. The zero offset
+    remains available at every pixel. This is a local tolerance, not a
+    registration estimate or an unrestricted transport plan.
+    """
+    height, width = target.shape[-2:]
+    radius = 2
+    # Derivatives are linear, so compute them once per image before shifting.
+    # Reflecting derivative maps at the image boundary differs from taking
+    # derivatives after shifting there. Invalid candidate centers are masked.
+    predicted_features = torch.cat((predicted, _structure_derivatives(predicted)), dim=1)
+    target_features = torch.cat((target, _structure_derivatives(target)), dim=1)
+    padded = F.pad(target_features, (radius,) * 4, mode="replicate")
+    offsets = [(dy, dx) for dy in (-radius, 0, radius) for dx in (-radius, 0, radius)]
+    shifted = torch.cat([
+        padded[..., radius + dy:radius + dy + height, radius + dx:radius + dx + width]
+        for dy, dx in offsets
+    ], dim=0)
+    batch = predicted.shape[0]
+    residual = predicted_features.repeat(len(offsets), 1, 1, 1) - shifted
+    energy = residual[:, :5].square().sum(dim=1, keepdim=True) + 2 * residual[:, 5:].square()
+    errors = energy / (torch.sqrt(1 + energy) + 1)
+    costs = F.avg_pool2d(errors, 5, stride=1, padding=2, count_include_pad=False)
+    costs = costs.reshape(len(offsets), batch, 1, height, width)
+    y = torch.arange(height, device=target.device).view(1, 1, height, 1)
+    x = torch.arange(width, device=target.device).view(1, 1, 1, width)
+    candidates = []
+    for i, (dy, dx) in enumerate(offsets):
+        valid = (y + dy >= 0) & (y + dy < height) & (x + dx >= 0) & (x + dx < width)
+        penalty = 0.001 * (dy * dy + dx * dx) / (radius * radius)
+        candidates.append((costs[i] + penalty).masked_fill(~valid, torch.inf))
+    return torch.stack(candidates, dim=0).amin(dim=0)
 
 
 def _alignment_confidence(correlations):
@@ -271,7 +307,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             weighted_xy = expected_xy.transpose(1, 2)[..., None] * weighted_confidence[:, None]
             motion.scatter_add_(2, destinations.expand(-1, 2, -1), weighted_xy.flatten(2))
             motion = (motion / confidence_sum.clamp_min(1e-8)).reshape(batch, 2, height, width)
-            if (getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure"}
+            if (getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure", "od_local_shift"}
                     or cfg.dab_alignment_confidence_mode == "separated_peak"):
                 # A tiny nonzero confidence must not apply a full displacement:
                 # the weighted average above otherwise cancels the confidence.
@@ -296,7 +332,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
         comparison_confidence = _binomial_blur(confidence, passes=1).clamp(0, 1)
         metric = getattr(cfg, "spatial_dab_metric", "linear")
-        if metric in {"log_relative", "od_structure"}:
+        if metric in {"log_relative", "od_structure", "od_local_shift"}:
             # DAB is already pooled at stride 2. Keep its sharper map when
             # aligned and use one additional pass for uncertain locations.
             target_tight = dab
@@ -308,7 +344,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
                           + (1 - comparison_confidence) * target_soft)
         # The structure metric differentiates the residual directly and never
         # reads target derivatives. Avoid preparing unused maps for each batch.
-        if metric == "od_structure":
+        if metric in {"od_structure", "od_local_shift"}:
             comparison_dx, comparison_dy = None, None
         else:
             comparison_level = _comparison_level(comparison_dab, scale, metric)
@@ -334,6 +370,13 @@ def spatial_dab_error_map(predicted_dab, target):
         predicted = F.avg_pool2d(predicted_dab.float(), _STRIDE)
         if predicted.shape != target.dab.shape:
             raise ValueError("Predicted and paired DAB maps must have matching geometry")
+        if getattr(target, "metric", "linear") == "od_local_shift":
+            # Do not blur away membrane structure merely because cross-stain
+            # registration is uncertain. Allow only bounded local shifts.
+            return _local_shift_structure_distance(
+                _comparison_level(predicted, target.scale, "od_local_shift"),
+                _comparison_level(target.dab, target.scale, "od_local_shift"),
+            ) * target.weights
 
         # Confidence changes tolerance, never whether a region is supervised.
         # The opt-in metric retains one more level of membrane detail.
