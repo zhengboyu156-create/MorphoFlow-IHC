@@ -1,6 +1,7 @@
 """Paired RGB flow reward and one-step group PPO."""
 
 from dataclasses import dataclass
+import copy
 import math
 
 import torch
@@ -928,6 +929,64 @@ def action_kl(policy, observation, old_mean, cfg):
         return (delta.square() / (2 * cfg.action_std ** 2)).flatten(1).sum(1).mean()
 
 
+def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg):
+    """Limit the mean joint Gaussian KL to the rollout policy when configured.
+
+    Adam proposes one update. Backtracking scales that parameter displacement
+    and keeps the proposed Adam moments for an accepted step. A failed search
+    restores both parameters and optimizer state.
+    """
+    target = cfg.policy_target_kl
+    if target is None:
+        optimizer.step()
+        kl = action_kl(policy, observation, old_mean, cfg)
+        if not torch.isfinite(kl):
+            raise FloatingPointError("Nonfinite policy KL after PPO update")
+        return kl, float(kl), 1.0, True
+
+    parameters = list(policy.parameters())
+    before = [p.detach().clone() for p in parameters]
+    optimizer_before = copy.deepcopy(optimizer.state_dict())
+
+    @torch.no_grad()
+    def restore():
+        for p, old in zip(parameters, before):
+            p.copy_(old)
+        optimizer.load_state_dict(optimizer_before)
+
+    try:
+        optimizer.step()
+        proposal = action_kl(policy, observation, old_mean, cfg)
+        if not torch.isfinite(proposal):
+            raise FloatingPointError("Nonfinite proposed policy KL")
+        proposed_kl = float(proposal)
+        if proposed_kl <= target:
+            return proposal, proposed_kl, 1.0, True
+        delta = [p.detach().clone() - old for p, old in zip(parameters, before)]
+        scale = min(0.8, 0.9 * math.sqrt(target / proposed_kl))
+        with torch.no_grad():
+            for _ in range(12):
+                for p, old, change in zip(parameters, before, delta):
+                    p.copy_(old + scale * change)
+                kl = action_kl(policy, observation, old_mean, cfg)
+                if torch.isfinite(kl) and float(kl) <= target:
+                    return kl, proposed_kl, scale, True
+                scale *= 0.5
+        restore()
+        return action_kl(policy, observation, old_mean, cfg), proposed_kl, 0.0, False
+    except Exception:
+        restore()
+        raise
+
+
+def _record_kl_step(stats, kl, proposed_kl, scale, accepted):
+    stats["kl"] = float(kl)
+    stats["policy_proposed_kl"] = max(stats.get("policy_proposed_kl", 0.0), proposed_kl)
+    stats["policy_step_scale"] = min(stats.get("policy_step_scale", 1.0), scale)
+    stats["kl_rejected_passes"] += int(not accepted)
+    stats["accepted"] += int(accepted)
+
+
 def reward_group_stats(rewards, cfg, baseline_reward=None):
     """Summarize within-state candidate rewards and flag near-ties."""
     if rewards.ndim != 2 or rewards.shape[0] < 2:
@@ -1029,14 +1088,11 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
             raise FloatingPointError("Nonfinite trajectory policy loss")
         loss.backward()
         torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
-        optimizer.step()
-        kl = action_kl(policy, observation, old_mean, cfg)
-        stats["policy_loss"], stats["kl"] = loss.item(), kl.item()
-        # PPO's clipped surrogate limits each pass continuously; KL is logged
-        # for diagnosis but no longer vetoes or rolls back a finite update.
-        if not torch.isfinite(kl):
-            raise FloatingPointError("Nonfinite policy KL after PPO update")
-        stats["accepted"] += 1
+        kl, proposed, scale, accepted = _bounded_policy_step(
+            policy, optimizer, observation, old_mean.detach(), cfg
+        )
+        stats["policy_loss"] = loss.item()
+        _record_kl_step(stats, kl, proposed, scale, accepted)
     return stats
 
 
@@ -1159,12 +1215,11 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
             raise FloatingPointError("Nonfinite leave-one-step-out PPO loss")
         loss.backward()
         torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
-        optimizer.step()
-        kl = action_kl(policy, flat_obs, flat_means, cfg)
-        stats["policy_loss"], stats["kl"] = loss.item(), kl.item()
-        if not torch.isfinite(kl):
-            raise FloatingPointError("Nonfinite policy KL after full-path PPO update")
-        stats["accepted"] += 1
+        kl, proposed, scale, accepted = _bounded_policy_step(
+            policy, optimizer, flat_obs, flat_means, cfg
+        )
+        stats["policy_loss"] = loss.item()
+        _record_kl_step(stats, kl, proposed, scale, accepted)
     if sample is not None:
         _record_counterfactual_moment(policy, sample, actions, old_means, weighted_advantages,
                                       sample_weights, cfg)
