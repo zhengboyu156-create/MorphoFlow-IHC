@@ -58,6 +58,8 @@ class Config:
     policy_dab_spatial_weight: float = 0.0
     dab_alignment_max_shift: int = 4
     dab_alignment_tile_size: int = 128
+    # Legacy checkpoints retain the original adjacent-peak confidence.
+    dab_alignment_confidence_mode: str = "adjacent_peak"
     policy_total_correction_budget: bool = False
     policy_stain_gamut_guard: bool = False
     nce_weight: float = 0.1
@@ -82,6 +84,8 @@ class Config:
     min_reward_spread: float = 1e-5
     trajectory_candidates: int = 4
     ppo_clip: float = 0.15
+    # Mean joint Gaussian KL against the rollout policy. None preserves legacy updates.
+    policy_target_kl: float | None = None
     flow_lr: float = 0.0002
     rl_lr: float = 0.00001
 
@@ -130,6 +134,8 @@ class Config:
         if (type(self.dab_alignment_tile_size) is not int or self.dab_alignment_tile_size < 16
                 or self.dab_alignment_tile_size % 8):
             raise ValueError("dab_alignment_tile_size must be a multiple of 8 and at least 16 pixels")
+        if self.dab_alignment_confidence_mode not in {"adjacent_peak", "separated_peak"}:
+            raise ValueError("Unknown DAB alignment confidence mode")
         if (self.flow_region < flow_stride or self.flow_region > self.crop
                 or self.crop % self.flow_region or self.flow_region % flow_stride):
             raise ValueError("flow_region must be a U-Net-stride-aligned divisor of crop")
@@ -248,6 +254,10 @@ class Config:
             raise ValueError("trajectory_candidates must be an integer of at least two")
         if not 0 <= self.intensity_weight <= 1 or not 0 < self.ppo_clip < 1:
             raise ValueError("Invalid reward or PPO weight")
+        if self.policy_target_kl is not None and (
+                isinstance(self.policy_target_kl, bool) or not math.isfinite(self.policy_target_kl)
+                or self.policy_target_kl <= 0):
+            raise ValueError("policy_target_kl must be finite and positive or null")
         for name in ("stain_h", "stain_e", "stain_d"):
             vector = tuple(getattr(self, name))
             if len(vector) != 3 or any(not math.isfinite(v) or v < 0 for v in vector) or not sum(vector):
