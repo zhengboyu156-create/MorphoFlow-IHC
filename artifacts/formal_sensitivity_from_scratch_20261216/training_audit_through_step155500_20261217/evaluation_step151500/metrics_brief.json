@@ -1,0 +1,19 @@
+{
+  "checkpoint_step": 151500,
+  "n_pairs": 1000,
+  "metrics": {
+    "SSIM": 0.19006870251815677,
+    "PSNR": 14.129661980991248,
+    "FID": 90.77785332761323,
+    "Rave": 0.719178704307355
+  },
+  "Rave_components": {
+    "Rc": 0.8611521516756261,
+    "Rp": 0.5772052569390839
+  },
+  "diagnostics": {
+    "tissue_white_fraction": 0.00015878888230120764,
+    "tissue_white_evaluable_pairs": 1000,
+    "tissue_od": 0.1
+  }
+}
