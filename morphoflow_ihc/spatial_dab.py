@@ -1,6 +1,7 @@
 """Confidence-weighted local DAB targets for paired serial-section images."""
 
 from dataclasses import dataclass
+import math
 
 import torch
 import torch.nn.functional as F
@@ -126,6 +127,31 @@ def _alignment_confidence(correlations):
     return similarity, margin, confidence.clamp(0, 1)
 
 
+def _separated_alignment_confidence(correlations):
+    """Compare the best displacement with a distinct, spatially separated peak.
+
+    Adjacent offsets belong to the same broad correlation peak. Comparing
+    them makes smooth, unambiguous matches look uncertain. Repeated structures
+    outside the exclusion radius still compete with the best match.
+    """
+    count = correlations.shape[-1]
+    side = math.isqrt(count)
+    if side * side != count or side < 3:
+        return _alignment_confidence(correlations)
+    index = correlations.argmax(dim=-1)
+    positions = torch.arange(count, device=correlations.device)
+    radius = min(2, (side - 1) // 4)
+    distance = torch.maximum(
+        (positions // side - (index[..., None] // side)).abs(),
+        (positions % side - (index[..., None] % side)).abs(),
+    )
+    competitor = correlations.masked_fill(distance <= radius, -torch.inf).amax(dim=-1)
+    similarity = correlations.amax(dim=-1)
+    margin = (similarity - competitor).clamp_min(0)
+    confidence = similarity.clamp(0, 1) * (-torch.expm1(-margin / _ALIGNMENT_TEMPERATURE))
+    return similarity, margin, confidence.clamp(0, 1)
+
+
 def _tile_correlations(source, target, origins, tile, margin):
     """Centered cosine at every pooled displacement, in row-major (dy, dx) order."""
     def tiles(image):
@@ -210,7 +236,10 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             cols = cols.expand(-1, inner, inner)
             base_indices = (rows * width + cols).reshape(len(origins), -1)
             correlations = _tile_correlations(source, target, origins, tile, margin)
-            tile_similarity, tile_margin, tile_confidence = _alignment_confidence(correlations)
+            confidence_fn = (_separated_alignment_confidence
+                             if cfg.dab_alignment_confidence_mode == "separated_peak"
+                             else _alignment_confidence)
+            tile_similarity, tile_margin, tile_confidence = confidence_fn(correlations)
             # Fisher z separates near-perfect peaks from adjacent offsets made
             # similar by filtering, while weak correlations stay near their
             # original values. Confidence still uses the raw cosine scores.
@@ -242,7 +271,8 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             weighted_xy = expected_xy.transpose(1, 2)[..., None] * weighted_confidence[:, None]
             motion.scatter_add_(2, destinations.expand(-1, 2, -1), weighted_xy.flatten(2))
             motion = (motion / confidence_sum.clamp_min(1e-8)).reshape(batch, 2, height, width)
-            if getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure"}:
+            if (getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure"}
+                    or cfg.dab_alignment_confidence_mode == "separated_peak"):
                 # A tiny nonzero confidence must not apply a full displacement:
                 # the weighted average above otherwise cancels the confidence.
                 # Uncertain tiles stay close to the original paired coordinates.
