@@ -29,6 +29,37 @@ def test_local_shift_does_not_make_wrong_structure_free():
     assert _local_shift_structure_distance(shifted, target).mean() < _local_shift_structure_distance(stripe, target).mean()
 
 
+def test_offset_loop_matches_batched_values_and_gradients():
+    import torch.nn.functional as F
+    from morphoflow_ihc.spatial_dab import _structure_derivatives
+
+    torch.manual_seed(33)
+    predicted = torch.rand(2, 1, 19, 23, requires_grad=True)
+    target = torch.rand(2, 1, 19, 23, requires_grad=True)
+    pf = torch.cat((predicted, _structure_derivatives(predicted)), dim=1)
+    tf = torch.cat((target, _structure_derivatives(target)), dim=1)
+    padded = F.pad(tf, (2,) * 4, mode="replicate")
+    offsets = [(dy, dx) for dy in (-2, 0, 2) for dx in (-2, 0, 2)]
+    shifted = torch.cat([padded[..., 2+dy:21+dy, 2+dx:25+dx] for dy, dx in offsets])
+    residual = pf.repeat(9, 1, 1, 1) - shifted
+    energy = residual[:, :5].square().sum(1, keepdim=True) + 2 * residual[:, 5:].square()
+    costs = F.avg_pool2d(energy / (torch.sqrt(1 + energy) + 1), 5, 1, 2, count_include_pad=False)
+    costs = costs.reshape(9, 2, 1, 19, 23)
+    y = torch.arange(19).view(1, 1, 19, 1)
+    x = torch.arange(23).view(1, 1, 1, 23)
+    reference = torch.stack([
+        (costs[i] + 0.001 * (dy*dy + dx*dx) / 4).masked_fill(
+            ~((y+dy >= 0) & (y+dy < 19) & (x+dx >= 0) & (x+dx < 23)), torch.inf
+        ) for i, (dy, dx) in enumerate(offsets)
+    ]).amin(0)
+    actual = _local_shift_structure_distance(predicted, target)
+    torch.testing.assert_close(actual, reference)
+    g1 = torch.autograd.grad(actual.mean(), (predicted, target), retain_graph=True)
+    g2 = torch.autograd.grad(reference.mean(), (predicted, target))
+    for a, b in zip(g1, g2):
+        torch.testing.assert_close(a, b, atol=1e-7, rtol=1e-5)
+
+
 def test_local_shift_configuration_requires_stain_space():
     cfg = Config(flow_space="stain", spatial_dab_metric="od_local_shift")
     assert cfg.spatial_dab_metric == "od_local_shift"
