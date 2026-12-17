@@ -124,8 +124,8 @@ class Config:
             raise ValueError("Spatial DAB supervision requires stain-space generation")
         if self.flow_dab_spatial_weight and self.flow_dab_mass_weight:
             raise ValueError("Choose one of the spatial and global DAB endpoint objectives")
-        if self.spatial_dab_metric not in {"linear", "log_relative", "od_structure"}:
-            raise ValueError("spatial_dab_metric must be linear, log_relative or od_structure")
+        if self.spatial_dab_metric not in {"linear", "log_relative", "od_structure", "od_local_shift"}:
+            raise ValueError("Unknown spatial_dab_metric")
         if self.spatial_dab_metric != "linear" and self.flow_space != "stain":
             raise ValueError("Relative spatial DAB supervision requires stain-space flow")
         if (type(self.dab_alignment_max_shift) is not int or self.dab_alignment_max_shift % 2
