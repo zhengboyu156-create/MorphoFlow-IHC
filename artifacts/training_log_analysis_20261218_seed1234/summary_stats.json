@@ -1,0 +1,28 @@
+{
+  "records": 466,
+  "min_step": 1,
+  "max_step": 232100,
+  "epoch_range": [
+    0.00021542438604049978,
+    50.0
+  ],
+  "kl_gt_005": 18,
+  "kl_gt_01": 5,
+  "kl_max": 0.31193995475769043,
+  "kl_max_step": 138000,
+  "kl_gt_02": 2,
+  "reward_delta_negative": 162,
+  "reward_delta_fraction_negative": 0.34763948497854075,
+  "reward_delta_mean": 0.015224449048738112,
+  "reward_delta_median": 0.008212119340896606,
+  "alignment_confident_fraction_nonzero": 0,
+  "alignment_confidence_median": 0.012998702935874462,
+  "gen_skips": 0,
+  "critic_skips": 0,
+  "gen_nonfinite": 0,
+  "critic_nonfinite": 0,
+  "max_flow_loss": 1.0697027444839478,
+  "max_nce_loss": 2.262082815170288,
+  "max_critic_loss": 1.3325225114822388,
+  "max_adv_loss": 1.5714590549468994
+}

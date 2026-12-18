@@ -1,0 +1,172 @@
+{
+  "experiment": "MorphoFlow-IHC spatial DAB sensitivity, seed 1234",
+  "run_directory_original": "D:\\2222\\formal_mist_her2_spatial_dab_sensitivity_seed1234_from_scratch_20261216",
+  "training_status": "completed_target_reached",
+  "epochs": 50,
+  "target_groups": 232100,
+  "observed_final_groups": 232100,
+  "train_pairs": 4642,
+  "seed": 1234,
+  "precision": "torch.float32",
+  "tf32": false,
+  "comparison_protocol": "maps-mist-her2-v1",
+  "schedule": "joint_flow_ppo_each_batch_v1",
+  "augmentation": "paired-native-random-crop-horizontal-flip",
+  "effective_config_sha256": "2a2395810da6fc657af0eb6defe7910891ebc5a17444536aff642fce74526d9c",
+  "effective_config": {
+    "action_std": 0.2,
+    "action_step": 2,
+    "adversarial_objective": "non_saturating",
+    "adversarial_weight": 1.0,
+    "align_auxiliary_gradients": true,
+    "antialias_filter": "binomial3",
+    "antialias_resampling": true,
+    "auxiliary_gradient_mode": "combined",
+    "channel_mult": [
+      1,
+      2,
+      2,
+      4
+    ],
+    "channels": 32,
+    "context": 128,
+    "critic_label_smoothing": 0.1,
+    "critic_lr": 0.0002,
+    "crop": 512,
+    "dab_alignment_max_shift": 16,
+    "dab_alignment_tile_size": 128,
+    "edge_aware_patchnce": true,
+    "flow_dab_mass_weight": 0.0,
+    "flow_dab_spatial_weight": 0.125,
+    "flow_lr": 0.0002,
+    "flow_objective": "phase_regional_od_expression",
+    "flow_region": 16,
+    "flow_space": "stain",
+    "intensity_weight": 0.2,
+    "markers": {
+      "HER2": 0.35
+    },
+    "min_reward_spread": 1e-05,
+    "morphology_channels": 64,
+    "morphology_width": 32,
+    "nce_negative_weighting": "uniform",
+    "nce_patches": 64,
+    "nce_temperature": 0.07,
+    "nce_weight": 1.0,
+    "ode_steps": 4,
+    "overlap": 64,
+    "patch_projection_dim": 128,
+    "pixel_size_um": 0.4661,
+    "policy_control_space": "dab_only",
+    "policy_counterfactual_estimator": "frozen_flow_cv",
+    "policy_counterfactual_sampling": "uniform",
+    "policy_dab_spatial_weight": 0.25,
+    "policy_field_mode": "regional",
+    "policy_reward_mode": "regional_mass",
+    "policy_sampling_ema_decay": 0.95,
+    "policy_sampling_uniform_mix": 0.1,
+    "policy_sensitivity_exact_probability": 0.25,
+    "policy_stain_gamut_guard": false,
+    "policy_total_correction_budget": true,
+    "policy_trajectory_mode": "full_path_counterfactual",
+    "ppo_clip": 0.15,
+    "region": 32,
+    "residual_blocks": 1,
+    "reward_region": 128,
+    "rl_lr": 1e-05,
+    "spatial_dab_metric": "linear",
+    "stain_d": [
+      0.268,
+      0.57,
+      0.776
+    ],
+    "stain_e": [
+      0.072,
+      0.99,
+      0.105
+    ],
+    "stain_h": [
+      0.65,
+      0.704,
+      0.286
+    ],
+    "stain_inward_gradient": true,
+    "stain_palette_constraint": false,
+    "stain_source_noise": 0.05,
+    "tissue_od": 0.1,
+    "trajectory_candidates": 4,
+    "velocity_limit": 1,
+    "velocity_rms_floor": 0.05
+  },
+  "run_metadata": {
+    "amp": "torch.float32",
+    "batch": 1,
+    "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+    "cache_manifest_sha256": "bd667a845ddf15071815c6f31a042d190abc353ecf2c14f5cfc5f6d8c6695571",
+    "comparison_protocol": "maps-mist-her2-v1",
+    "decay_epochs": 10,
+    "epochs": 50,
+    "full_path_ppo_update": "factorized_cellwise_credit_v1",
+    "objective": "ppo",
+    "policy_trajectory_mode": "full_path_counterfactual",
+    "policy_weight_decay": 0.0,
+    "schedule": "joint_flow_ppo_each_batch_v1",
+    "seed": 1234,
+    "tf32": false,
+    "train_pairs": 4642,
+    "training_augmentation": "paired-native-random-crop-horizontal-flip",
+    "training_manifest_sha256": "bba26774d5047b08607e592c7bd01055106174475e1ba7c82d76c67277098ff0"
+  },
+  "training_code_commit": "not recorded in captured training stdout logs",
+  "final_checkpoint": {
+    "original_path": "D:\\2222\\formal_mist_her2_spatial_dab_sensitivity_seed1234_from_scratch_20261216\\formal.pt",
+    "included_in_archive": false,
+    "sha256": "834e826563dd9c8a73573a1015e1b3119665396b0d8d92af06d5fbbad91ea270"
+  },
+  "archive_git_base_commit": "8214f4205b82fbe096ae4c08e3cc80ce9331df2d",
+  "uploaded_nonempty_stdout_logs": [
+    {
+      "file": "logs/resume_after_disconnect_step81500.stdout.log",
+      "bytes": 496763,
+      "sha256": "276bfca55540026ad1bc2e636441a954ba428862e509a08e5884abae6f330f50"
+    },
+    {
+      "file": "logs/resume_after_epoch09_comparison_step42000.stdout.log",
+      "bytes": 5539,
+      "sha256": "9762762d4a8f03d10bc25261a768773b2deaa4e5367082e7a9a4f53fc00019db"
+    },
+    {
+      "file": "logs/resume_after_eval_step38500.stdout.log",
+      "bytes": 22291,
+      "sha256": "ca0dec0049a612ba4b7d008a85f579ea73f0be4ece90f7cd78f6ef23ffd210aa"
+    },
+    {
+      "file": "logs/resume_after_pause_latest_step170500.stdout.log",
+      "bytes": 19464,
+      "sha256": "c27d09e42ce3b3bbd2bf8ccf2ec231eadbbc719d3e828b4aa23509b7ae6ed67e"
+    },
+    {
+      "file": "logs/resume_after_pause_step170000.stdout.log",
+      "bytes": 5614,
+      "sha256": "8de6faef75564592ee2bce376566b2bf9c3cfc8ded7a8f91bf5d10bd156a5769"
+    },
+    {
+      "file": "logs/resume_after_pause_step173500.stdout.log",
+      "bytes": 337686,
+      "sha256": "d14de5b474547dab809c46eb857132371bb6cef4f1890685ad62d2d1c0a97f8f"
+    },
+    {
+      "file": "logs/resume_after_pre_epoch09_images_step42500.stdout.log",
+      "bytes": 219909,
+      "sha256": "8fba9af87dc5e67ffcc6cb94cd673cfd537e021a4b8a2560a8f8a2648b63a48a"
+    },
+    {
+      "file": "logs/train.stdout.log",
+      "bytes": 219909,
+      "sha256": "46f18d8096cf2fa10e153d3fcf11a46354900ee7eba9ef6e20324337a3383e27"
+    }
+  ],
+  "stderr_logs": "all corresponding top-level stderr logs were zero bytes; omitted because Git does not preserve empty files",
+  "analysis_records_csv": "loss_curve_points.csv, 466 rows deduplicated by groups",
+  "weights_images_feature_arrays": "not included"
+}
