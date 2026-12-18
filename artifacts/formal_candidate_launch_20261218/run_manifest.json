@@ -22,9 +22,9 @@
   "command": "python -u -m morphoflow_ihc train-joint --maps-protocol --cache D:\\2222\\formal_mist_her2_ppo1_seed1234\\cache --config configs\\mist_her2_spatial_dab.json --output D:\\2222\\formal_mist_her2_spatial_dab_deferred_diag_seed1234_20261218\\joint.pt --device cuda --seed 1234 --batch 1 --workers 4 --amp fp32 --epochs 50 --no-time-limit --save-every 500 --retain-flow-activations 2",
   "pid": 25384,
   "launched": "2026-12-18T23:22:27.4912444+08:00",
-  "verified_update": 1,
+  "verified_update": 2500,
   "verified_epoch": 1,
-  "last_verified_at": "2026-12-18T23:24:55.2004311+08:00",
+  "last_verified_at": "2026-12-19T00:00:51.3994144+08:00",
   "startup_diagnostics": {
     "flow_loss": 0.709216833114624,
     "nce_loss": 2.262083053588867,
