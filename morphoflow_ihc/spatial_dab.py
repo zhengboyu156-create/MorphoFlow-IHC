@@ -36,6 +36,7 @@ class SpatialDABTarget:
     metric: str = "linear"
     ridge_min: torch.Tensor | None = None
     ridge_max: torch.Tensor | None = None
+    mass_targets: tuple[torch.Tensor, ...] | None = None
 
 
 def _tile_starts(length, tile, stride):
@@ -175,6 +176,39 @@ def _ridge_tolerant_distance(predicted, target, target_min, target_max):
     energy = 0.5 * (extra.square() + missing.square())
     tolerant = energy / (torch.sqrt(1 + energy) + 1)
     return 0.25 * _ridge_structure_distance(predicted - target) + 0.75 * tolerant
+
+
+def _mass_grids(height, width):
+    # Coarse regional means plus the whole crop, in pooled (2 px) coordinates.
+    return tuple(dict.fromkeys(((max(1, height // 8), max(1, width // 8)),
+                                (max(1, height // 32), max(1, width // 32)), (1, 1))))
+
+
+def _mass_levels(level):
+    return tuple(torch.log1p(F.adaptive_avg_pool2d(level.clamp_min(0), size) / 0.1)
+                 for size in _mass_grids(*level.shape[-2:]))
+
+
+def _mass_distance_map(predicted, target_levels):
+    """Nonnegative dense map whose sum is the mean multiscale log-mass error.
+
+    Log scaling retains absolute OD calibration relative to the marker scale
+    while giving low-expression regions a finite denominator.
+    """
+    height, width = predicted.shape[-2:]
+    errors = []
+    for size, target in zip(_mass_grids(height, width), target_levels):
+        residual = torch.log1p(F.adaptive_avg_pool2d(predicted.clamp_min(0), size) / 0.1) - target
+        energy = residual.square()
+        error = energy / (torch.sqrt(1 + energy) + 1)
+        dense = F.interpolate(error, size=(height, width), mode="nearest")
+        # Nearest interpolation can give unequal cell areas for odd shapes.
+        # Normalize each image to retain the original coarse-grid mean.
+        mean = dense.mean(dim=(-2, -1), keepdim=True)
+        coarse_mean = error.mean(dim=(-2, -1), keepdim=True)
+        dense = dense * (coarse_mean / mean.clamp_min(1e-12))
+        errors.append(dense)
+    return torch.stack(errors).mean(0) / (height * width)
 
 
 def _alignment_confidence(correlations):
@@ -339,7 +373,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             weighted_xy = expected_xy.transpose(1, 2)[..., None] * weighted_confidence[:, None]
             motion.scatter_add_(2, destinations.expand(-1, 2, -1), weighted_xy.flatten(2))
             motion = (motion / confidence_sum.clamp_min(1e-8)).reshape(batch, 2, height, width)
-            if (getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure", "od_local_shift"}
+            if (getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure", "od_local_shift", "od_ridge_mass"}
                     or cfg.dab_alignment_confidence_mode == "separated_peak"):
                 # A tiny nonzero confidence must not apply a full displacement:
                 # the weighted average above otherwise cancels the confidence.
@@ -363,7 +397,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         # trusted rather than rejecting the tile from supervision.
         weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
         metric = getattr(cfg, "spatial_dab_metric", "linear")
-        if metric == "od_ridge":
+        if metric in {"od_ridge", "od_ridge_mass"}:
             # Cache target statistics once for both Flow and PPO.
             weights = _ridge_weights(dab, scale, weights)
             ridge_min, ridge_max = _local_extrema(dab / scale.clamp_min(1e-6))
@@ -372,6 +406,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
                 confidence, dab, None, None, margin, shift_xy,
                 tile_shifts, tile_similarity, tile_margin, tile_boundary_mass,
                 tile_confidence, tile_origins, metric, ridge_min, ridge_max,
+                _mass_levels(dab / scale.clamp_min(1e-6)) if metric == "od_ridge_mass" else None,
             )
         comparison_confidence = _binomial_blur(confidence, passes=1).clamp(0, 1)
         if metric in {"log_relative", "od_structure", "od_local_shift"}:
@@ -420,7 +455,7 @@ def spatial_dab_error_map(predicted_dab, target):
                 _comparison_level(target.dab, target.scale, "od_local_shift"),
             ) * target.weights
 
-        if getattr(target, "metric", "linear") == "od_ridge":
+        if getattr(target, "metric", "linear") in {"od_ridge", "od_ridge_mass"}:
             # Keep narrow structures in the target. Errors outside ridges
             # remain supervised to penalize spurious brown staining.
             scale = target.scale.clamp_min(1e-6)
@@ -428,7 +463,11 @@ def spatial_dab_error_map(predicted_dab, target):
             lo, hi = target.ridge_min, target.ridge_max
             if lo is None or hi is None:
                 lo, hi = _local_extrema(level)
-            return _ridge_tolerant_distance(predicted / scale, level, lo, hi) * target.weights
+            structure = _ridge_tolerant_distance(predicted / scale, level, lo, hi) * target.weights
+            if target.metric == "od_ridge_mass":
+                levels = target.mass_targets or _mass_levels(level)
+                return structure + _mass_distance_map(predicted / scale, levels)
+            return structure
         # Confidence changes tolerance, never whether a region is supervised.
         # The opt-in metric retains one more level of membrane detail.
         metric = getattr(target, "metric", "linear")
