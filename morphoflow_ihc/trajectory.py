@@ -1,6 +1,6 @@
 """Paired RGB flow reward and one-step group PPO."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import copy
 import math
 
@@ -325,6 +325,8 @@ class CounterfactualSample:
     exact_probability: float = 1.0
     exact_advantage: torch.Tensor | None = None
     exact_quality: torch.Tensor | None = None
+    kl_observations: torch.Tensor | None = None
+    kl_means: torch.Tensor | None = None
 
 
 def counterfactual_probabilities(cfg, second_moments=None):
@@ -539,6 +541,11 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         quality_weights.append(quality)
 
     if sample is not None:
+        if cfg.policy_kl_scope == "rollout_max":
+            # The rollout already evaluated every state. Only the inexpensive
+            # policy head is replayed during the line search.
+            sample = replace(sample, kl_observations=torch.cat(observations),
+                             kl_means=torch.cat(means))
         # Preserve a leading step axis of length one for the PPO updater.
         observations = [observations[sample.step]]
         means = [means[sample.step]]
@@ -634,14 +641,14 @@ def _regional_mass_distance_map(predicted_amounts, target_amounts, valid, scale,
     scale = scale.float().clamp_min(1e-8)
     phase_count = max(1, len(predicted_amounts))
     for predicted, target, area in zip(predicted_amounts, target_amounts, valid):
-        total_area = area.flatten(1).sum(1).view(batch, 1, 1, 1).clamp_min(1e-8)
+        total_area = area.flatten(1).sum(1).clamp_min(1e-8)
         error = (predicted - target).square() / (predicted + target + scale)
         grid_error = error * area
-        phase_distance = grid_error.flatten(1).sum(1) / total_area.flatten(1).squeeze(1)
+        phase_distance = grid_error.flatten(1).sum(1) / total_area
         phase_distance = phase_distance / scale.flatten(1).squeeze(1) / phase_count
         dense = F.interpolate(grid_error, size=image_size, mode="bilinear", align_corners=False)
         dense_sum = dense.flatten(1).sum(1).view(batch, 1, 1, 1).clamp_min(1e-12)
-        contribution += dense * (phase_distance / dense_sum)
+        contribution += dense * (phase_distance[:, None, None, None] / dense_sum)
     return contribution
 
 
@@ -926,11 +933,12 @@ def collect(model, policy, he, reference, marker, *, direct=False, paired_target
 def action_kl(policy, observation, old_mean, cfg):
     with torch.no_grad():
         delta = policy_mean_action(policy, observation, cfg).float() - old_mean
-        return (delta.square() / (2 * cfg.action_std ** 2)).flatten(1).sum(1).mean()
+        joint = (delta.square() / (2 * cfg.action_std ** 2)).flatten(1).sum(1)
+        return joint.amax() if cfg.policy_kl_scope == "rollout_max" else joint.mean()
 
 
 def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg):
-    """Limit the mean joint Gaussian KL to the rollout policy when configured.
+    """Limit the configured joint Gaussian KL statistic to the rollout policy when configured.
 
     Adam proposes one update. Backtracking scales that parameter displacement
     and keeps the proposed Adam moments for an accepted step. A failed search
@@ -1170,6 +1178,16 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
                       "counterfactual_importance_weight": importance})
     flat_obs = observations.reshape(-1, *observations.shape[2:])
     flat_means = old_means.reshape(-1, *old_means.shape[2:]).detach()
+    kl_obs, kl_means = flat_obs, flat_means
+    if cfg.policy_kl_scope == "rollout_max":
+        if sample is not None:
+            kl_obs, kl_means = sample.kl_observations, sample.kl_means
+            count = cfg.ode_steps * observations.shape[1]
+            if (kl_obs is None or kl_means is None
+                    or kl_obs.shape != (count, *flat_obs.shape[1:])
+                    or kl_means.shape != (count, *flat_means.shape[1:])):
+                raise ValueError("Missing full rollout KL observations or means")
+        stats["kl_observation_count"] = kl_obs.shape[0]
     flat_actions = actions.reshape(-1, *actions.shape[2:])
     flat_log_prob = old_log_prob.reshape(-1, *old_log_prob.shape[2:])
     flat_advantages = weighted_advantages.reshape(-1, *weighted_advantages.shape[2:])
@@ -1216,7 +1234,7 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
         loss.backward()
         torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
         kl, proposed, scale, accepted = _bounded_policy_step(
-            policy, optimizer, flat_obs, flat_means, cfg
+            policy, optimizer, kl_obs, kl_means, cfg
         )
         stats["policy_loss"] = loss.item()
         _record_kl_step(stats, kl, proposed, scale, accepted)

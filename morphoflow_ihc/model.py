@@ -537,6 +537,9 @@ class StainFlow(nn.Module):
                     )
             estimated_dab = rgb_to_dab(generated, self.cfg, inward_gradient=self.cfg.stain_inward_gradient)
             local_error = spatial_dab_error(estimated_dab, local_target).mean()
+            if self.cfg.spatial_dab_metric == "od_contour":
+                # Keep the stochastic bridge visible separately from endpoint DAB.
+                diagnostics = diagnostics | {"flow_bridge_loss": flow_loss.detach().item()}
             flow_loss = flow_loss + self.cfg.flow_dab_spatial_weight * local_error
             diagnostics = diagnostics | {
                 "flow_local_dab_loss": local_error.detach().item(),

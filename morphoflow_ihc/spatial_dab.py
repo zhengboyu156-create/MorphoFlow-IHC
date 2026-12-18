@@ -37,6 +37,7 @@ class SpatialDABTarget:
     ridge_min: torch.Tensor | None = None
     ridge_max: torch.Tensor | None = None
     mass_targets: tuple[torch.Tensor, ...] | None = None
+    contour: torch.Tensor | None = None
 
 
 def _tile_starts(length, tile, stride):
@@ -211,6 +212,72 @@ def _mass_distance_map(predicted, target_levels):
     return torch.stack(errors).mean(0) / (height * width)
 
 
+def _contour_features(level):
+    """Local OD structure tensor. Opposite gradients give the same orientation."""
+    # Average opposite one-sided outer products. Squaring before averaging
+    # retains alternating stripes that centered derivatives would cancel.
+    padded = F.pad(level, (1, 1, 1, 1), mode="replicate")
+    left = level - padded[..., 1:-1, :-2]
+    right = padded[..., 1:-1, 2:] - level
+    up = level - padded[..., :-2, 1:-1]
+    down = padded[..., 2:, 1:-1] - level
+    xx = 0.5 * (left.square() + right.square())
+    yy = 0.5 * (up.square() + down.square())
+    xy = 0.25 * (left + right) * (up + down)
+    tensor = torch.cat((xx, yy, math.sqrt(2) * xy), dim=1)
+    tensor = tensor * torch.rsqrt(xx + yy + 0.01)
+    return F.avg_pool2d(tensor, 5, 1, 2, count_include_pad=False)
+
+
+def _contour_levels(level):
+    """Overlapping means at 16 and 64 input pixels plus the full crop."""
+    positive = level.clamp_min(0)
+    for side in (8, 32):
+        if min(level.shape[-2:]) > side:
+            yield F.avg_pool2d(positive, side, side // 2, side // 2, count_include_pad=False)
+    yield positive.mean((-2, -1), keepdim=True)
+
+
+def _depth_transform(x):
+    # Retain low-OD sensitivity without a vanishing slope for deep staining.
+    return torch.log1p(10 * x) + 0.5 * x
+
+
+def _contour_error(predicted, target, *, dense):
+    """One shared endpoint distance for Flow and spatial PPO credit."""
+    level = predicted / target.scale.clamp_min(1e-6)
+    ref = target.comparison_dab
+    if target.contour is None or target.mass_targets is None:
+        raise ValueError("Contour metric requires cached structure and depth targets")
+    mismatch = (_contour_features(level) - target.contour).square().sum(1, keepdim=True)
+    # Low certainty relies on a local range plus a neighborhood tensor.
+    # High certainty shifts the intensity comparison toward exact locations.
+    lo, hi = _local_extrema(level)
+    extra = (level - target.ridge_max).relu() + (target.ridge_min - level).relu()
+    missing = (ref - hi).relu() + (lo - ref).relu()
+    envelope = 0.5 * (extra.square() + missing.square())
+    energy = mismatch + torch.lerp(envelope, (level - ref).square(), target.confidence)
+    local = target.weights * (energy / (torch.sqrt(1 + energy) + 1))
+    output = local if dense else local.flatten(1).sum(1)
+    for amount, reference in zip(_contour_levels(level), target.mass_targets, strict=True):
+        square = (_depth_transform(amount) - reference).square()
+        error = square / (torch.sqrt(1 + square) + 1)
+        average = error.mean((-2, -1), keepdim=True) / len(target.mass_targets)
+        if dense:
+            # Bilinear interpolation avoids credit jumps at cell boundaries.
+            # Normalize each scale so the map sums to the scalar loss.
+            if error.shape[-2:] == (1, 1):
+                contribution = average / (level.shape[-2] * level.shape[-1])
+            else:
+                field = F.interpolate(error, level.shape[-2:], mode="bilinear", align_corners=False)
+                total = field.sum((-2, -1), keepdim=True)
+                contribution = field * (average / total.clamp_min(torch.finfo(field.dtype).tiny))
+        else:
+            contribution = average.flatten()
+        output = output + contribution
+    return output
+
+
 def _alignment_confidence(correlations):
     """Return peak similarity, peak margin, and a continuous match confidence.
 
@@ -339,7 +406,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             base_indices = (rows * width + cols).reshape(len(origins), -1)
             correlations = _tile_correlations(source, target, origins, tile, margin)
             confidence_fn = (_separated_alignment_confidence
-                             if cfg.dab_alignment_confidence_mode == "separated_peak"
+                             if cfg.dab_alignment_confidence_mode in {"separated_peak", "reciprocal_peak"}
                              else _alignment_confidence)
             tile_similarity, tile_margin, tile_confidence = confidence_fn(correlations)
             # Fisher z separates near-perfect peaks from adjacent offsets made
@@ -355,6 +422,18 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             # The peak may be censored at the edge of the search range.
             tile_confidence = tile_confidence * (1 - 0.5 * tile_boundary_mass)
             expected_xy = probabilities @ offsets_xy
+            if cfg.dab_alignment_confidence_mode == "reciprocal_peak":
+                # Independently match IHC to H&E. Opposite offsets must agree
+                # before the estimated displacement can move a target.
+                reverse = _tile_correlations(target, source, origins, tile, margin)
+                _, _, reverse_confidence = confidence_fn(reverse)
+                reverse_probs = torch.softmax(
+                    torch.atanh(reverse.clamp(-limit, limit)) / _ALIGNMENT_TEMPERATURE, dim=-1)
+                reverse_xy = reverse_probs @ offsets_xy
+                reverse_confidence = reverse_confidence * (1 - 0.5 * reverse_probs[..., boundary].sum(-1))
+                cycle = (expected_xy + reverse_xy).square().sum(-1)
+                tile_confidence = torch.minimum(tile_confidence, reverse_confidence) / (1 + cycle)
+                expected_xy = 0.5 * (expected_xy - reverse_xy)
 
             window = _raised_cosine(inner, inner, he.device).reshape(1, 1, -1)
             support = window.expand(batch, len(origins), -1)
@@ -373,8 +452,8 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             weighted_xy = expected_xy.transpose(1, 2)[..., None] * weighted_confidence[:, None]
             motion.scatter_add_(2, destinations.expand(-1, 2, -1), weighted_xy.flatten(2))
             motion = (motion / confidence_sum.clamp_min(1e-8)).reshape(batch, 2, height, width)
-            if (getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure", "od_local_shift", "od_ridge_mass"}
-                    or cfg.dab_alignment_confidence_mode == "separated_peak"):
+            if (getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure", "od_local_shift", "od_ridge_mass", "od_contour"}
+                    or cfg.dab_alignment_confidence_mode in {"separated_peak", "reciprocal_peak"}):
                 # A tiny nonzero confidence must not apply a full displacement:
                 # the weighted average above otherwise cancels the confidence.
                 # Uncertain tiles stay close to the original paired coordinates.
@@ -397,6 +476,18 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         # trusted rather than rejecting the tile from supervision.
         weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
         metric = getattr(cfg, "spatial_dab_metric", "linear")
+        if metric == "od_contour":
+            level = dab / scale.clamp_min(1e-6)
+            lo, hi = _local_extrema(level)
+            # No target-dependent ridge boost for isolated brown spots.
+            return SpatialDABTarget(
+                dab, unregistered_dab, weights, confidence, scale,
+                confidence, level, None, None, margin, shift_xy,
+                tile_shifts, tile_similarity, tile_margin, tile_boundary_mass,
+                tile_confidence, tile_origins, metric, lo, hi,
+                tuple(_depth_transform(x) for x in _contour_levels(level)),
+                _contour_features(level),
+            )
         if metric in {"od_ridge", "od_ridge_mass"}:
             # Cache target statistics once for both Flow and PPO.
             weights = _ridge_weights(dab, scale, weights)
@@ -438,8 +529,8 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
 def spatial_dab_error_map(predicted_dab, target):
     """Return a shift-tolerant local DAB depth-and-structure error map.
 
-    Registration confidence selects how much of the sharper versus softer
-    paired structure is compared. It never gates the error to zero, so an
+    For blur-based modes registration confidence selects sharper versus softer
+    paired structure. Contour mode blends exact and local-range intensity. It never gates the error to zero, so an
     ambiguous tile retains fine-scale supervision instead of falling back to
     only a regional mean and standard deviation.
     """
@@ -447,6 +538,8 @@ def spatial_dab_error_map(predicted_dab, target):
         predicted = F.avg_pool2d(predicted_dab.float(), _STRIDE)
         if predicted.shape != target.dab.shape:
             raise ValueError("Predicted and paired DAB maps must have matching geometry")
+        if getattr(target, "metric", "linear") == "od_contour":
+            return _contour_error(predicted, target, dense=True)
         if getattr(target, "metric", "linear") == "od_local_shift":
             # Do not blur away membrane structure merely because cross-stain
             # registration is uncertain. Allow only bounded local shifts.
@@ -517,4 +610,10 @@ def spatial_dab_error_map(predicted_dab, target):
 
 def spatial_dab_error(predicted_dab, target):
     """Return balanced per-image local DAB error in marker OD units."""
+    if getattr(target, "metric", "linear") == "od_contour":
+        with torch.autocast(predicted_dab.device.type, enabled=False):
+            predicted = F.avg_pool2d(predicted_dab.float(), _STRIDE)
+            if predicted.shape != target.dab.shape:
+                raise ValueError("Predicted and paired DAB maps must have matching geometry")
+            return _contour_error(predicted, target, dense=False)
     return spatial_dab_error_map(predicted_dab, target).flatten(1).sum(1)

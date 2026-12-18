@@ -86,6 +86,7 @@ class Config:
     ppo_clip: float = 0.15
     # Mean joint Gaussian KL against the rollout policy. None preserves legacy updates.
     policy_target_kl: float | None = None
+    policy_kl_scope: str = "sample_mean"
     flow_lr: float = 0.0002
     rl_lr: float = 0.00001
 
@@ -124,7 +125,7 @@ class Config:
             raise ValueError("Spatial DAB supervision requires stain-space generation")
         if self.flow_dab_spatial_weight and self.flow_dab_mass_weight:
             raise ValueError("Choose one of the spatial and global DAB endpoint objectives")
-        if self.spatial_dab_metric not in {"linear", "log_relative", "od_structure", "od_local_shift", "od_ridge", "od_ridge_mass"}:
+        if self.spatial_dab_metric not in {"linear", "log_relative", "od_structure", "od_local_shift", "od_ridge", "od_ridge_mass", "od_contour"}:
             raise ValueError("Unknown spatial_dab_metric")
         if self.spatial_dab_metric != "linear" and self.flow_space != "stain":
             raise ValueError("Relative spatial DAB supervision requires stain-space flow")
@@ -134,7 +135,7 @@ class Config:
         if (type(self.dab_alignment_tile_size) is not int or self.dab_alignment_tile_size < 16
                 or self.dab_alignment_tile_size % 8):
             raise ValueError("dab_alignment_tile_size must be a multiple of 8 and at least 16 pixels")
-        if self.dab_alignment_confidence_mode not in {"adjacent_peak", "separated_peak"}:
+        if self.dab_alignment_confidence_mode not in {"adjacent_peak", "separated_peak", "reciprocal_peak"}:
             raise ValueError("Unknown DAB alignment confidence mode")
         if (self.flow_region < flow_stride or self.flow_region > self.crop
                 or self.crop % self.flow_region or self.flow_region % flow_stride):
@@ -258,6 +259,11 @@ class Config:
                 isinstance(self.policy_target_kl, bool) or not math.isfinite(self.policy_target_kl)
                 or self.policy_target_kl <= 0):
             raise ValueError("policy_target_kl must be finite and positive or null")
+        if self.policy_kl_scope not in {"sample_mean", "rollout_max"}:
+            raise ValueError("Unknown policy KL scope")
+        if self.policy_kl_scope == "rollout_max" and (
+                self.policy_target_kl is None or self.policy_trajectory_mode != "full_path_counterfactual"):
+            raise ValueError("rollout_max requires full-path PPO with a KL target")
         for name in ("stain_h", "stain_e", "stain_d"):
             vector = tuple(getattr(self, name))
             if len(vector) != 3 or any(not math.isfinite(v) or v < 0 for v in vector) or not sum(vector):

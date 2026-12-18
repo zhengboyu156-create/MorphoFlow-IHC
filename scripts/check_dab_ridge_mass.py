@@ -15,8 +15,8 @@ from morphoflow_ihc.trajectory import rgb_to_dab
 
 def check(cache, config, count=4, seed=1234, device="cpu"):
     cfg = read_config(config)
-    if cfg.spatial_dab_metric != "od_ridge_mass" or cfg.dab_alignment_max_shift == 0:
-        raise ValueError("Use the ridge-mass profile with alignment enabled")
+    if cfg.spatial_dab_metric not in {"od_ridge_mass", "od_contour"} or cfg.dab_alignment_max_shift == 0:
+        raise ValueError("Use the ridge-mass or contour profile with alignment enabled")
     dataset = IHCCrops(cache, cfg, maps_native_size=(1024, 1024))
     if not 1 <= count <= len(dataset):
         raise ValueError("Count must be within the training-cache size")
