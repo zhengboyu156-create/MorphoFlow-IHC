@@ -1,0 +1,5 @@
+﻿run,mode,wall_seconds,groups,checkpoint_sha256,flow_loss,nce_loss,critic_loss,generator_adversarial_loss,kl,stderr_bytes
+baseline_separate,separate,99.212,100,7647246b8b66468f8fca5ab040b6e8a2eb6661bb7b98a55a5e5f461ec6f990e4,,,,,,0
+batched,batched,88.543,100,2987f6b0a99a37400bd9fe129995d971e0d1c6ff56f16320cd790030eccd4c20,,,,,,0
+batched_repeat,batched,88.085,100,1df6073b7c6f84abea6740412f38d6019df470fe560a67c7643da5a7feee09eb,,,,,,0
+baseline_repeat,separate,88.0,100,30e52cbedde78b8bdf5ecb8e5ceaaea9d839969b58c6ad011364b04245c45a65,,,,,,0

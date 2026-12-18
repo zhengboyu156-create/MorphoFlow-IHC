@@ -1,0 +1,4 @@
+Commit tested: 7821760cac7bf0362194cbbfab0d90b147797265
+Command: E:\anaconda3\python.exe -m pytest -q tests/test_reciprocal_batch.py tests/test_contour_pilot.py tests/test_dab_ridge_mass.py
+Result: 21 passed in 3.55s
+Scope: focused CPU regression tests only. The branch report records 264 total tests, which were not rerun as a full suite in this GPU comparison.
