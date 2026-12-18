@@ -1150,27 +1150,27 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
         scale = advantages.abs().amax(dim=(0, 2, 3, 4), keepdim=True).clamp_min(1e-8)
         weighted_advantages = (advantages / scale).clamp(-1, 1)
     sample_weights = signal_weights * quality_weights[:, :, None, None, None]
-    informative = advantages.abs() >= cfg.min_reward_spread
+    absolute_advantages = advantages.abs()
+    informative = absolute_advantages >= cfg.min_reward_spread
     informative_by_image = informative.flatten(2).any(-1)
-    stats = {
-        "reward": baselines.mean().item(),
-        "spread": advantages.abs().mean().item(),
-        "spread_median": advantages.abs().median().item(),
-        "signal_fraction": informative.float().mean().item(),
-        "groups_with_any_signal": int(informative_by_image.any(dim=0).sum().item()),
-        "candidate0_win_rate": (
-            advantages.mean(dim=(2, 3, 4)) > 0
-        ).float().mean().item(),
-        "counterfactual_loo_advantage": advantages.mean(dim=(2, 3, 4)).mean().item(),
-        "counterfactual_loo_advantage_abs": advantages.abs().mean().item(),
-        "spatial_advantage_positive_fraction": (advantages > 0).float().mean().item(),
-        "spatial_advantage_abs_mean": advantages.abs().mean().item(),
-        "mean_soft_quality_weight": float(quality_weights.mean()),
-        "accepted": 0,
-        "policy_loss": 0.0,
-        "kl": 0.0,
-        "kl_rejected_passes": 0,
-    }
+    # Fetch logging-only scalars together to avoid a CUDA synchronization per
+    # field. These reductions do not participate in the PPO objective.
+    summaries = torch.stack((
+        baselines.mean(), absolute_advantages.mean(), absolute_advantages.median(),
+        informative.float().mean(), informative_by_image.any(dim=0).sum().float(),
+        (advantages.mean(dim=(2, 3, 4)) > 0).float().mean(),
+        advantages.mean(dim=(2, 3, 4)).mean(), absolute_advantages.mean(),
+        (advantages > 0).float().mean(), absolute_advantages.mean(),
+        quality_weights.mean(),
+    )).detach().cpu().tolist()
+    names = ("reward", "spread", "spread_median", "signal_fraction",
+             "groups_with_any_signal", "candidate0_win_rate",
+             "counterfactual_loo_advantage", "counterfactual_loo_advantage_abs",
+             "spatial_advantage_positive_fraction", "spatial_advantage_abs_mean",
+             "mean_soft_quality_weight")
+    stats = dict(zip(names, summaries))
+    stats["groups_with_any_signal"] = int(stats["groups_with_any_signal"])
+    stats.update({"accepted": 0, "policy_loss": 0.0, "kl": 0.0, "kl_rejected_passes": 0})
     importance = 1.0 if sample is None else 1.0 / (sample.steps * sample.probability)
     if sample is not None:
         stats.update({"sampled_counterfactual_step": sample.step,

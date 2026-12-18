@@ -373,7 +373,7 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         with precision(he.device, amp), model.retain_flow_activations(retain_flow_activations):
             flow_loss, nce_loss, fake, loss_diagnostics = model.losses(
                 image, he, marker, policy=policy, return_diagnostics=True,
-                paired_targets=paired_targets, bridge=bridge,
+                paired_targets=paired_targets, bridge=bridge, defer_diagnostics=True,
             )
             if critic_enabled:
                 real_logits = model.critic(model.critic_reference(image), marker)
@@ -487,8 +487,16 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         if policy is not None:
             for parameter, requires_grad in zip(policy.parameters(), policy_grad_state):
                 parameter.requires_grad_(requires_grad)
-    stats = {**loss_diagnostics, "flow_loss": flow_loss.item(), "nce_loss": nce_loss.item(),
-             "critic_loss": critic_loss.item(), "adversarial_loss": adversarial_loss.item(),
+    # Transfer scalar diagnostics in one operation. Per-field .item() calls
+    # serialize the CUDA stream even on steps that are not printed.
+    scalar_stats = {**loss_diagnostics, "flow_loss": flow_loss.detach(),
+                    "nce_loss": nce_loss.detach(), "critic_loss": critic_loss.detach(),
+                    "adversarial_loss": adversarial_loss.detach()}
+    tensor_keys = [key for key, value in scalar_stats.items() if isinstance(value, torch.Tensor)]
+    if tensor_keys:
+        values = torch.stack([scalar_stats[key].reshape(()) for key in tensor_keys]).cpu().tolist()
+        scalar_stats.update(zip(tensor_keys, values))
+    stats = {**scalar_stats,
              "critic_update_skipped": critic_update_skipped,
              "generator_update_skipped": generator_update_skipped,
              "gradient_alignment_fallback": alignment_fallback,

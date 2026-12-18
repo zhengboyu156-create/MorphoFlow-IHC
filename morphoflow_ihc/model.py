@@ -514,7 +514,7 @@ class StainFlow(nn.Module):
         return flow_loss, target, flow_diagnostics
 
     def losses(self, image, he, marker, policy=None, *, return_diagnostics=False,
-               paired_targets=None, bridge=None):
+               paired_targets=None, bridge=None, defer_diagnostics=False):
         if bridge is None:
             bridge = self.bridge_loss(image, he, marker)
         flow_loss, target, flow_diagnostics = bridge
@@ -537,24 +537,30 @@ class StainFlow(nn.Module):
                     )
             estimated_dab = rgb_to_dab(generated, self.cfg, inward_gradient=self.cfg.stain_inward_gradient)
             local_error = spatial_dab_error(estimated_dab, local_target).mean()
+            # Training can transfer these detached scalars together after the
+            # update instead of synchronizing CUDA for every .item().
+            def diagnostic(value):
+                value = value.detach() if isinstance(value, torch.Tensor) else value
+                return value if defer_diagnostics or not isinstance(value, torch.Tensor) else value.item()
+
             if self.cfg.spatial_dab_metric == "od_contour":
                 # Keep the stochastic bridge visible separately from endpoint DAB.
-                diagnostics = diagnostics | {"flow_bridge_loss": flow_loss.detach().item()}
+                diagnostics = diagnostics | {"flow_bridge_loss": diagnostic(flow_loss)}
             flow_loss = flow_loss + self.cfg.flow_dab_spatial_weight * local_error
             diagnostics = diagnostics | {
-                "flow_local_dab_loss": local_error.detach().item(),
-                "dab_alignment_confidence_mean": local_target.confidence.mean().item(),
-                "dab_alignment_confident_fraction": (local_target.confidence >= 0.5).float().mean().item(),
+                "flow_local_dab_loss": diagnostic(local_error),
+                "dab_alignment_confidence_mean": diagnostic(local_target.confidence.mean()),
+                "dab_alignment_confident_fraction": diagnostic((local_target.confidence >= 0.5).float().mean()),
                 "dab_alignment_similarity_mean": (
-                    local_target.tile_similarity.mean().item()
+                    diagnostic(local_target.tile_similarity.mean())
                     if local_target.tile_similarity.numel() else 1.0
                 ),
                 "dab_alignment_margin_mean": (
-                    local_target.tile_margin.mean().item()
+                    diagnostic(local_target.tile_margin.mean())
                     if local_target.tile_margin.numel() else 1.0
                 ),
                 "dab_alignment_boundary_mass_mean": (
-                    local_target.tile_boundary_mass.mean().item()
+                    diagnostic(local_target.tile_boundary_mass.mean())
                     if local_target.tile_boundary_mass.numel() else 0.0
                 ),
             }
