@@ -367,7 +367,9 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         if (retain_flow_activations and align and scaler is None
                 and amp_dtype(he.device, amp) is None and not torch.is_autocast_enabled(he.device.type)):
             with model.retain_flow_activations(1):
-                cfm, target, diagnostics = model.bridge_loss(image, he, marker)
+                cfm, target, diagnostics = model.bridge_loss(
+                    image, he, marker, defer_diagnostics=True,
+                )
             bridge_gradients = torch.autograd.grad(cfm, shared)
             bridge = cfm.detach(), target, diagnostics
         with precision(he.device, amp), model.retain_flow_activations(retain_flow_activations):

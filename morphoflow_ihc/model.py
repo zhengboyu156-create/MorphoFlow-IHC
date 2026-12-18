@@ -446,8 +446,12 @@ class StainFlow(nn.Module):
                                temperature=self.cfg.nce_temperature,
                                edges=edges, negative_weighting=self.cfg.nce_negative_weighting)
 
-    def bridge_loss(self, image, he, marker):
+    def bridge_loss(self, image, he, marker, *, defer_diagnostics=False):
         """Compute just the supervised velocity branch, independent of the rollout."""
+        def diagnostic(value):
+            value = value.detach()
+            return value if defer_diagnostics else value.item()
+
         target = self.flow_target(image)
         flow_diagnostics = {}
         t, z, target_velocity = self.matcher.sample_location_and_conditional_flow(
@@ -480,10 +484,10 @@ class StainFlow(nn.Module):
                 self.cfg.flow_region, stride, scales, return_weights=True,
             )
             flow_diagnostics = {
-                "flow_expression_weight_max": expression_weights.amax(dim=(-2, -1)).mean().item(),
-                "flow_expression_weight_above_one_fraction": (
-                    expression_weights > 1
-                ).float().mean().item(),
+                "flow_expression_weight_max": diagnostic(expression_weights.amax(dim=(-2, -1)).mean()),
+                "flow_expression_weight_above_one_fraction": diagnostic(
+                    (expression_weights > 1).float().mean()
+                ),
             }
         elif self.cfg.flow_objective in {
                 "phase_regional_od_expression", "phase_regional_od_centered_expression",
@@ -500,10 +504,10 @@ class StainFlow(nn.Module):
                 self.cfg.flow_region, stride, scales, return_weights=True,
             )
             flow_diagnostics = {
-                "flow_expression_weight_max": expression_weights.amax(dim=(-2, -1)).mean().item(),
-                "flow_expression_weight_above_one_fraction": (
-                    expression_weights > 1
-                ).float().mean().item(),
+                "flow_expression_weight_max": diagnostic(expression_weights.amax(dim=(-2, -1)).mean()),
+                "flow_expression_weight_above_one_fraction": diagnostic(
+                    (expression_weights > 1).float().mean()
+                ),
             }
         elif self.cfg.flow_objective == "phase_regional_white":
             stride = 2 ** (len(self.cfg.channel_mult) - 1)
@@ -516,7 +520,7 @@ class StainFlow(nn.Module):
     def losses(self, image, he, marker, policy=None, *, return_diagnostics=False,
                paired_targets=None, bridge=None, defer_diagnostics=False):
         if bridge is None:
-            bridge = self.bridge_loss(image, he, marker)
+            bridge = self.bridge_loss(image, he, marker, defer_diagnostics=defer_diagnostics)
         flow_loss, target, flow_diagnostics = bridge
         # Use the same source-to-endpoint solver path for auxiliary generator
         # losses that is used at inference. A CFM bridge state z contains part
