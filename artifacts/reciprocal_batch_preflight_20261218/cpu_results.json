@@ -1,0 +1,26 @@
+[
+  {
+    "separate_ms": 84.53669500022443,
+    "batched_ms": 81.38404400006038,
+    "loss_difference": 0.0,
+    "gradient_relative_difference": 0.0
+  },
+  {
+    "separate_ms": 86.64118299975598,
+    "batched_ms": 83.8390129997606,
+    "loss_difference": 0.0,
+    "gradient_relative_difference": 0.0
+  },
+  {
+    "separate_ms": 85.47967799995604,
+    "batched_ms": 83.53851099991516,
+    "loss_difference": 0.0,
+    "gradient_relative_difference": 0.0
+  },
+  {
+    "separate_ms": 79.75010900008783,
+    "batched_ms": 81.60911200002374,
+    "loss_difference": 0.0,
+    "gradient_relative_difference": 0.0
+  }
+]

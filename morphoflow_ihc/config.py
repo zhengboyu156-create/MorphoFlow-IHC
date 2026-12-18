@@ -60,6 +60,7 @@ class Config:
     dab_alignment_tile_size: int = 128
     # Legacy checkpoints retain the original adjacent-peak confidence.
     dab_alignment_confidence_mode: str = "adjacent_peak"
+    dab_alignment_batch_directions: bool = False
     policy_total_correction_budget: bool = False
     policy_stain_gamut_guard: bool = False
     nce_weight: float = 0.1
@@ -135,6 +136,8 @@ class Config:
         if (type(self.dab_alignment_tile_size) is not int or self.dab_alignment_tile_size < 16
                 or self.dab_alignment_tile_size % 8):
             raise ValueError("dab_alignment_tile_size must be a multiple of 8 and at least 16 pixels")
+        if type(self.dab_alignment_batch_directions) is not bool:
+            raise ValueError("dab_alignment_batch_directions must be a boolean")
         if self.dab_alignment_confidence_mode not in {"adjacent_peak", "separated_peak", "reciprocal_peak"}:
             raise ValueError("Unknown DAB alignment confidence mode")
         if (self.flow_region < flow_stride or self.flow_region > self.crop

@@ -404,7 +404,17 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             rows = rows.expand(-1, inner, inner)
             cols = cols.expand(-1, inner, inner)
             base_indices = (rows * width + cols).reshape(len(origins), -1)
-            correlations = _tile_correlations(source, target, origins, tile, margin)
+            # Evaluate both directions in one batch. Each tile remains an
+            # independent convolution group with its own centered template.
+            # The original bidirectional search and candidate offsets are kept.
+            if cfg.dab_alignment_confidence_mode == "reciprocal_peak" and cfg.dab_alignment_batch_directions:
+                both = _tile_correlations(
+                    torch.cat((source, target), dim=0),
+                    torch.cat((target, source), dim=0), origins, tile, margin,
+                )
+                correlations, reverse = both.split(batch, dim=0)
+            else:
+                correlations = _tile_correlations(source, target, origins, tile, margin)
             confidence_fn = (_separated_alignment_confidence
                              if cfg.dab_alignment_confidence_mode in {"separated_peak", "reciprocal_peak"}
                              else _alignment_confidence)
@@ -423,9 +433,10 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             tile_confidence = tile_confidence * (1 - 0.5 * tile_boundary_mass)
             expected_xy = probabilities @ offsets_xy
             if cfg.dab_alignment_confidence_mode == "reciprocal_peak":
+                if not cfg.dab_alignment_batch_directions:
+                    reverse = _tile_correlations(target, source, origins, tile, margin)
                 # Independently match IHC to H&E. Opposite offsets must agree
                 # before the estimated displacement can move a target.
-                reverse = _tile_correlations(target, source, origins, tile, margin)
                 _, _, reverse_confidence = confidence_fn(reverse)
                 reverse_probs = torch.softmax(
                     torch.atanh(reverse.clamp(-limit, limit)) / _ALIGNMENT_TEMPERATURE, dim=-1)
