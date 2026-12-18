@@ -1,0 +1,4 @@
+Commit tested: e6b4ef74568388f7755ea4de19febaa152e138a7
+Command: E:\anaconda3\python.exe -m pytest -q tests/test_deferred_diagnostics.py tests/test_contour_pilot.py tests/test_reciprocal_batch.py
+Result: 18 passed in 25.64s
+Scope: focused tests. The reported 265-test full-suite result was not independently rerun in this GPU comparison.
