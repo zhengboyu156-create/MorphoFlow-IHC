@@ -34,6 +34,8 @@ class SpatialDABTarget:
     tile_confidence: torch.Tensor
     tile_origins: torch.Tensor
     metric: str = "linear"
+    ridge_min: torch.Tensor | None = None
+    ridge_max: torch.Tensor | None = None
 
 
 def _tile_starts(length, tile, stride):
@@ -140,6 +142,39 @@ def _local_shift_structure_distance(predicted, target):
         penalty = 0.001 * (dy * dy + dx * dx) / (radius * radius)
         candidates.append((cost + penalty).masked_fill(~valid, torch.inf))
     return torch.stack(candidates, dim=0).amin(dim=0)
+
+
+def _ridge_weights(dab, scale, balanced_weights):
+    """Bounded emphasis on narrow positive DAB structures, not a membrane mask."""
+    level = dab / scale.clamp_min(1e-6)
+    eroded = -F.max_pool2d(-level, 3, stride=1, padding=1)
+    opened = F.max_pool2d(eroded, 3, stride=1, padding=1)
+    ridge = (level - opened).clamp_min(0)
+    weights = balanced_weights * (1 + ridge / (ridge + 0.1))
+    return weights / weights.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-8)
+
+
+def _ridge_structure_distance(error):
+    """Robust OD residual and forward differences at pooled resolution."""
+    dx = F.pad(error[..., 1:] - error[..., :-1], (0, 1, 0, 0))
+    dy = F.pad(error[..., 1:, :] - error[..., :-1, :], (0, 0, 0, 1))
+    energy = error.square() + dx.square() + dy.square()
+    return energy / (torch.sqrt(1 + energy) + 1)
+
+
+def _local_extrema(level):
+    return (-F.max_pool2d(-level, 3, stride=1, padding=1),
+            F.max_pool2d(level, 3, stride=1, padding=1))
+
+
+def _ridge_tolerant_distance(predicted, target, target_min, target_max):
+    """Bound local OD mismatch while retaining a pointwise structure penalty."""
+    pred_min, pred_max = _local_extrema(predicted)
+    extra = (predicted - target_max).clamp_min(0) + (target_min - predicted).clamp_min(0)
+    missing = (target - pred_max).clamp_min(0) + (pred_min - target).clamp_min(0)
+    energy = 0.5 * (extra.square() + missing.square())
+    tolerant = energy / (torch.sqrt(1 + energy) + 1)
+    return 0.25 * _ridge_structure_distance(predicted - target) + 0.75 * tolerant
 
 
 def _alignment_confidence(correlations):
@@ -327,8 +362,18 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         # morphology is ambiguous; confidence controls which spatial scale is
         # trusted rather than rejecting the tile from supervision.
         weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
-        comparison_confidence = _binomial_blur(confidence, passes=1).clamp(0, 1)
         metric = getattr(cfg, "spatial_dab_metric", "linear")
+        if metric == "od_ridge":
+            # Cache target statistics once for both Flow and PPO.
+            weights = _ridge_weights(dab, scale, weights)
+            ridge_min, ridge_max = _local_extrema(dab / scale.clamp_min(1e-6))
+            return SpatialDABTarget(
+                dab, unregistered_dab, weights, confidence, scale,
+                confidence, dab, None, None, margin, shift_xy,
+                tile_shifts, tile_similarity, tile_margin, tile_boundary_mass,
+                tile_confidence, tile_origins, metric, ridge_min, ridge_max,
+            )
+        comparison_confidence = _binomial_blur(confidence, passes=1).clamp(0, 1)
         if metric in {"log_relative", "od_structure", "od_local_shift"}:
             # DAB is already pooled at stride 2. Keep its sharper map when
             # aligned and use one additional pass for uncertain locations.
@@ -375,6 +420,15 @@ def spatial_dab_error_map(predicted_dab, target):
                 _comparison_level(target.dab, target.scale, "od_local_shift"),
             ) * target.weights
 
+        if getattr(target, "metric", "linear") == "od_ridge":
+            # Keep narrow structures in the target. Errors outside ridges
+            # remain supervised to penalize spurious brown staining.
+            scale = target.scale.clamp_min(1e-6)
+            level = target.dab / scale
+            lo, hi = target.ridge_min, target.ridge_max
+            if lo is None or hi is None:
+                lo, hi = _local_extrema(level)
+            return _ridge_tolerant_distance(predicted / scale, level, lo, hi) * target.weights
         # Confidence changes tolerance, never whether a region is supervised.
         # The opt-in metric retains one more level of membrane detail.
         metric = getattr(target, "metric", "linear")
