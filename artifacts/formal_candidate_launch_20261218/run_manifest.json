@@ -35,5 +35,10 @@
     "generator_skipped": 0,
     "critic_skipped": 0,
     "nonfinite_gradients": 0
-  }
+  },
+  "epoch_fraction": 0.539,
+  "estimated_seconds_per_update": 0.905,
+  "estimated_minutes_per_epoch": 70.0,
+  "estimated_remaining_hours": 57.7,
+  "estimated_completion_local": "2026-12-21T09:45:00+08:00"
 }
