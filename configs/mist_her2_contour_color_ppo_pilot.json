@@ -22,7 +22,7 @@
   "dab_alignment_tile_size": 128,
   "edge_aware_patchnce": true,
   "flow_dab_mass_weight": 0.0,
-  "flow_dab_spatial_weight": 0.125,
+  "flow_dab_spatial_weight": 0.0,
   "flow_lr": 0.0002,
   "flow_objective": "phase_regional_od_state_detail",
   "flow_region": 16,
@@ -45,7 +45,7 @@
   "policy_control_space": "dab_only",
   "policy_counterfactual_estimator": "frozen_flow_cv",
   "policy_counterfactual_sampling": "uniform",
-  "policy_dab_spatial_weight": 0.25,
+  "policy_dab_spatial_weight": 0.0,
   "policy_field_mode": "regional",
   "policy_reward_mode": "regional_mass",
   "policy_sampling_ema_decay": 0.95,
@@ -86,6 +86,6 @@
   "policy_target_kl": 0.05,
   "policy_kl_scope": "rollout_max",
   "policy_mass_balance": 1.0,
-  "policy_underestimate_weight": 1.5,
+  "policy_underestimate_weight": 1.0,
   "policy_color_style_weight": 0.0
 }

@@ -22,5 +22,16 @@ def test_measure_uses_same_pair_and_no_active_color_weight():
     reference = torch.full((1, 3, 64, 64), -.2)
     wrong = reference.clone()
     wrong[:, 0] += .3
-    mass, color = measure(cfg, reference, reference, reference, wrong, torch.zeros(1, dtype=torch.long))
-    assert mass <= 0 and color < 0
+    mass, spatial, color = measure(cfg, reference, reference, reference, wrong, torch.zeros(1, dtype=torch.long))
+    assert mass <= 0 and spatial <= 0 and color < 0
+
+
+def test_float_tensor_image_preserves_small_differences(tmp_path):
+    from scripts.calibrate_ppo_color_style import image
+    x = torch.full((3, 8, 8), .123456)
+    path = tmp_path / "image.pt"
+    torch.save(x, path)
+    torch.testing.assert_close(image(path)[0], x)
+    torch.save(torch.full_like(x, 2.), path)
+    with pytest.raises(ValueError):
+        image(path)

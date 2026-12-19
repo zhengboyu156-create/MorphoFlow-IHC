@@ -17,7 +17,7 @@ def config():
     # Unit-test fixture only; production candidate requires measured calibration.
     return replace(read_config(Path(__file__).resolve().parents[1] /
                                "configs/mist_her2_contour_color_ppo_pilot.json"),
-                   policy_color_style_weight=1.)
+                   policy_color_style_weight=1., policy_dab_spatial_weight=1.)
 
 
 def test_lab_known_colors():

@@ -5,6 +5,7 @@ Image paths are relative to the manifest. Endpoints must share input/noise and
 differ only by the selected zeroed action. Use training crops only.
 """
 import argparse
+from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
@@ -19,19 +20,29 @@ from morphoflow_ihc.config import read_config
 from morphoflow_ihc.trajectory import reward_reference, paired_expression_reward_components
 
 
-def coefficient(base_changes, color_changes):
-    if not base_changes or len(base_changes) != len(color_changes):
+def coefficient(base_changes, component_changes):
+    """Match typical paired distance changes; reject unidentifiable scales."""
+    if not base_changes or len(base_changes) != len(component_changes):
         raise ValueError("Need paired, nonempty distance changes")
-    if not all(torch.isfinite(torch.tensor(x)).item() for x in base_changes + color_changes):
+    if not all(torch.isfinite(torch.tensor(x)).item() for x in base_changes + component_changes):
         raise ValueError("Nonfinite calibration distance")
     base = statistics.median(abs(x) for x in base_changes)
-    color = statistics.median(abs(x) for x in color_changes)
-    if base <= 0 or color <= 0:
+    component = statistics.median(abs(x) for x in component_changes)
+    if base <= 0 or component <= 0:
         raise ValueError("Median absolute changes must be positive; collect informative pairs")
-    return base / color, base, color
+    return base / component, base, component
 
 
 def image(path):
+    if path.suffix.lower() == ".pt":
+        value = torch.load(path, map_location="cpu", weights_only=True)
+        if not isinstance(value, torch.Tensor) or value.ndim not in (3, 4):
+            raise ValueError("Tensor images must be CHW or 1CHW")
+        value = value.unsqueeze(0) if value.ndim == 3 else value
+        if (value.shape[:2] != (1, 3) or not torch.isfinite(value).all()
+                or (value.abs() > 1).any()):
+            raise ValueError("Tensor images must be finite RGB in [-1, 1]")
+        return value.float()
     with Image.open(path) as im:
         # PIL RGB bytes avoid an additional torchvision dependency.
         im = im.convert("RGB")
@@ -41,18 +52,19 @@ def image(path):
 
 @torch.no_grad()
 def measure(cfg, he, reference, full, counter, marker):
-    model = SimpleNamespace(cfg=cfg)
-    target = reward_reference(reference, cfg, marker, he=he)
+    # Enable spatial *measurement* independent of the template's training weight.
+    # Unit weight here only exposes the raw component; it is never used for training.
+    measurement_cfg = replace(cfg, policy_dab_spatial_weight=1.0, policy_color_style_weight=0.0)
+    model = SimpleNamespace(cfg=measurement_cfg)
+    target = reward_reference(reference, measurement_cfg, marker, he=he)
     style = prepare_color_style(reference, cfg.tissue_od, cfg.reward_region)
-    base, colors = [], []
+    components = []
     for endpoint in (full, counter):
         stats = paired_expression_reward_components(model, endpoint, reference, marker, prepared=target)
-        distance = stats["dab_mass_distance"]
-        if cfg.policy_dab_spatial_weight:
-            distance = distance + cfg.policy_dab_spatial_weight * stats["dab_spatial_error"]
-        base.append(distance.item())
-        colors.append(color_style_error(endpoint, style)[0].item())
-    return base[0] - base[1], colors[0] - colors[1]
+        components.append((stats["dab_mass_distance"].item(),
+                           stats["dab_spatial_error"].item(),
+                           color_style_error(endpoint, style)[0].item()))
+    return tuple(a - b for a, b in zip(*components))
 
 
 def main():
@@ -80,15 +92,19 @@ def main():
             raise ValueError("All images in a row must share geometry")
         marker = torch.tensor([cfg.marker_id(row.get("marker", "HER2"))])
         changes.append(measure(cfg, *imgs, marker))
-    weight, base_scale, color_scale = coefficient([x[0] for x in changes], [x[1] for x in changes])
+    mass, spatial, color = ([x[i] for x in changes] for i in range(3))
+    spatial_weight, mass_scale, spatial_scale = coefficient(mass, spatial)
+    color_weight, _, color_scale = coefficient(mass, color)
     values = json.loads(args.config.read_text())
-    values["policy_color_style_weight"] = weight
-    report = dict(method="ratio_of_median_absolute_counterfactual_distance_changes",
-                  pairs=len(changes), base_scale=base_scale, color_scale=color_scale,
-                  policy_color_style_weight=weight,
+    values["policy_dab_spatial_weight"] = spatial_weight
+    values["policy_color_style_weight"] = color_weight
+    report = dict(method="ratio_to_mass_of_median_absolute_counterfactual_distance_changes",
+                  pairs=len(changes), mass_scale=mass_scale, spatial_scale=spatial_scale,
+                  color_scale=color_scale, policy_dab_spatial_weight=spatial_weight,
+                  policy_color_style_weight=color_weight,
                   manifest_sha256=hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
                   config_sha256=hashlib.sha256(args.config.read_bytes()).hexdigest(),
-                  note="Equalizes typical distance changes on these training pairs; does not establish optimal quality.")
+                  note="Matches typical component changes on these pairs; does not establish optimal quality.")
     args.output_config.write_text(json.dumps(values, indent=2) + "\n")
     args.report.write_text(json.dumps(report, indent=2) + "\n")
 
