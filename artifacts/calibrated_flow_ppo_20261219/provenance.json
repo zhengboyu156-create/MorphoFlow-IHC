@@ -1,0 +1,13 @@
+{
+  "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+  "train_entries": 4642,
+  "selected_pairs": 32,
+  "sample_seed": 20261219,
+  "checkpoint": "D:\\2222\\formal_mist_her2_spatial_dab_deferred_diag_seed1234_20261218_paused_step65000\\joint_step65000.pt",
+  "checkpoint_sha256": "2cd24b1ac4c4f0b74df81074db84fff30d5043b21eb85788c4685a46d61c68b8",
+  "checkpoint_stage": "rl",
+  "checkpoint_step": 65000,
+  "ppo_action_step_zeroed": 2,
+  "endpoints_same_he_noise": true,
+  "selection": "deterministic random sample without replacement from split=train only"
+}

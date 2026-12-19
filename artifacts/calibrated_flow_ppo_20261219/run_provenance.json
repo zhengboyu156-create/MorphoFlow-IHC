@@ -1,0 +1,17 @@
+{
+  "old_training_stopped_at_step": 65000,
+  "old_training_epoch_equivalent": 14.002585092632486,
+  "old_checkpoint_path": "D:\\2222\\formal_mist_her2_spatial_dab_deferred_diag_seed1234_20261218_paused_step65000\\joint_step65000.pt",
+  "old_checkpoint_sha256": "2cd24b1ac4c4f0b74df81074db84fff30d5043b21eb85788c4685a46d61c68b8",
+  "new_code_commit": "4b4ad0994776f8baff93aba04d7fa8330a43763c",
+  "new_run_started_local": "2026-12-19 15:51 Asia/Shanghai",
+  "new_run_pid_at_launch": 35760,
+  "new_run_target_epochs": 50,
+  "new_run_target_updates": 232100,
+  "new_run_output": "D:\\2222\\morphoflow_calibrated_ppo_20261219\\formal",
+  "effective_config_sha256": "4eddd376951333eca6ae2b3433e77d024bdfec3d80b74e8e2a2c3d29244d024d",
+  "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+  "checkpoint_loaded_for_training": false,
+  "official_test_split_used_for_training": false,
+  "concurrent_gpu_inference_at_launch": true
+}

@@ -1,0 +1,37 @@
+# Training stop, calibration, and restart record — 2026-12-19
+
+## State
+
+- The previous formal process was stopped after saving its latest complete checkpoint at step 65,000 (about 14.00 epochs at 4,642 training pairs per epoch). The preserved checkpoint is on local D: with SHA-256 `2cd24b1ac4c4f0b74df81074db84fff30d5043b21eb85788c4685a46d61c68b8`.
+- New code is exactly commit `4b4ad0994776f8baff93aba04d7fa8330a43763c`.
+- No prior checkpoint was loaded into the new training run. The old checkpoint was used only for offline scale calibration.
+- Calibration inputs were 32 deterministic 512×512 paired crops sampled without replacement from the cache's 4,642 `split=train` entries. The cache index SHA-256 is `6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e`. No test entries were included.
+
+## Calibrated coefficients
+
+Generator coefficients from median shared-U-Net gradient norms were spatial DAB `0.0179146857`, PatchNCE `0.8469410656`, and adversarial `0.0740432300`. The measured median norms were bridge `0.3167408765`, spatial `17.6805153796`, NCE `0.3739821924`, and adversarial `4.2777830799`.
+
+PPO auxiliary coefficients from paired full-path and step-2-zeroed counterfactual endpoints were spatial DAB `0.2047948123` and color style `6.3011846781`. Median absolute changes were mass `0.0094465381`, spatial `0.0461268425`, and color `0.0014991686`.
+
+The color coefficient is relatively large because the measured color-distance change was small. These ratios equalize measured component scales on this 32-crop sample. They do not establish that the weights are optimal or improve FID/Rave. Calibration used a trained step-65,000 checkpoint while the restarted run uses random initialization, so early-training gradient and action distributions may differ from the calibration point.
+
+## Preflight
+
+- Targeted calibration regression tests: 12 passed.
+- One CUDA joint update with the calibrated config: completed, checkpoint saved and reloaded by inference.
+- No generator or critic update skips, no non-finite gradients, no PPO KL rollback. PPO reported signal fraction `0.8828` and KL `3.78e-6` in that single update.
+- Single-image 1024×1024 CUDA inference completed and returned an RGB image of the expected dimensions.
+- This smoke test is one update, about `0.00022` epoch, and is an engineering check only. It is not a quality or PPO efficacy result.
+
+## New formal run
+
+- Started 2026-12-19 at approximately 15:51 local time from random initialization.
+- Dataset: official MIST-HER2 train split, 4,642 paired images; the 1,000-image official test split is excluded from training.
+- MAPS protocol, 512×512 paired random crops, batch 1, FP32, TF32 disabled, 50 epochs (40 constant-LR + 10 decay), seed 1234.
+- Runtime flags: `--workers 4 --retain-flow-activations 2 --save-every 500 --no-time-limit`.
+- Effective configuration SHA-256: `4eddd376951333eca6ae2b3433e77d024bdfec3d80b74e8e2a2c3d29244d024d`.
+- Local process PID at launch: 35760.
+- Local output and rolling checkpoint: `D:\2222\morphoflow_calibrated_ppo_20261219\formal\`.
+- At launch, another CycleGAN inference process was using the same GPU. The RTX 5070 Ti showed roughly 12.7 GB / 16.3 GB memory and 88% GPU utilization shortly after launch. This may reduce throughput and leaves less VRAM headroom.
+
+The live training log and final checkpoint will be archived after completion. This record does not claim image-quality improvement.

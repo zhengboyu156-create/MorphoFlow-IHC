@@ -1,0 +1,12 @@
+{
+  "method": "ratio_to_mass_of_median_absolute_counterfactual_distance_changes",
+  "pairs": 32,
+  "mass_scale": 0.009446538053452969,
+  "spatial_scale": 0.0461268424987793,
+  "color_scale": 0.001499168574810028,
+  "policy_dab_spatial_weight": 0.2047948123417067,
+  "policy_color_style_weight": 6.30118467808066,
+  "manifest_sha256": "9a6b6791f37f008d672c6f3f02c0df1936c110c31064bf9e0c132a22e33c9b87",
+  "config_sha256": "6caeace58f5f9ce83fbf8b4565f4dda3146ae2bec050733951579297586b1614",
+  "note": "Matches typical component changes on these pairs; does not establish optimal quality."
+}

@@ -1,0 +1,20 @@
+{
+  "method": "ratio_of_median_shared_unet_gradient_norms",
+  "pairs": 32,
+  "checkpoint_sha256": "2cd24b1ac4c4f0b74df81074db84fff30d5043b21eb85788c4685a46d61c68b8",
+  "median_norms": {
+    "bridge": 0.31674087649646154,
+    "spatial": 17.68051537964945,
+    "nce": 0.3739821923564439,
+    "adversarial": 4.277783079887668
+  },
+  "coefficients": {
+    "spatial": 0.017914685725792544,
+    "nce": 0.8469410655643586,
+    "adversarial": 0.07404323000519675
+  },
+  "seed": 20261219,
+  "manifest_sha256": "1e1fb11c10c6e7bc2e205dc252bb4dbc0a33aa4d68cce2d7fdf3c643c38c9860",
+  "config_sha256": "cb7a9321a8b5bfa452683d716f5be216c8c9dd0d53433ef2c6dbdc83ee279eea",
+  "note": "Equalizes raw gradient norms before gradient alignment; does not prove quality gains."
+}
