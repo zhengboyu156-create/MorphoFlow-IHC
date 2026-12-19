@@ -819,6 +819,7 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
     if mass_mode:
         result["reward"] = mass_reward
         result["dab_mean_signed_error"] = mass_bias
+        result["dab_mass_distance"] = mass_distance
         if style_error is not None:
             result["color_style_error"] = style_error
             if return_credit_maps:
