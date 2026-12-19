@@ -35,3 +35,9 @@ The color coefficient is relatively large because the measured color-distance ch
 - At launch, another CycleGAN inference process was using the same GPU. The RTX 5070 Ti showed roughly 12.7 GB / 16.3 GB memory and 88% GPU utilization shortly after launch. This may reduce throughput and leaves less VRAM headroom.
 
 The live training log and final checkpoint will be archived after completion. This record does not claim image-quality improvement.
+
+## First checkpoint progress
+
+At 2026-12-19 16:00 local time, the new run reached step 500 of 232,100 (0.108 epoch-equivalent) and saved a checkpoint. SHA-256: `b79901a4a962e8fef325441f779e4aedb5d17e50273f0fc1e2be66c0f097acef`. The checkpoint reload succeeded. The logged update had PPO signal fraction 0.9375 and KL `4.10e-10`; generator/critic skipped updates, non-finite gradients, and gradient-alignment fallbacks were all zero.
+
+The first 500 updates took about 561 seconds, or 1.12 seconds per update. A linear estimate is roughly 72 hours remaining at that observed rate. The estimate includes concurrent GPU inference and is provisional. The two printed loss observations are too sparse and sample-dependent to establish convergence.
