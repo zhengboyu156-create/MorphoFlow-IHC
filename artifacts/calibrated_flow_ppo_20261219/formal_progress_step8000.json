@@ -1,0 +1,47 @@
+{
+  "dab_alignment_confidence_range": [
+    0.007694,
+    0.025622
+  ],
+  "nce_loss_first": 2.26208305358887,
+  "process_id": 35760,
+  "last_zero_action_dab_abs_error": 0.2069019079208374,
+  "mean_minus_zero_reward_negative_rows": 5,
+  "kl_rollback_passes": 0,
+  "gpu_total_mib": 16303,
+  "adversarial_loss_range": [
+    0.400023,
+    1.802096
+  ],
+  "skipped_generator_updates": 0,
+  "dab_alignment_confident_fraction_all_logged_rows": 0.0,
+  "last_mean_minus_zero_reward": -0.009153246879577637,
+  "observed_seconds_per_update": 0.961875,
+  "nonfinite_gradient_events": 0,
+  "last_dab_alignment_confidence": 0.009157983586192133,
+  "last_policy_dab_abs_error": 0.24493539333343506,
+  "gpu_memory_mib": 11602,
+  "total_updates": 232100,
+  "mean_minus_zero_reward_logged_rows": 17,
+  "checkpoint_sha256": "864A17E9ADA0FA0CC88D955B70A28371DBE30BFCAE7AE8CDEEF6239AD46A4AE3",
+  "alignment_fallbacks": 0,
+  "flow_loss_first": 0.402780622243881,
+  "flow_loss_last_logged": 0.0868692696094513,
+  "checkpoint_last_write": "2026-12-19 17:59:37",
+  "estimated_remaining_hours": 59.87671875,
+  "estimated_completion_local": "2026-12-22 around 06:00",
+  "skipped_critic_updates": 0,
+  "latest_checkpoint_step": 8000,
+  "loss_log_rows": 17,
+  "gpu_utilization_percent": 95,
+  "critic_loss_range": [
+    0.471301,
+    1.042708
+  ],
+  "nce_loss_last_logged": 0.06690816581249237,
+  "epoch_equivalent": 1.7233950883239983,
+  "process_active": true,
+  "last_mean_vs_zero_rgb01_mae": 0.018028534948825836,
+  "observed_at_local": "2026-12-19 18:03",
+  "effective_config_sha256": "4eddd376951333eca6ae2b3433e77d024bdfec3d80b74e8e2a2c3d29244d024d"
+}

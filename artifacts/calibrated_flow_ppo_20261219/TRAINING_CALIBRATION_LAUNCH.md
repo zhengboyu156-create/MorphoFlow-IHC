@@ -41,3 +41,11 @@ The live training log and final checkpoint will be archived after completion. Th
 At 2026-12-19 16:00 local time, the new run reached step 500 of 232,100 (0.108 epoch-equivalent) and saved a checkpoint. SHA-256: `b79901a4a962e8fef325441f779e4aedb5d17e50273f0fc1e2be66c0f097acef`. The checkpoint reload succeeded. The logged update had PPO signal fraction 0.9375 and KL `4.10e-10`; generator/critic skipped updates, non-finite gradients, and gradient-alignment fallbacks were all zero.
 
 The first 500 updates took about 561 seconds, or 1.12 seconds per update. A linear estimate is roughly 72 hours remaining at that observed rate. The estimate includes concurrent GPU inference and is provisional. The two printed loss observations are too sparse and sample-dependent to establish convergence.
+
+## Progress and anomaly review at step 8,000
+
+At 2026-12-19 18:03 local time, PID 35760 was still active. The latest checkpoint is step 8,000 of 232,100, equal to 1.7234 epoch-equivalent. Its SHA-256 is `864a17e9ada0fa0cc88d955b70a28371dbe30bfcae7ae8cdeef6239ad46a4ae3`. From launch to this checkpoint, the measured mean was about 0.962 seconds per update, giving a provisional remaining estimate near 60 hours, or around 2026-12-22 06:00 local time if speed holds.
+
+Across 17 logged points, flow loss moved from 0.4028 to 0.0869 and NCE from 2.2621 to 0.0669. Adversarial and critic losses fluctuate, as expected for alternating GAN updates. These sparse sampled losses do not prove convergence. No logged generator/critic skipped updates, non-finite gradients, gradient-alignment fallbacks, or KL rollbacks were found. PPO signal fraction remained high.
+
+Two efficacy warnings deserve follow-up. DAB alignment confident fraction was zero at every logged point, and mean alignment confidence stayed low (0.0077–0.0256). At the latest logged group, the policy-on reward was 0.00915 below zero-action, with DAB absolute error 0.2449 versus 0.2069. Five of 17 logged policy-on versus zero-action reward differences were negative. These are training-batch diagnostics and do not by themselves establish validation-set failure, but they show PPO benefit is not consistently positive yet. No training stop was triggered by this review.
