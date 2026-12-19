@@ -620,21 +620,48 @@ def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab
             [fraction > 0.01 for fraction in pool((target > thresholds).float())], spatial)
 
 
-def _regional_mass_statistics(predicted_amounts, target_amounts, valid, scale):
-    """Area-weighted distance on unnormalized DAB and signed image-mean bias."""
+def _regional_mass_error(predicted, target, area, scale, balance=0.0, underweight=1.0):
+    """Return regional error and normalized reference-derived area weights.
+
+    Positive and low-expression regions receive bounded inverse-frequency
+    weights. The pseudocount keeps absent classes from dominating. Weights
+    depend only on the reference, so the policy cannot change its own weights.
+    """
+    error = (predicted - target).square() / (predicted + target + scale)
+    if balance == 0 and underweight == 1:
+        return error, area
+    membership = target / (target + scale)
+    positive = membership.square()
+    negative = (1 - membership).square()
+    total_area = area.flatten(1).sum(1).view(-1, 1, 1, 1).clamp_min(1e-8)
+    positive_mean = (positive * area).flatten(1).sum(1).view(-1, 1, 1, 1) / total_area
+    negative_mean = (negative * area).flatten(1).sum(1).view(-1, 1, 1, 1) / total_area
+    balanced = positive / (positive_mean + 0.05) + negative / (negative_mean + 0.05)
+    weights = area * ((1 - balance) + balance * balanced)
+    # A fixed reference normalization makes the scalar and spatial credit
+    # maps agree, including when a sample contains no positive regions.
+    weight_sum = weights.flatten(1).sum(1).view(-1, 1, 1, 1).clamp_min(1e-8)
+    weights = weights * (total_area / weight_sum)
+    error = error * (1 + (underweight - 1) * (predicted < target).to(error.dtype))
+    return error, weights
+
+
+def _regional_mass_statistics(predicted_amounts, target_amounts, valid, scale,
+                              balance=0.0, underweight=1.0):
+    """Area-weighted DAB error and unweighted signed image-mean bias."""
     distances, biases = [], []
     for predicted, target, area in zip(predicted_amounts, target_amounts, valid):
         total_area = area.flatten(1).sum(1)
-        residual = predicted - target
-        error = residual.square() / (predicted + target + scale)
-        distances.append((error * area).flatten(1).sum(1) / total_area)
-        biases.append((residual * area).flatten(1).sum(1) / total_area)
+        error, weights = _regional_mass_error(predicted, target, area, scale, balance, underweight)
+        distances.append((error * weights).flatten(1).sum(1) / total_area)
+        biases.append(((predicted - target) * area).flatten(1).sum(1) / total_area)
     distance = torch.stack(distances).mean(0) / scale.flatten(1).squeeze(1)
     return distance, torch.stack(biases).mean(0)
 
 
-def _regional_mass_distance_map(predicted_amounts, target_amounts, valid, scale, window, image_size):
-    """Interpolate overlapping-window distance to pixels with an exact image sum."""
+def _regional_mass_distance_map(predicted_amounts, target_amounts, valid, scale, window, image_size,
+                                balance=0.0, underweight=1.0):
+    """Interpolate the same regional error to pixels with an exact image sum."""
     height, width = image_size
     batch = scale.shape[0]
     contribution = scale.new_zeros((batch, 1, height, width))
@@ -642,8 +669,8 @@ def _regional_mass_distance_map(predicted_amounts, target_amounts, valid, scale,
     phase_count = max(1, len(predicted_amounts))
     for predicted, target, area in zip(predicted_amounts, target_amounts, valid):
         total_area = area.flatten(1).sum(1).clamp_min(1e-8)
-        error = (predicted - target).square() / (predicted + target + scale)
-        grid_error = error * area
+        error, weights = _regional_mass_error(predicted, target, area, scale, balance, underweight)
+        grid_error = error * weights
         phase_distance = grid_error.flatten(1).sum(1) / total_area
         phase_distance = phase_distance / scale.flatten(1).squeeze(1) / phase_count
         dense = F.interpolate(grid_error, size=image_size, mode="bilinear", align_corners=False)
@@ -728,7 +755,10 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
     predicted_amounts = pool(estimated)
     mass_mode = cfg.policy_reward_mode == "regional_mass"
     if mass_mode:
-        mass_distance, mass_bias = _regional_mass_statistics(predicted_amounts, target_amounts, valid, thresholds)
+        mass_distance, mass_bias = _regional_mass_statistics(
+            predicted_amounts, target_amounts, valid, thresholds,
+            cfg.policy_mass_balance, cfg.policy_underestimate_weight,
+        )
         distance = mass_distance
         local_error_map = None
         if spatial is not None:
@@ -742,7 +772,7 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
         if return_credit_maps:
             mass_distance_map = _regional_mass_distance_map(
                 predicted_amounts, target_amounts, valid, thresholds, cfg.reward_region,
-                estimated.shape[-2:],
+                estimated.shape[-2:], cfg.policy_mass_balance, cfg.policy_underestimate_weight,
             )
         if not components:
             if return_credit_maps:
@@ -1270,3 +1300,4 @@ def _rgb_to_dab_fp32(image, cfg, *, inward_gradient=False):
         zero_dab = proxy - proxy.detach()
     edge_dab = torch.where(edge == 1, candidates[:, 1:2], zero_dab)
     return torch.where(boundary, edge_dab, signed_dab)
+

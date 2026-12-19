@@ -56,6 +56,9 @@ class Config:
     policy_field_mode: str = "regional"
     policy_reward_mode: str = "support_amount"
     policy_dab_spatial_weight: float = 0.0
+    # Reference-balanced regional error is opt-in for existing checkpoints.
+    policy_mass_balance: float = 0.0
+    policy_underestimate_weight: float = 1.0
     dab_alignment_max_shift: int = 4
     dab_alignment_tile_size: int = 128
     # Legacy checkpoints retain the original adjacent-peak confidence.
@@ -223,6 +226,12 @@ class Config:
             raise ValueError("dab_only policy control requires stain-space flow")
         if self.policy_reward_mode not in {"support_amount", "regional_mass"}:
             raise ValueError("policy_reward_mode must be support_amount or regional_mass")
+        if (not math.isfinite(self.policy_mass_balance) or not 0 <= self.policy_mass_balance <= 1
+                or not math.isfinite(self.policy_underestimate_weight)
+                or self.policy_underestimate_weight < 1):
+            raise ValueError("Invalid policy mass balance or underestimation weight")
+        if (self.policy_mass_balance or self.policy_underestimate_weight != 1) and self.policy_reward_mode != "regional_mass":
+            raise ValueError("Balanced mass requires regional_mass reward")
         if self.policy_reward_mode == "regional_mass" and self.policy_trajectory_mode != "full_path_counterfactual":
             raise ValueError("regional_mass reward requires full_path_counterfactual")
         if self.policy_dab_spatial_weight and self.policy_reward_mode != "regional_mass":
@@ -293,3 +302,4 @@ def read_config(path: Path) -> Config:
     values.pop("policy_counterfactual_feasibility_gate", None)
     values.pop("kl_limit", None)
     return Config(**values)
+

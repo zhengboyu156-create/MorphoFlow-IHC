@@ -1,0 +1,58 @@
+[
+  {
+    "under": {
+      "distance": 0.04233839362859726,
+      "scale_gradient": -0.22469139099121094
+    },
+    "exact": {
+      "distance": 0.0,
+      "scale_gradient": 0.0
+    },
+    "over": {
+      "distance": 0.022668780758976936,
+      "scale_gradient": 0.10777200758457184
+    }
+  },
+  {
+    "under": {
+      "distance": 0.045501552522182465,
+      "scale_gradient": -0.2421223521232605
+    },
+    "exact": {
+      "distance": 0.0,
+      "scale_gradient": 0.0
+    },
+    "over": {
+      "distance": 0.02415543422102928,
+      "scale_gradient": 0.11464873701334
+    }
+  },
+  {
+    "under": {
+      "distance": 0.052756428718566895,
+      "scale_gradient": -0.28137755393981934
+    },
+    "exact": {
+      "distance": 0.0,
+      "scale_gradient": 0.0
+    },
+    "over": {
+      "distance": 0.027779554948210716,
+      "scale_gradient": 0.1316175013780594
+    }
+  },
+  {
+    "under": {
+      "distance": 0.09972080588340759,
+      "scale_gradient": -0.5379041433334351
+    },
+    "exact": {
+      "distance": 0.0,
+      "scale_gradient": 0.0
+    },
+    "over": {
+      "distance": 0.05054984241724014,
+      "scale_gradient": 0.2376146912574768
+    }
+  }
+]
