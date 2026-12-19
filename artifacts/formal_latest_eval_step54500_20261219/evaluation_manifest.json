@@ -1,0 +1,14 @@
+{
+  "status": "running",
+  "started": "2026-12-19T12:42:30.7127834+08:00",
+  "pid": 14888,
+  "checkpoint": "D:\\2222\\formal_latest_checkpoint_eval_20261219\\joint_latest_snapshot.pt",
+  "checkpoint_sha256": "406C17C522E0D5FF26DEBA4FD3B5AA7ED95FD4485A06824D27FB0AD032B82C18",
+  "checkpoint_step": 54500,
+  "checkpoint_epoch": "11.74 (epoch 12 in progress)",
+  "cohort": "MIST-HER2 official test, 1000 pairs",
+  "output": "D:\\2222\\formal_latest_checkpoint_eval_20261219\\results",
+  "fiji": "D:\\Fiji\\Fiji\\fiji-windows-x64.exe",
+  "training_pid": 25384,
+  "metrics": "SSIM, PSNR, FID, Fiji Rave/Rc/Rp"
+}
