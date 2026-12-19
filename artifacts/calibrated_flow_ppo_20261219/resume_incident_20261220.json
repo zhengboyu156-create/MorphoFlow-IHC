@@ -1,0 +1,15 @@
+{
+  "resume_startup_confirmed_step": 28500,
+  "checkpoint_sha256": "9706955622FB11B8A5BE1F03A3D9A10856A38EF27AC0442D1931A7EAC73EE7AA",
+  "target_updates": 232100,
+  "cuda_oom": false,
+  "resumed_process_id": 496,
+  "last_valid_step": 28500,
+  "incident_time": "2026-12-20 00:45 Asia/Shanghai",
+  "likely_cause": "training had been launched attached to the foreground command session, which ended with the prior Codex turn",
+  "optimizer_skip": false,
+  "resume_start": "2026-12-20 00:46:50",
+  "effective_config_sha256": "4eddd376951333eca6ae2b3433e77d024bdfec3d80b74e8e2a2c3d29244d024d",
+  "recovery": "hidden persistent PowerShell process restarted with --resume from the validated step-28500 checkpoint",
+  "crash_traceback": false
+}
