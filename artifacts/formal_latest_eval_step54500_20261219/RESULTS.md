@@ -11,3 +11,4 @@
 - Prediction directory remains on D: at `D:\2222\formal_latest_checkpoint_eval_20261219\results\predictions`. Images and model weights are not included in this Git artifact.
 
 Additional DAB distribution metrics and software/checkpoint provenance are in `summary.json`. Per-image rows are in `per_image_metrics.csv`.
+
