@@ -9,6 +9,7 @@ from torch.distributions import Independent, Normal
 import torch.nn.functional as F
 from torchdiffeq import odeint
 
+from .color_style import prepare_color_style, color_style_error
 from .fixed import fixed_like
 from .morphology import morphology_channels, morphology_weights
 from .quality import clamp_optical_density
@@ -616,8 +617,11 @@ def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab
     def pool(values):
         return [total / area for total, area in zip(overlapping_average(values, window), valid)]
 
-    return (thresholds, pool, valid, pool(torch.sigmoid((target - thresholds) / 0.05)), pool(target),
-            [fraction > 0.01 for fraction in pool((target > thresholds).float())], spatial)
+    style = (prepare_color_style(reference, cfg.tissue_od, cfg.reward_region)
+             if window == cfg.reward_region and cfg.policy_color_style_weight else None)
+    base = (thresholds, pool, valid, pool(torch.sigmoid((target - thresholds) / 0.05)), pool(target),
+            [fraction > 0.01 for fraction in pool((target > thresholds).float())])
+    return (*base, spatial) if style is None else (*base, style, spatial)
 
 
 def _regional_mass_error(predicted, target, area, scale, balance=0.0, underweight=1.0):
@@ -700,6 +704,11 @@ def _distance_grid(stats, cfg, action_grid):
         local_sum = local_map.flatten(1).sum(1)
         local = _pool_error_map(local_map, local_sum, action_grid)
         distance = distance + cfg.policy_dab_spatial_weight * local
+    style_map = stats.get("color_style_error_map")
+    if style_map is not None:
+        distance = distance + cfg.policy_color_style_weight * _pool_error_map(
+            style_map, style_map.flatten(1).sum(1), action_grid
+        )
     return distance
 
 
@@ -738,7 +747,7 @@ def _balanced_error(error, active, area):
 
 def _support_scores(estimated, prepared):
     """The fine quality weight needs only support, not another mass reward."""
-    thresholds, pool, valid, target_fractions, _, active_windows, _ = prepared
+    thresholds, pool, valid, target_fractions, _, active_windows = prepared[:6]
     fractions = pool(torch.sigmoid((estimated - thresholds) / 0.05))
     return [(1 - _balanced_error((predicted - target).abs(), active, area)).clamp(0, 1)
             for predicted, target, active, area in zip(fractions, target_fractions, active_windows, valid)]
@@ -750,7 +759,9 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
     estimated = rgb_to_dab(generated, cfg) if estimated_dab is None else estimated_dab
     if prepared is None:
         prepared = reward_reference(reference, cfg, marker, he=he)
-    thresholds, pool, valid, _, target_amounts, active_windows, spatial = prepared
+    thresholds, pool, valid, _, target_amounts, active_windows = prepared[:6]
+    style = prepared[6] if len(prepared) == 8 else None
+    spatial = prepared[-1]
     # Include empty/background windows so extra DAB outside tissue is penalized.
     predicted_amounts = pool(estimated)
     mass_mode = cfg.policy_reward_mode == "regional_mass"
@@ -767,6 +778,10 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
             local_error = (local_error_map.flatten(1).sum(1) if local_error_map is not None
                            else spatial_dab_error(estimated, spatial))
             distance = distance + cfg.policy_dab_spatial_weight * local_error
+        style_error, style_map = None, None
+        if style is not None and cfg.policy_color_style_weight:
+            style_error, style_map = color_style_error(generated, style)
+            distance = distance + cfg.policy_color_style_weight * style_error
         mass_reward = (1 + distance).reciprocal()
         mass_distance_map = None
         if return_credit_maps:
@@ -779,6 +794,9 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
                 result = {"reward": mass_reward, "dab_mass_distance_map": mass_distance_map}
                 if spatial is not None:
                     result["dab_spatial_error_map"] = local_error_map
+                if style_map is not None:
+                    result["color_style_error"] = style_error
+                    result["color_style_error_map"] = style_map
                 return result
             return mass_reward
     support_scores = _support_scores(estimated, prepared)
@@ -801,6 +819,10 @@ def _paired_expression_reward(model, generated, reference, marker, *, prepared=N
     if mass_mode:
         result["reward"] = mass_reward
         result["dab_mean_signed_error"] = mass_bias
+        if style_error is not None:
+            result["color_style_error"] = style_error
+            if return_credit_maps:
+                result["color_style_error_map"] = style_map
         if return_credit_maps:
             result["dab_mass_distance_map"] = mass_distance_map
         if spatial is not None:
