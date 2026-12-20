@@ -1,0 +1,66 @@
+{
+  "step": 2,
+  "full_path_ppo_update": "paired_last_constrained_v1",
+  "finite_checkpoint_tensors": 1016,
+  "optimizer_steps": [
+    4
+  ],
+  "flow_optimizer_steps": [
+    2
+  ],
+  "critic_optimizer_steps": [
+    2
+  ],
+  "updates": [
+    {
+      "groups": 1,
+      "kl": 3.4779927773342934e-06,
+      "accepted": 2,
+      "policy_loss": -3.797699173446745e-05,
+      "policy_quality_surrogate_loss": -2.4740276785450988e-05,
+      "paired_sign_conflicts": 0,
+      "redirected_proposals": 0,
+      "depth_loss_before": -3.7876947317272425e-05,
+      "quality_loss_before": -2.4683773517608643e-05,
+      "mean_minus_zero_reward": 5.960464477539062e-07,
+      "mean_vs_zero_rgb01_mae": 1.2735445409362e-07,
+      "flow_bridge_loss": 0.38094791769981384,
+      "flow_local_dab_loss": 1.4016218185424805,
+      "cfm_grad_norm": 4.173312804266011,
+      "spatial_grad_norm": 42.44709127103961,
+      "spatial_retained_grad_norm": 3.015695158733456,
+      "non_cfm_grad_norm": 4.17331280426601,
+      "cfm_correction_dot": -1.5265566588595902e-15,
+      "generator_loss": 5.019817352294922,
+      "nce_loss": 2.0458621978759766,
+      "adversarial_loss": 1.1913851499557495,
+      "critic_update_skipped": 0,
+      "generator_update_skipped": 0
+    },
+    {
+      "groups": 2,
+      "kl": 2.317717644473305e-06,
+      "accepted": 2,
+      "policy_loss": 0.0002845604903995991,
+      "policy_quality_surrogate_loss": 1.7611575458431616e-05,
+      "paired_sign_conflicts": 1,
+      "redirected_proposals": 0,
+      "depth_loss_before": 0.00028538316837511957,
+      "quality_loss_before": 1.767277717590332e-05,
+      "mean_minus_zero_reward": 1.1324882507324219e-06,
+      "mean_vs_zero_rgb01_mae": 2.2581616576644592e-07,
+      "flow_bridge_loss": 0.3044242858886719,
+      "flow_local_dab_loss": 0.717368483543396,
+      "cfm_grad_norm": 3.3619021297221936,
+      "spatial_grad_norm": 30.067873806509002,
+      "spatial_retained_grad_norm": 2.154234878239123,
+      "non_cfm_grad_norm": 3.3619021297221945,
+      "cfm_correction_dot": 4.84543503410928e-15,
+      "generator_loss": 3.4266347885131836,
+      "nce_loss": 1.7691701650619507,
+      "adversarial_loss": 0.635671854019165,
+      "critic_update_skipped": 0,
+      "generator_update_skipped": 0
+    }
+  ]
+}

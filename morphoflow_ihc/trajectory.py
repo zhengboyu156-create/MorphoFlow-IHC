@@ -10,7 +10,10 @@ import torch.nn.functional as F
 from torchdiffeq import odeint
 
 from .color_style import prepare_color_style, color_style_error
-from .depth_ppo import DepthRollout, endpoint_errors, joint_surrogates, prepare_depth
+from .depth_ppo import (
+    EARLY_PROBABILITIES, DepthRollout, endpoint_errors, joint_surrogates,
+    pair_credit, prepare_depth, redirect_policy_proposal,
+)
 from .fixed import fixed_like
 from .morphology import morphology_channels, morphology_weights
 from .quality import clamp_optical_density
@@ -458,8 +461,13 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         return counterfactual_state
 
     if cfg.policy_reward_mode == "local_depth":
-        steps = (tuple(range(cfg.ode_steps)) if cfg.policy_counterfactual_sampling == "all"
-                 else (int(torch.randint(cfg.ode_steps, ()).item()),))
+        if cfg.policy_counterfactual_sampling == "paired_last":
+            early = int(torch.multinomial(torch.tensor(EARLY_PROBABILITIES), 1).item())
+            steps = (early, cfg.ode_steps - 1)
+        elif cfg.policy_counterfactual_sampling == "all":
+            steps = tuple(range(cfg.ode_steps))
+        else:
+            steps = (int(torch.randint(cfg.ode_steps, ()).item()),)
         full = _depth_scores(full_rgb, reference, full_dab, prepared, cfg)
         depth_adv, quality_adv = [], []
         for k in steps:
@@ -1053,7 +1061,7 @@ def action_kl(policy, observation, old_mean, cfg):
         return joint.amax() if cfg.policy_kl_scope == "rollout_max" else joint.mean()
 
 
-def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg, *, accept=None):
+def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg, *, accept=None, redirect=None):
     """Limit the configured joint Gaussian KL statistic to the rollout policy when configured.
 
     Adam proposes one update. Backtracking scales that parameter displacement
@@ -1062,7 +1070,7 @@ def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg, *, accep
     """
     target = cfg.policy_target_kl
     if target is None:
-        if accept is not None:
+        if accept is not None or redirect is not None:
             raise ValueError("A constrained proposal requires a KL target")
         optimizer.step()
         kl = action_kl(policy, observation, old_mean, cfg)
@@ -1082,6 +1090,8 @@ def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg, *, accep
 
     try:
         optimizer.step()
+        if redirect is not None:
+            redirect(parameters, before)
         proposal = action_kl(policy, observation, old_mean, cfg)
         if not torch.isfinite(proposal):
             raise FloatingPointError("Nonfinite proposed policy KL")
@@ -1231,7 +1241,8 @@ def _depth_policy_update(policy, optimizer, rollout, cfg, passes):
     steps = rollout.steps
     da, qa = rollout.depth_advantage.detach(), rollout.quality_advantage.detach()
     obs, means = rollout.observations.detach(), rollout.means.detach()
-    count = cfg.ode_steps if cfg.policy_counterfactual_sampling == "all" else 1
+    paired = cfg.policy_counterfactual_sampling == "paired_last"
+    count = {"all": cfg.ode_steps, "paired_last": 2, "uniform": 1}[cfg.policy_counterfactual_sampling]
     if (len(steps) != count or len(set(steps)) != count or not set(steps) <= set(range(cfg.ode_steps))
             or obs.ndim != 5 or obs.shape[0] != cfg.ode_steps or means.ndim != 5
             or means.shape[:3] != (cfg.ode_steps, obs.shape[1], 1)
@@ -1255,7 +1266,16 @@ def _depth_policy_update(policy, optimizer, rollout, cfg, passes):
         "accepted": 0, "surrogate_rejected_passes": 0, "quality_conflict": 0,
         "policy_loss": -da.mean().item(), "policy_quality_surrogate_loss": -qa.mean().item(),
     }
-    if count == 1:
+    if paired:
+        stats.update({"sampled_counterfactual_step": steps[0], "paired_final_step": steps[1],
+                      "paired_sign_conflicts": int(((da * qa) < 0).sum()),
+                      "redirected_proposals": 0})
+        da, qa = pair_credit(da, steps), pair_credit(qa, steps)
+        stats["counterfactual_loo_advantage"] = da.mean().item()
+        stats["counterfactual_loo_advantage_abs"] = da.abs().mean().item()
+        stats["policy_loss"] = stats["depth_loss_before"] = -stats["counterfactual_loo_advantage"]
+        stats["policy_quality_surrogate_loss"] = stats["quality_loss_before"] = -qa.mean().item()
+    elif count == 1:
         stats["sampled_counterfactual_step"] = steps[0]
     optimizer.zero_grad(set_to_none=True)
     # A single ratio cannot strictly improve one score while preserving an
@@ -1273,13 +1293,23 @@ def _depth_policy_update(policy, optimizer, rollout, cfg, passes):
     quality_limit = -qa.mean()
     for _ in range(passes):
         optimizer.zero_grad(set_to_none=True)
-        loss, _ = losses()
-        if not torch.isfinite(loss):
-            raise FloatingPointError("Nonfinite depth surrogate")
+        loss, quality_loss = losses()
+        if not (torch.isfinite(loss) & torch.isfinite(quality_loss)):
+            raise FloatingPointError("Nonfinite depth or quality surrogate")
+        redirect = None
+        if paired:
+            params = tuple(policy.parameters())
+            quality_grad = torch.autograd.grad(quality_loss, params, retain_graph=True)
         loss.backward()
         norm = torch.nn.utils.clip_grad_norm_(policy.parameters(), 1., error_if_nonfinite=True)
         if not norm:
             break
+        if paired:
+            depth_grad = tuple(p.grad.detach().clone() for p in params)
+
+            def redirect(parameters, before):
+                changed = redirect_policy_proposal(parameters, before, depth_grad, quality_grad)
+                stats["redirected_proposals"] += int(changed)
         checked = False
 
         @torch.no_grad()
@@ -1295,7 +1325,7 @@ def _depth_policy_update(policy, optimizer, rollout, cfg, passes):
             return False
 
         kl, proposed, scale, accepted = _bounded_policy_step(
-            policy, optimizer, kl_obs, kl_means, cfg, accept=acceptable
+            policy, optimizer, kl_obs, kl_means, cfg, accept=acceptable, redirect=redirect
         )
         _record_kl_step(stats, kl, proposed, scale, accepted, surrogate_rejected=checked and not accepted)
         if not accepted:

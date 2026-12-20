@@ -180,10 +180,13 @@ class Config:
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:
             raise ValueError("align_auxiliary_gradients must be a boolean")
-        if self.auxiliary_gradient_mode not in {"combined", "separate", "independent"}:
-            raise ValueError("auxiliary_gradient_mode must be combined, separate or independent")
+        if self.auxiliary_gradient_mode not in {"combined", "separate", "independent", "cfm_anchor"}:
+            raise ValueError("auxiliary_gradient_mode must be combined, separate, independent or cfm_anchor")
         if self.auxiliary_gradient_mode != "combined" and not self.align_auxiliary_gradients:
             raise ValueError("Separate and independent auxiliary gradients require gradient alignment")
+        if self.auxiliary_gradient_mode == "cfm_anchor" and (
+                not self.flow_dab_spatial_weight or not (self.nce_weight or self.adversarial_weight)):
+            raise ValueError("cfm_anchor requires spatial DAB and at least one auxiliary objective")
         if (not isinstance(self.antialias_filter, str)
                 or self.antialias_filter not in {"box", "binomial3"}
                 or (self.antialias_filter != "box" and not self.antialias_resampling)):
@@ -206,8 +209,11 @@ class Config:
                 "policy_trajectory_mode must be single_step, counterfactual_time, "
                 "or full_path_counterfactual"
             )
-        if self.policy_counterfactual_sampling not in {"all", "uniform", "cost_adaptive"}:
-            raise ValueError("policy_counterfactual_sampling must be all, uniform or cost_adaptive")
+        if self.policy_counterfactual_sampling not in {"all", "uniform", "cost_adaptive", "paired_last"}:
+            raise ValueError("policy_counterfactual_sampling must be all, uniform, cost_adaptive or paired_last")
+        if self.policy_counterfactual_sampling == "paired_last" and (
+                self.ode_steps != 4 or self.policy_reward_mode != "local_depth"):
+            raise ValueError("paired_last requires four-step local_depth")
         if self.policy_counterfactual_sampling != "all" and (
                 self.policy_trajectory_mode != "full_path_counterfactual"
                 or self.policy_reward_mode not in {"regional_mass", "local_depth"}):
@@ -288,9 +294,9 @@ class Config:
                     or not self.policy_dab_spatial_weight or not self.policy_color_style_weight
                     or self.policy_kl_scope != "rollout_max" or self.region % 4
                     or self.policy_counterfactual_estimator != "exact"
-                    or self.policy_counterfactual_sampling not in {"uniform", "all"}):
+                    or self.policy_counterfactual_sampling not in {"uniform", "all", "paired_last"}):
                 raise ValueError("local_depth requires DAB-only contour and color supervision, "
-                                 "rollout_max KL, region divisible by four and exact uniform/all steps")
+                                 "rollout_max KL, region divisible by four and exact uniform/all/paired_last steps")
         for name in ("stain_h", "stain_e", "stain_d"):
             vector = tuple(getattr(self, name))
             if len(vector) != 3 or any(not math.isfinite(v) or v < 0 for v in vector) or not sum(vector):

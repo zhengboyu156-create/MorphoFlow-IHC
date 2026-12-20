@@ -16,6 +16,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
+from .anchored import apply_anchor
 from .config import Config
 from .data import IHCCrops, atomic_write
 from . import maps_protocol
@@ -362,20 +363,21 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         policy.requires_grad_(False)
     try:
         align = cfg.align_auxiliary_gradients and (cfg.nce_weight > 0 or critic_enabled)
-        independent = align and cfg.auxiliary_gradient_mode == "independent"
+        anchor = cfg.auxiliary_gradient_mode == "cfm_anchor"
+        independent = align and (anchor or cfg.auxiliary_gradient_mode == "independent")
         if align:
             shared = tuple(parameter for parameter in model.net.parameters() if parameter.requires_grad)
         bridge = bridge_gradients = None
-        # The CFM bridge shares parameters, but no activations, with the
-        # solver. Its unit-coefficient gradient is identical in both VJPs.
-        # Free the bridge graph before retaining any solver activations.
-        if (retain_flow_activations and align and scaler is None
-                and amp_dtype(he.device, amp) is None and not torch.is_autocast_enabled(he.device.type)):
-            with model.retain_flow_activations(1):
+        # The CFM bridge shares parameters but no activations with the solver.
+        # Free its graph before the rollout. Anchoring needs the isolated
+        # bridge gradient even when retention is off.
+        if anchor or (retain_flow_activations and align and scaler is None
+                      and amp_dtype(he.device, amp) is None and not torch.is_autocast_enabled(he.device.type)):
+            with precision(he.device, amp), model.retain_flow_activations(int(bool(retain_flow_activations))):
                 cfm, target, diagnostics = model.bridge_loss(
                     image, he, marker, defer_diagnostics=True,
                 )
-            bridge_gradients = torch.autograd.grad(cfm, shared)
+            bridge_gradients = torch.autograd.grad(scaler.scale(cfm) if scaler is not None else cfm, shared)
             bridge = cfm.detach(), target, diagnostics
         with precision(he.device, amp), model.retain_flow_activations(retain_flow_activations):
             flow_loss, nce_loss, fake, loss_diagnostics = model.losses(
@@ -433,7 +435,7 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                 else:
                     scaled_flow = scaler.scale(flow_loss) if scaler is not None else flow_loss
                     flow_gradients = torch.autograd.grad(scaled_flow, shared, retain_graph=True)
-                    if bridge_gradients is not None:
+                    if bridge_gradients is not None and not anchor:
                         flow_gradients = tuple(g + b for g, b in zip(flow_gradients, bridge_gradients))
                 nce_gradients = None
                 if (cfg.auxiliary_gradient_mode == "separate" and cfg.nce_weight > 0
@@ -460,7 +462,12 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             # Both gradients are in the same AMP scale. GradScaler subsequently
             # checks the adjusted gradients for nonfinite values before stepping.
             if align:
-                if independent:
+                if anchor:
+                    loss_diagnostics = loss_diagnostics | apply_anchor(
+                        shared, bridge_gradients, flow_gradients, amp_scale=scale_before or 1.
+                    )
+                    aligned = True
+                elif independent:
                     aligned = align_auxiliary_gradients(shared, flow_gradients, auxiliary_only=True)
                 elif nce_gradients is None:
                     aligned = align_auxiliary_gradients(shared, flow_gradients)
@@ -595,6 +602,9 @@ class PPOTrainingDiagnostics:
         self.accepted_passes = 0
         self.kl_rollback_passes = 0
         self.quality_conflicts = 0
+        self.paired_credits = 0
+        self.paired_sign_conflicts = 0
+        self.redirected_proposals = 0
         self.surrogate_rejections = 0
         self.signal_fraction_sum = 0.0
         self.soft_quality_weight_sum = 0.0
@@ -629,6 +639,10 @@ class PPOTrainingDiagnostics:
             self.groups_with_accepted_pass += batch_size
         self.kl_rollback_passes += int(stats.get("kl_rejected_passes", 0))
         self.quality_conflicts += int(stats.get("quality_conflict", 0))
+        if "paired_sign_conflicts" in stats:
+            self.paired_credits += 2 * batch_size
+            self.paired_sign_conflicts += int(stats["paired_sign_conflicts"])
+            self.redirected_proposals += int(stats["redirected_proposals"])
         self.surrogate_rejections += int(stats.get("surrogate_rejected_passes", 0))
         if "mean_soft_quality_weight" in stats:
             weight = float(stats["mean_soft_quality_weight"])
@@ -655,6 +669,9 @@ class PPOTrainingDiagnostics:
             "accepted_optimizer_passes": self.accepted_passes,
             "kl_rollback_passes": self.kl_rollback_passes,
             "depth_quality_conflict_groups": self.quality_conflicts,
+            "paired_credits": self.paired_credits,
+            "paired_sign_conflicts": self.paired_sign_conflicts,
+            "redirected_proposals": self.redirected_proposals,
             "surrogate_rollback_passes": self.surrogate_rejections,
             "mean_reported_kl_on_signal_groups": (
                 self.kl_sum / self.groups_with_signal_and_kl
@@ -708,6 +725,8 @@ def _train_joint(args, cfg, maps):
         run["full_path_ppo_update"] = ("joint_local_depth_constrained_v1"
                                        if cfg.policy_reward_mode == "local_depth"
                                        else "factorized_cellwise_credit_v1")
+        if cfg.policy_counterfactual_sampling == "paired_last":
+            run["full_path_ppo_update"] = "paired_last_constrained_v1"
     # Ordinary joint checkpoints retain the original run signature.
     if args.zero_action:
         run["zero_action"] = True

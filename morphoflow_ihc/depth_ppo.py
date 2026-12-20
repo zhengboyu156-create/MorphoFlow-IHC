@@ -64,7 +64,7 @@ def endpoint_errors(dab, spatial, depth, *, return_pooled=False):
 class DepthRollout:
     observations: torch.Tensor   # all steps, for the KL bound
     means: torch.Tensor
-    steps: tuple[int, ...]       # all steps or one uniformly sampled step
+    steps: tuple[int, ...]       # all, a single uniform draw, or an earlier step plus last
     actions: torch.Tensor        # selected actions only
     depth_advantage: torch.Tensor
     quality_advantage: torch.Tensor
@@ -87,3 +87,52 @@ def joint_surrogates(mean, old_mean, action, depth_advantage, quality_advantage,
         return -torch.minimum(ratio * advantage, clipped * advantage).mean()
 
     return loss(depth_advantage), loss(quality_advantage)
+
+
+# Four-step schedule. The last ablation has no suffix to replay. Mix a
+# uniform earlier draw with the cheapest earlier step to keep the old
+# expected suffix cost: w*2+(1-w)*1 = (3+2+1+0)/4, hence w=1/2.
+EARLY_PROBABILITIES = (1 / 6, 1 / 6, 2 / 3)
+
+
+def pair_credit(advantages, steps):
+    """Correct for step inclusion before a mean over the two selected steps.
+
+    Positive scaling commutes with PPO's sign-dependent minimum. The expected
+    clipped surrogate, before any optimizer or acceptance decision, therefore
+    matches the equally weighted all-step objective.
+    """
+    if (len(steps) != 2 or steps[1] != 3 or steps[0] not in range(3)
+            or advantages.ndim != 2 or advantages.shape[0] != 2):
+        raise ValueError("Expected one earlier step and the final step")
+    p = EARLY_PROBABILITIES[steps[0]]
+    return advantages * advantages.new_tensor([[1 / (2 * p)], [1 / 2]])
+
+
+@torch.no_grad()
+def redirect_policy_proposal(parameters, before, depth_grad, quality_grad):
+    """Keep feasible Adam directions, otherwise try common first-order descent.
+
+    The optimizer supplies the length. Exact surrogate and KL checks still
+    decide acceptance, including for nearly antiparallel or flat gradients.
+    """
+    def flat(values):
+        return torch.cat([v.flatten() for v in values]).double()
+
+    delta = flat(p - old for p, old in zip(parameters, before, strict=True))
+    depth, quality = flat(depth_grad), flat(quality_grad)
+    if not torch.isfinite(torch.stack((delta.norm(), depth.norm(), quality.norm()))).all():
+        raise FloatingPointError("Nonfinite paired PPO proposal or gradient")
+    if ((delta @ depth < 0) & (delta @ quality <= 0)).item():
+        return False
+    tiny = torch.finfo(delta.dtype).tiny
+    common = -(depth / depth.norm().clamp_min(tiny) + quality / quality.norm().clamp_min(tiny))
+    if not ((common @ depth < 0) & (common @ quality <= 0)).item():
+        return False
+    candidate = common * (delta.norm() / common.norm().clamp_min(tiny))
+    pos = 0
+    for param, old in zip(parameters, before, strict=True):
+        end = pos + param.numel()
+        param.copy_(old + candidate[pos:end].view_as(param).to(param.dtype))
+        pos = end
+    return True
