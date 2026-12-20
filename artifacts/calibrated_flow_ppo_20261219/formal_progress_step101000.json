@@ -1,0 +1,23 @@
+{
+  "latest_reward_delta_policy_minus_zero": 0.04985255002975464,
+  "process_id": 496,
+  "process_active": true,
+  "critic_skips": 0,
+  "observed_local": "2026-12-20 16:23",
+  "alignment_confident_fraction": 0.0,
+  "estimated_remaining_hours": 28.2,
+  "alignment_confidence_mean": 0.014016388915479183,
+  "checkpoint_sha256": "78C058B99A74E6E87A346445D76A4D2D366BFBDDC6060EC2FE35CEC832369B5B",
+  "epoch_equivalent": 21.757862990090477,
+  "negative_reward_rows_last10": 2,
+  "total_updates": 232100,
+  "generator_skips": 0,
+  "kl_rollbacks": 0,
+  "latest_checkpoint_time": "2026-12-20 16:21:22",
+  "signal_fraction_last": 0.9921875,
+  "estimate_completion": "2026-12-21 20:30 Asia/Shanghai",
+  "step": 101000,
+  "avg_seconds_per_update_since_resume": 0.7733,
+  "alignment_fallbacks": 0,
+  "nonfinite_gradient_events": 0
+}
