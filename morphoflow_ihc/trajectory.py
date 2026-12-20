@@ -10,6 +10,7 @@ import torch.nn.functional as F
 from torchdiffeq import odeint
 
 from .color_style import prepare_color_style, color_style_error
+from .depth_ppo import DepthRollout, endpoint_errors, joint_surrogates, prepare_depth
 from .fixed import fixed_like
 from .morphology import morphology_channels, morphology_weights
 from .quality import clamp_optical_density
@@ -420,7 +421,8 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         mean = policy_mean_action(policy, observation, cfg)
         epsilon = torch.randn_like(mean)
         action = mean + cfg.action_std * epsilon
-        log_prob = Normal(mean.float(), cfg.action_std).log_prob(action)
+        if cfg.policy_reward_mode != "local_depth":
+            log_probs.append(Normal(mean.float(), cfg.action_std).log_prob(action))
         dt = times[index + 1] - times[index]
         state = state + dt * corrected_velocity(
             model, base, action, state=state, dt=dt
@@ -428,7 +430,6 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         observations.append(observation)
         means.append(mean)
         actions.append(action)
-        log_probs.append(log_prob)
         epsilons.append(epsilon)
 
     full_rgb = model.render_state(state)
@@ -438,6 +439,39 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         )
     prepared = reward_reference(reference, cfg, marker, he=h, paired_targets=paired_targets)
     full_dab = rgb_to_dab(full_rgb, cfg)
+
+    def exact_endpoint(ablated_step):
+        # Reuse the full prefix and exploration noise, then recompute the suffix.
+        dt = times[ablated_step + 1] - times[ablated_step]
+        counterfactual_state = states[ablated_step] + dt * base_velocities[ablated_step]
+        for index in range(ablated_step + 1, cfg.ode_steps):
+            base = model.velocity(times[index], counterfactual_state, h, marker)
+            observation = policy.observation(
+                h, counterfactual_state, base, structure_weights, times[index]
+            )
+            action = policy_mean_action(policy, observation, cfg) + cfg.action_std * epsilons[index]
+            dt = times[index + 1] - times[index]
+            counterfactual_state = counterfactual_state + dt * corrected_velocity(
+                model, base, action, state=counterfactual_state, dt=dt
+            )
+        return counterfactual_state
+
+    if cfg.policy_reward_mode == "local_depth":
+        steps = (tuple(range(cfg.ode_steps)) if cfg.policy_counterfactual_sampling == "all"
+                 else (int(torch.randint(cfg.ode_steps, ()).item()),))
+        full = _depth_scores(full_rgb, reference, full_dab, prepared, cfg)
+        depth_adv, quality_adv = [], []
+        for k in steps:
+            rgb = model.render_state(exact_endpoint(k))
+            cf = _depth_scores(rgb, reference, rgb_to_dab(rgb, cfg), prepared, cfg)
+            # R(full)-R(cf), factored to retain small distance differences.
+            depth_adv.append((cf["depth_distance"] - full["depth_distance"])
+                             * full["reward"] * cf["reward"])
+            quality_adv.append(full["quality_reward"] - cf["quality_reward"])
+        return DepthRollout(torch.stack(observations), torch.stack(means), steps,
+                            torch.stack([actions[k] for k in steps]), torch.stack(depth_adv),
+                            torch.stack(quality_adv), full["reward"])
+
     # Reuse the endpoint DAB projection for scalar reward and spatial credit.
     if cfg.policy_reward_mode == "regional_mass":
         full_reward_stats = paired_expression_reward_with_credit(
@@ -468,21 +502,6 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         ablated_steps = (selected,)
     else:
         ablated_steps = range(cfg.ode_steps)
-    def exact_endpoint(ablated_step):
-        # Reuse the full prefix and exploration noise, then recompute the suffix.
-        dt = times[ablated_step + 1] - times[ablated_step]
-        counterfactual_state = states[ablated_step] + dt * base_velocities[ablated_step]
-        for index in range(ablated_step + 1, cfg.ode_steps):
-            base = model.velocity(times[index], counterfactual_state, h, marker)
-            observation = policy.observation(
-                h, counterfactual_state, base, structure_weights, times[index]
-            )
-            action = policy_mean_action(policy, observation, cfg) + cfg.action_std * epsilons[index]
-            dt = times[index + 1] - times[index]
-            counterfactual_state = counterfactual_state + dt * corrected_velocity(
-                model, base, action, state=counterfactual_state, dt=dt
-            )
-        return counterfactual_state
 
     def evaluate_endpoint(counterfactual_state):
         counterfactual_rgb = model.render_state(counterfactual_state)
@@ -611,6 +630,11 @@ def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab
             if he is None:
                 raise ValueError("Spatial DAB reward needs the paired H&E for alignment")
             spatial = prepare_spatial_dab_target(he, reference, target, cfg, marker)
+        if cfg.policy_reward_mode == "local_depth":
+            return (prepare_depth(spatial.comparison_dab, cfg.region), spatial,
+                    prepare_color_style(reference, cfg.tissue_od, cfg.reward_region),
+                    reward_reference(reference, cfg, marker, window=cfg.region, target_dab=target),
+                    reference_tissue_mask(reference, cfg))
     window = cfg.reward_region if window is None else window
     thresholds = fixed_like(target, cfg.markers.values())[marker].view(-1, 1, 1, 1)
     valid = overlapping_average(torch.ones_like(target[:1]), window)
@@ -618,7 +642,8 @@ def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab
         return [total / area for total, area in zip(overlapping_average(values, window), valid)]
 
     style = (prepare_color_style(reference, cfg.tissue_od, cfg.reward_region)
-             if window == cfg.reward_region and cfg.policy_color_style_weight else None)
+             if window == cfg.reward_region and cfg.policy_color_style_weight
+             and cfg.policy_reward_mode != "local_depth" else None)
     base = (thresholds, pool, valid, pool(torch.sigmoid((target - thresholds) / 0.05)), pool(target),
             [fraction > 0.01 for fraction in pool((target > thresholds).float())])
     return (*base, spatial) if style is None else (*base, style, spatial)
@@ -753,12 +778,31 @@ def _support_scores(estimated, prepared):
             for predicted, target, active, area in zip(fractions, target_fractions, active_windows, valid)]
 
 
+def _depth_scores(generated, reference, dab, prepared, cfg):
+    depth, spatial, style, fine, mask = prepared
+    distance, contour = endpoint_errors(dab, spatial, depth)
+    color, _ = color_style_error(generated, style)
+    support = torch.stack(_support_scores(dab, fine)).mean(0)
+    white = paired_tissue_white_fraction(generated, reference, cfg, tissue_mask=mask)
+    # The quality surrogate bounds a proposal. It is never added to depth.
+    penalty = cfg.policy_dab_spatial_weight * contour + cfg.policy_color_style_weight * color
+    return {"reward": (1 + distance).reciprocal(), "depth_distance": distance,
+            "quality_reward": support * (1 - white) / (1 + penalty),
+            "support_score": support, "white_fraction": white,
+            "contour_error": contour, "color_style_error": color}
+
+
 def _paired_expression_reward(model, generated, reference, marker, *, prepared=None, he=None,
                               estimated_dab=None, components=False, return_credit_maps=False):
     cfg = model.cfg
     estimated = rgb_to_dab(generated, cfg) if estimated_dab is None else estimated_dab
     if prepared is None:
         prepared = reward_reference(reference, cfg, marker, he=he)
+    if cfg.policy_reward_mode == "local_depth":
+        if return_credit_maps:
+            raise ValueError("Local depth uses joint step credit, not cell credit maps")
+        scores = _depth_scores(generated, reference, estimated, prepared, cfg)
+        return scores if components else scores["reward"]
     thresholds, pool, valid, _, target_amounts, active_windows = prepared[:6]
     style = prepared[6] if len(prepared) == 8 else None
     spatial = prepared[-1]
@@ -917,8 +961,6 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise, *, pair
             reference, he, marker, cfg, need_spatial=bool(cfg.policy_dab_spatial_weight)
         )
     prepared = reward_reference(reference, cfg, marker, he=he, paired_targets=paired_targets)
-    fine = reward_reference(reference, cfg, marker, window=cfg.region,
-                            paired_targets=paired_targets)
     guided_dab, baseline_dab = rgb_to_dab(guided, cfg), rgb_to_dab(baseline, cfg)
     guided_stats = paired_expression_reward_components(
         model, guided, reference, marker, prepared=prepared, estimated_dab=guided_dab
@@ -926,8 +968,14 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise, *, pair
     baseline_stats = paired_expression_reward_components(
         model, baseline, reference, marker, prepared=prepared, estimated_dab=baseline_dab
     )
-    guided_support = torch.stack(_support_scores(guided_dab, fine)).mean(0)
-    baseline_support = torch.stack(_support_scores(baseline_dab, fine)).mean(0)
+    if cfg.policy_reward_mode == "local_depth":
+        guided_support = guided_stats["support_score"]
+        baseline_support = baseline_stats["support_score"]
+    else:
+        fine = reward_reference(reference, cfg, marker, window=cfg.region,
+                                paired_targets=paired_targets)
+        guided_support = torch.stack(_support_scores(guided_dab, fine)).mean(0)
+        baseline_support = torch.stack(_support_scores(baseline_dab, fine)).mean(0)
     diagnostics = {
         "mean_action_reward": guided_stats["reward"].mean().item(),
         "zero_action_reward": baseline_stats["reward"].mean().item(),
@@ -951,6 +999,15 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise, *, pair
                 "mean_action_dab_spatial_error": guided_stats["dab_spatial_error"].mean().item(),
                 "zero_action_dab_spatial_error": baseline_stats["dab_spatial_error"].mean().item(),
             })
+    if cfg.policy_reward_mode == "local_depth":
+        for key in ("depth_distance", "quality_reward", "white_fraction", "contour_error",
+                    "color_style_error"):
+            diagnostics["mean_action_" + key] = guided_stats[key].mean().item()
+            diagnostics["zero_action_" + key] = baseline_stats[key].mean().item()
+        for name, dab in (("mean", guided_dab), ("zero", baseline_dab)):
+            bias = (dab - paired_targets.reference_dab).flatten(1).mean(1)
+            diagnostics[name + "_action_dab_mean_signed_error"] = bias.mean().item()
+            diagnostics[name + "_action_dab_mean_abs_error"] = bias.abs().mean().item()
     return diagnostics
 
 
@@ -990,7 +1047,7 @@ def action_kl(policy, observation, old_mean, cfg):
         return joint.amax() if cfg.policy_kl_scope == "rollout_max" else joint.mean()
 
 
-def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg):
+def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg, *, accept=None):
     """Limit the configured joint Gaussian KL statistic to the rollout policy when configured.
 
     Adam proposes one update. Backtracking scales that parameter displacement
@@ -999,6 +1056,8 @@ def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg):
     """
     target = cfg.policy_target_kl
     if target is None:
+        if accept is not None:
+            raise ValueError("A constrained proposal requires a KL target")
         optimizer.step()
         kl = action_kl(policy, observation, old_mean, cfg)
         if not torch.isfinite(kl):
@@ -1021,16 +1080,16 @@ def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg):
         if not torch.isfinite(proposal):
             raise FloatingPointError("Nonfinite proposed policy KL")
         proposed_kl = float(proposal)
-        if proposed_kl <= target:
+        if proposed_kl <= target and (accept is None or accept()):
             return proposal, proposed_kl, 1.0, True
         delta = [p.detach().clone() - old for p, old in zip(parameters, before)]
-        scale = min(0.8, 0.9 * math.sqrt(target / proposed_kl))
+        scale = min(0.8, 0.9 * math.sqrt(target / proposed_kl)) if proposed_kl else 0.8
         with torch.no_grad():
             for _ in range(12):
                 for p, old, change in zip(parameters, before, delta):
                     p.copy_(old + scale * change)
                 kl = action_kl(policy, observation, old_mean, cfg)
-                if torch.isfinite(kl) and float(kl) <= target:
+                if torch.isfinite(kl) and float(kl) <= target and (accept is None or accept()):
                     return kl, proposed_kl, scale, True
                 scale *= 0.5
         restore()
@@ -1040,11 +1099,11 @@ def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg):
         raise
 
 
-def _record_kl_step(stats, kl, proposed_kl, scale, accepted):
+def _record_kl_step(stats, kl, proposed_kl, scale, accepted, *, surrogate_rejected=False):
     stats["kl"] = float(kl)
     stats["policy_proposed_kl"] = max(stats.get("policy_proposed_kl", 0.0), proposed_kl)
     stats["policy_step_scale"] = min(stats.get("policy_step_scale", 1.0), scale)
-    stats["kl_rejected_passes"] += int(not accepted)
+    stats["kl_rejected_passes"] += int(not accepted and not surrogate_rejected)
     stats["accepted"] += int(accepted)
 
 
@@ -1105,6 +1164,8 @@ def direct_policy_update(policy, optimizer, experience, cfg, scaler=None):
 
 
 def policy_update(policy, optimizer, experience, cfg, passes=2):
+    if cfg.policy_reward_mode == "local_depth":
+        return _depth_policy_update(policy, optimizer, experience, cfg, passes)
     if cfg.policy_trajectory_mode == "full_path_counterfactual":
         return _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, passes)
     observation, old_mean, actions, old_log_prob, rewards = experience[:5]
@@ -1154,6 +1215,86 @@ def policy_update(policy, optimizer, experience, cfg, passes=2):
         )
         stats["policy_loss"] = loss.item()
         _record_kl_step(stats, kl, proposed, scale, accepted)
+    return stats
+
+
+def _depth_policy_update(policy, optimizer, rollout, cfg, passes):
+    """Improve depth subject to a sampled quality surrogate and all-state KL."""
+    if not isinstance(rollout, DepthRollout):
+        raise ValueError("Expected a joint local depth rollout")
+    steps = rollout.steps
+    da, qa = rollout.depth_advantage.detach(), rollout.quality_advantage.detach()
+    obs, means = rollout.observations.detach(), rollout.means.detach()
+    count = cfg.ode_steps if cfg.policy_counterfactual_sampling == "all" else 1
+    if (len(steps) != count or len(set(steps)) != count or not set(steps) <= set(range(cfg.ode_steps))
+            or obs.ndim != 5 or obs.shape[0] != cfg.ode_steps or means.ndim != 5
+            or means.shape[:3] != (cfg.ode_steps, obs.shape[1], 1)
+            or rollout.actions.shape != (count, *means.shape[1:])
+            or da.shape != (count, obs.shape[1]) or qa.shape != da.shape
+            or rollout.reward.shape != (obs.shape[1],)):
+        raise ValueError("Inconsistent local depth rollout geometry")
+    if not all(torch.isfinite(x).all() for x in (da, qa, rollout.reward, rollout.actions, obs, means)):
+        raise FloatingPointError("Nonfinite local depth rollout")
+    kl_obs, kl_means = obs.flatten(0, 1), means.flatten(0, 1)
+    selected = obs[list(steps)].flatten(0, 1)
+    previous = means[list(steps)].flatten(0, 1)
+    actions = rollout.actions.flatten(0, 1)
+    informative = da.abs() >= cfg.min_reward_spread
+    stats = {
+        "reward": rollout.reward.mean().item(), "counterfactual_loo_advantage": da.mean().item(),
+        "counterfactual_loo_advantage_abs": da.abs().mean().item(),
+        "signal_fraction": informative.float().mean().item(),
+        "groups_with_any_signal": int(informative.any(0).sum()),
+        "kl_observation_count": len(kl_obs), "kl": 0., "kl_rejected_passes": 0,
+        "accepted": 0, "surrogate_rejected_passes": 0, "quality_conflict": 0,
+        "policy_loss": -da.mean().item(), "policy_quality_surrogate_loss": -qa.mean().item(),
+    }
+    if count == 1:
+        stats["sampled_counterfactual_step"] = steps[0]
+    optimizer.zero_grad(set_to_none=True)
+    # A single ratio cannot strictly improve one score while preserving an
+    # opposing one. Avoid moving Adam moments or doing a futile line search.
+    if da.numel() == 1 and ((da > 0) & (qa < 0) | (da < 0) & (qa > 0)).item():
+        stats["quality_conflict"] = 1
+        return stats
+    if not da.any():
+        return stats
+
+    def losses():
+        mean = policy_mean_action(policy, selected, cfg)
+        return joint_surrogates(mean, previous, actions, da, qa, cfg)
+
+    quality_limit = -qa.mean()
+    for _ in range(passes):
+        optimizer.zero_grad(set_to_none=True)
+        loss, _ = losses()
+        if not torch.isfinite(loss):
+            raise FloatingPointError("Nonfinite depth surrogate")
+        loss.backward()
+        norm = torch.nn.utils.clip_grad_norm_(policy.parameters(), 1., error_if_nonfinite=True)
+        if not norm:
+            break
+        checked = False
+
+        @torch.no_grad()
+        def acceptable():
+            nonlocal checked
+            checked = True
+            depth, quality = losses()
+            if (torch.isfinite(depth) & torch.isfinite(quality)
+                    & (depth < loss.detach()) & (quality <= quality_limit)).item():
+                stats["policy_loss"] = depth.item()
+                stats["policy_quality_surrogate_loss"] = quality.item()
+                return True
+            return False
+
+        kl, proposed, scale, accepted = _bounded_policy_step(
+            policy, optimizer, kl_obs, kl_means, cfg, accept=acceptable
+        )
+        _record_kl_step(stats, kl, proposed, scale, accepted, surrogate_rejected=checked and not accepted)
+        if not accepted:
+            stats["surrogate_rejected_passes"] += int(checked)
+            break
     return stats
 
 

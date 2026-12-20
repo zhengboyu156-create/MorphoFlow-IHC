@@ -208,8 +208,8 @@ class Config:
             raise ValueError("policy_counterfactual_sampling must be all, uniform or cost_adaptive")
         if self.policy_counterfactual_sampling != "all" and (
                 self.policy_trajectory_mode != "full_path_counterfactual"
-                or self.policy_reward_mode != "regional_mass"):
-            raise ValueError("Sampled counterfactuals require full_path_counterfactual and regional_mass")
+                or self.policy_reward_mode not in {"regional_mass", "local_depth"}):
+            raise ValueError("Sampled counterfactuals require full_path_counterfactual and regional_mass or local_depth")
         if not 0 < self.policy_sampling_uniform_mix <= 1:
             raise ValueError("policy_sampling_uniform_mix must lie in (0, 1]")
         if not 0 <= self.policy_sampling_ema_decay < 1:
@@ -226,21 +226,21 @@ class Config:
             raise ValueError("policy_field_mode must be regional, overlapping, or dense_smoothed")
         if self.policy_control_space == "dab_only" and self.flow_space != "stain":
             raise ValueError("dab_only policy control requires stain-space flow")
-        if self.policy_reward_mode not in {"support_amount", "regional_mass"}:
-            raise ValueError("policy_reward_mode must be support_amount or regional_mass")
+        if self.policy_reward_mode not in {"support_amount", "regional_mass", "local_depth"}:
+            raise ValueError("policy_reward_mode must be support_amount, regional_mass or local_depth")
         if (not math.isfinite(self.policy_mass_balance) or not 0 <= self.policy_mass_balance <= 1
                 or not math.isfinite(self.policy_underestimate_weight)
                 or self.policy_underestimate_weight < 1):
             raise ValueError("Invalid policy mass balance or underestimation weight")
         if (self.policy_mass_balance or self.policy_underestimate_weight != 1) and self.policy_reward_mode != "regional_mass":
             raise ValueError("Balanced mass requires regional_mass reward")
-        if self.policy_reward_mode == "regional_mass" and self.policy_trajectory_mode != "full_path_counterfactual":
-            raise ValueError("regional_mass reward requires full_path_counterfactual")
+        if self.policy_reward_mode in {"regional_mass", "local_depth"} and self.policy_trajectory_mode != "full_path_counterfactual":
+            raise ValueError(f"{self.policy_reward_mode} reward requires full_path_counterfactual")
         if (not math.isfinite(self.policy_color_style_weight) or self.policy_color_style_weight < 0
-                or (self.policy_color_style_weight and self.policy_reward_mode != "regional_mass")):
-            raise ValueError("Policy color style weight must be finite, nonnegative and requires regional_mass")
-        if self.policy_dab_spatial_weight and self.policy_reward_mode != "regional_mass":
-            raise ValueError("policy_dab_spatial_weight requires regional_mass reward")
+                or (self.policy_color_style_weight and self.policy_reward_mode == "support_amount")):
+            raise ValueError("Policy color style weight must be finite, nonnegative and requires regional_mass or local_depth")
+        if self.policy_dab_spatial_weight and self.policy_reward_mode == "support_amount":
+            raise ValueError("policy_dab_spatial_weight requires regional_mass or local_depth reward")
         if any(type(value) is not bool for value in (
                 self.policy_total_correction_budget, self.policy_stain_gamut_guard)):
             raise ValueError("Policy correction controls must be booleans")
@@ -281,6 +281,14 @@ class Config:
         if self.policy_kl_scope == "rollout_max" and (
                 self.policy_target_kl is None or self.policy_trajectory_mode != "full_path_counterfactual"):
             raise ValueError("rollout_max requires full-path PPO with a KL target")
+        if self.policy_reward_mode == "local_depth":
+            if (self.policy_control_space != "dab_only" or self.spatial_dab_metric != "od_contour"
+                    or not self.policy_dab_spatial_weight or not self.policy_color_style_weight
+                    or self.policy_kl_scope != "rollout_max" or self.region % 4
+                    or self.policy_counterfactual_estimator != "exact"
+                    or self.policy_counterfactual_sampling not in {"uniform", "all"}):
+                raise ValueError("local_depth requires DAB-only contour and color supervision, "
+                                 "rollout_max KL, region divisible by four and exact uniform/all steps")
         for name in ("stain_h", "stain_e", "stain_d"):
             vector = tuple(getattr(self, name))
             if len(vector) != 3 or any(not math.isfinite(v) or v < 0 for v in vector) or not sum(vector):

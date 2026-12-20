@@ -580,6 +580,8 @@ class PPOTrainingDiagnostics:
         self.groups_with_accepted_pass = 0
         self.accepted_passes = 0
         self.kl_rollback_passes = 0
+        self.quality_conflicts = 0
+        self.surrogate_rejections = 0
         self.signal_fraction_sum = 0.0
         self.soft_quality_weight_sum = 0.0
         self.groups_with_quality_weight = 0
@@ -612,6 +614,8 @@ class PPOTrainingDiagnostics:
         if accepted:
             self.groups_with_accepted_pass += batch_size
         self.kl_rollback_passes += int(stats.get("kl_rejected_passes", 0))
+        self.quality_conflicts += int(stats.get("quality_conflict", 0))
+        self.surrogate_rejections += int(stats.get("surrogate_rejected_passes", 0))
         if "mean_soft_quality_weight" in stats:
             weight = float(stats["mean_soft_quality_weight"])
             if not math.isfinite(weight) or not 0 < weight <= 1:
@@ -636,6 +640,8 @@ class PPOTrainingDiagnostics:
             "groups_with_accepted_pass": self.groups_with_accepted_pass,
             "accepted_optimizer_passes": self.accepted_passes,
             "kl_rollback_passes": self.kl_rollback_passes,
+            "depth_quality_conflict_groups": self.quality_conflicts,
+            "surrogate_rollback_passes": self.surrogate_rejections,
             "mean_reported_kl_on_signal_groups": (
                 self.kl_sum / self.groups_with_signal_and_kl
                 if self.groups_with_signal_and_kl else 0.0
@@ -684,9 +690,10 @@ def _train_joint(args, cfg, maps):
     }
     if (not args.zero_action
             and cfg.policy_trajectory_mode == "full_path_counterfactual"):
-        # The cell-wise likelihood/credit update changes the policy objective;
-        # never silently resume optimizer moments from the previous scalar PPO.
-        run["full_path_ppo_update"] = "factorized_cellwise_credit_v1"
+        # Never resume optimizer moments across different likelihood and credit objectives.
+        run["full_path_ppo_update"] = ("joint_local_depth_constrained_v1"
+                                       if cfg.policy_reward_mode == "local_depth"
+                                       else "factorized_cellwise_credit_v1")
     # Ordinary joint checkpoints retain the original run signature.
     if args.zero_action:
         run["zero_action"] = True
