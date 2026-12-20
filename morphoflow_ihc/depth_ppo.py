@@ -47,15 +47,17 @@ def depth_distance(level, target):
     return ((estimate - target.means).square() * target.weights).flatten(1).sum(1)
 
 
-def endpoint_errors(dab, spatial, depth):
+def endpoint_errors(dab, spatial, depth, *, return_pooled=False):
     """Share the aligned contour target, excluding its intensity and mass terms."""
     with torch.autocast(dab.device.type, enabled=False):
-        level = F.avg_pool2d(dab.float(), _STRIDE) / spatial.scale.clamp_min(1e-6)
+        pooled = F.avg_pool2d(dab.float(), _STRIDE)
+        level = pooled / spatial.scale.clamp_min(1e-6)
         if level.shape != spatial.dab.shape or spatial.contour is None:
             raise ValueError("Local depth needs a matching contour target")
         energy = (_contour_features(level) - spatial.contour).square().sum(1, keepdim=True)
         structure = spatial.weights * (energy / ((1 + energy).sqrt() + 1))
-        return depth_distance(level, depth), structure.flatten(1).sum(1)
+        errors = depth_distance(level, depth), structure.flatten(1).sum(1)
+        return (*errors, pooled) if return_pooled else errors
 
 
 @dataclass(frozen=True)

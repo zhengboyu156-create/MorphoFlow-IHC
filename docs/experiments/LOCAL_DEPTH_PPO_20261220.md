@@ -1,6 +1,8 @@
 # HER2 局部 DAB 深度 PPO 候选方案与 CPU 预检
 
-基线为 `run/calibrated-mist-her2-20261219` 的 `efdca9f0e3ef0deef29f0eadba42da09a78dbf6c`。新增 [候选配置](../../configs/mist_her2_local_depth_ppo_pilot.json)，原配置、生成器损失、判别器损失与推理接口保持不变。使用独立输出路径和全新初始化。旧优化器状态不能跨目标续跑。
+> 本报告记录提交 `244f61d` 的历史实验。复现以下数字请使用该提交的代码和配置。当前分支已修改系数和公式，见[生成器等系数检查](UNIT_GENERATOR_AUDIT_20261220.md)。
+
+基线为 `run/calibrated-mist-her2-20261219` 的 `efdca9f0e3ef0deef29f0eadba42da09a78dbf6c`。新增 [候选配置](https://github.com/zhengboyu156-create/MorphoFlow-IHC/blob/244f61d6a8bb7f57becc2660cb7bcbc858293c0a/configs/mist_her2_local_depth_ppo_pilot.json)，原配置、生成器损失、判别器损失与推理接口保持不变。使用独立输出路径和全新初始化。旧优化器状态不能跨目标续跑。
 
 ## 一个优化目标，两个验收条件
 

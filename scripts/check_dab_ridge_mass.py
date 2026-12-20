@@ -7,7 +7,7 @@ import sys
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from morphoflow_ihc.config import read_config
+from morphoflow_ihc.config import CONTOUR_METRICS, read_config
 from morphoflow_ihc.data import IHCCrops
 from morphoflow_ihc.spatial_dab import prepare_spatial_dab_target, spatial_dab_error
 from morphoflow_ihc.trajectory import rgb_to_dab
@@ -15,7 +15,7 @@ from morphoflow_ihc.trajectory import rgb_to_dab
 
 def check(cache, config, count=4, seed=1234, device="cpu"):
     cfg = read_config(config)
-    if cfg.spatial_dab_metric not in {"od_ridge_mass", "od_contour"} or cfg.dab_alignment_max_shift == 0:
+    if cfg.spatial_dab_metric not in {"od_ridge_mass", *CONTOUR_METRICS} or cfg.dab_alignment_max_shift == 0:
         raise ValueError("Use the ridge-mass or contour profile with alignment enabled")
     dataset = IHCCrops(cache, cfg, maps_native_size=(1024, 1024))
     if not 1 <= count <= len(dataset):

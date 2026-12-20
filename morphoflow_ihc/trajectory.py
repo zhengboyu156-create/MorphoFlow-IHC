@@ -16,6 +16,7 @@ from .morphology import morphology_channels, morphology_weights
 from .quality import clamp_optical_density
 from .spatial_dab import (
     SpatialDABTarget,
+    _STRIDE,
     prepare_spatial_dab_target,
     spatial_dab_error,
     spatial_dab_error_map,
@@ -631,9 +632,13 @@ def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab
                 raise ValueError("Spatial DAB reward needs the paired H&E for alignment")
             spatial = prepare_spatial_dab_target(he, reference, target, cfg, marker)
         if cfg.policy_reward_mode == "local_depth":
+            # Compare support in the same frame as the depth and contour.
+            aligned = spatial.metric == "od_contour_area"
             return (prepare_depth(spatial.comparison_dab, cfg.region), spatial,
                     prepare_color_style(reference, cfg.tissue_od, cfg.reward_region),
-                    reward_reference(reference, cfg, marker, window=cfg.region, target_dab=target),
+                    reward_reference(reference, cfg, marker,
+                                     window=cfg.region // _STRIDE if aligned else cfg.region,
+                                     target_dab=spatial.dab if aligned else target),
                     reference_tissue_mask(reference, cfg))
     window = cfg.reward_region if window is None else window
     thresholds = fixed_like(target, cfg.markers.values())[marker].view(-1, 1, 1, 1)
@@ -780,9 +785,10 @@ def _support_scores(estimated, prepared):
 
 def _depth_scores(generated, reference, dab, prepared, cfg):
     depth, spatial, style, fine, mask = prepared
-    distance, contour = endpoint_errors(dab, spatial, depth)
+    distance, contour, pooled = endpoint_errors(dab, spatial, depth, return_pooled=True)
     color, _ = color_style_error(generated, style)
-    support = torch.stack(_support_scores(dab, fine)).mean(0)
+    support_dab = pooled if spatial.metric == "od_contour_area" else dab
+    support = torch.stack(_support_scores(support_dab, fine)).mean(0)
     white = paired_tissue_white_fraction(generated, reference, cfg, tissue_mask=mask)
     # The quality surrogate bounds a proposal. It is never added to depth.
     penalty = cfg.policy_dab_spatial_weight * contour + cfg.policy_color_style_weight * color

@@ -255,8 +255,12 @@ def relativistic_generator_loss(real_logits, fake_logits):
 
 
 @torch.no_grad()
-def align_auxiliary_gradients(parameters, flow_gradients, nce_gradients=None):
-    """Keep the shared network's auxiliary update within the CFM descent cone."""
+def align_auxiliary_gradients(parameters, flow_gradients, nce_gradients=None, *, auxiliary_only=False):
+    """Project a shared gradient against Flow before clipping and AdamW.
+
+    In independent mode .grad already contains just the auxiliary backward.
+    This projection constrains the gradient, not AdamW's parameter displacement.
+    """
     parameters, flow_gradients = tuple(parameters), tuple(flow_gradients)
     updates = tuple(parameter.grad for parameter in parameters)
     if (len(updates) != len(flow_gradients) or not updates
@@ -271,7 +275,7 @@ def align_auxiliary_gradients(parameters, flow_gradients, nce_gradients=None):
     flow_norm = torch.linalg.vector_norm(flow)
     tiny = torch.finfo(flow.dtype).tiny
     direction = flow / flow_norm.clamp_min(tiny)
-    auxiliary = total - flow
+    auxiliary = total if auxiliary_only else total - flow
     if nce_gradients is None:
         projection = torch.dot(auxiliary, direction).clamp(max=0)
     else:
@@ -358,6 +362,7 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         policy.requires_grad_(False)
     try:
         align = cfg.align_auxiliary_gradients and (cfg.nce_weight > 0 or critic_enabled)
+        independent = align and cfg.auxiliary_gradient_mode == "independent"
         if align:
             shared = tuple(parameter for parameter in model.net.parameters() if parameter.requires_grad)
         bridge = bridge_gradients = None
@@ -417,7 +422,9 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                         adversarial_loss = F.softplus(-fake_logits).mean()
                 else:
                     adversarial_loss = flow_loss.new_zeros(())
-                loss = flow_loss + cfg.nce_weight * nce_loss + cfg.adversarial_weight * adversarial_loss
+                weighted_nce = cfg.nce_weight * nce_loss
+                weighted_adv = cfg.adversarial_weight * adversarial_loss
+                loss = flow_loss + weighted_nce + weighted_adv
             if not torch.isfinite(loss):
                 raise FloatingPointError("Nonfinite flow training loss")
             if align:
@@ -431,15 +438,18 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                 nce_gradients = None
                 if (cfg.auxiliary_gradient_mode == "separate" and cfg.nce_weight > 0
                         and critic_enabled and nce_loss.requires_grad):
-                    weighted_nce = cfg.nce_weight * nce_loss
                     if scaler is not None:
                         weighted_nce = scaler.scale(weighted_nce)
                     raw_nce = torch.autograd.grad(weighted_nce, shared, retain_graph=True,
                                                   allow_unused=True)
                     nce_gradients = tuple(torch.zeros_like(p) if g is None else g
                                           for p, g in zip(shared, raw_nce))
-            (scaler.scale(loss) if scaler is not None else loss).backward()
-            if bridge_gradients is not None:
+            # Inward clipping gates the incoming gradient by sign, so its
+            # backward is not additive. Compute the auxiliary signal directly
+            # instead of subtracting two separately gated backward results.
+            backward_loss = weighted_nce + weighted_adv if independent else loss
+            (scaler.scale(backward_loss) if scaler is not None else backward_loss).backward()
+            if bridge_gradients is not None and not independent:
                 # Restore the same bridge contribution to the total gradient
                 # before alignment, clipping, nonfinite handling or AdamW.
                 for parameter, gradient in zip(shared, bridge_gradients):
@@ -450,8 +460,12 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             # Both gradients are in the same AMP scale. GradScaler subsequently
             # checks the adjusted gradients for nonfinite values before stepping.
             if align:
-                aligned = (align_auxiliary_gradients(shared, flow_gradients) if nce_gradients is None
-                           else align_auxiliary_gradients(shared, flow_gradients, nce_gradients))
+                if independent:
+                    aligned = align_auxiliary_gradients(shared, flow_gradients, auxiliary_only=True)
+                elif nce_gradients is None:
+                    aligned = align_auxiliary_gradients(shared, flow_gradients)
+                else:
+                    aligned = align_auxiliary_gradients(shared, flow_gradients, nce_gradients)
                 if not aligned:
                     flat_flow = torch.cat([gradient.detach().reshape(-1) for gradient in flow_gradients])
                     if torch.isfinite(flat_flow).all():
@@ -491,7 +505,7 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                 parameter.requires_grad_(requires_grad)
     # Transfer scalar diagnostics in one operation. Per-field .item() calls
     # serialize the CUDA stream even on steps that are not printed.
-    scalar_stats = {**loss_diagnostics, "flow_loss": flow_loss.detach(),
+    scalar_stats = {**loss_diagnostics, "generator_loss": loss.detach(), "flow_loss": flow_loss.detach(),
                     "nce_loss": nce_loss.detach(), "critic_loss": critic_loss.detach(),
                     "adversarial_loss": adversarial_loss.detach()}
     tensor_keys = [key for key, value in scalar_stats.items() if isinstance(value, torch.Tensor)]

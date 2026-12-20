@@ -51,7 +51,7 @@ class PatchNCELoss(nn.Module):
         positive = (query * key).sum(dim=-1, keepdim=True)
         negative = torch.bmm(query, key.transpose(1, 2))
         diagonal = torch.eye(patches, device=query.device, dtype=torch.bool)[None]
-        negative = negative.masked_fill(diagonal, -10.0)
+        negative = negative.masked_fill(diagonal, -torch.inf)
         logits = torch.cat((positive, negative), dim=-1) / self.temperature
         if self.negative_weighting == "source_similarity":
             # Similar source patches are ambiguous negatives. Weight their

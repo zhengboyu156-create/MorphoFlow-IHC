@@ -6,6 +6,7 @@ import math
 import torch
 import torch.nn.functional as F
 
+from .config import CONTOUR_METRICS
 from .fixed import fixed_like
 from .morphology import hematoxylin_map
 
@@ -38,6 +39,7 @@ class SpatialDABTarget:
     ridge_max: torch.Tensor | None = None
     mass_targets: tuple[torch.Tensor, ...] | None = None
     contour: torch.Tensor | None = None
+    mass_weights: tuple[torch.Tensor, ...] | None = None
 
 
 def _tile_starts(length, tile, stride):
@@ -229,13 +231,20 @@ def _contour_features(level):
     return F.avg_pool2d(tensor, 5, 1, 2, count_include_pad=False)
 
 
-def _contour_levels(level):
+def _contour_levels(level, *, include_pad=False):
     """Overlapping means at 16 and 64 input pixels plus the full crop."""
     positive = level.clamp_min(0)
     for side in (8, 32):
         if min(level.shape[-2:]) > side:
-            yield F.avg_pool2d(positive, side, side // 2, side // 2, count_include_pad=False)
+            yield F.avg_pool2d(positive, side, side // 2, side // 2, count_include_pad=include_pad)
     yield positive.mean((-2, -1), keepdim=True)
+
+
+def _contour_area_weights(level):
+    # Same footprint as the mean OD windows. Partial windows have fewer
+    # contributing pixels, including at corners and on rectangular crops.
+    for area in _contour_levels(torch.ones_like(level[:1]), include_pad=True):
+        yield area / area.sum((-2, -1), keepdim=True)
 
 
 def _depth_transform(x):
@@ -259,10 +268,17 @@ def _contour_error(predicted, target, *, dense):
     energy = mismatch + torch.lerp(envelope, (level - ref).square(), target.confidence)
     local = target.weights * (energy / (torch.sqrt(1 + energy) + 1))
     output = local if dense else local.flatten(1).sum(1)
-    for amount, reference in zip(_contour_levels(level), target.mass_targets, strict=True):
+    if target.metric == "od_contour_area" and target.mass_weights is None:
+        raise ValueError("Area-aware contour targets require valid window weights")
+    for i, (amount, reference) in enumerate(zip(_contour_levels(level), target.mass_targets, strict=True)):
         square = (_depth_transform(amount) - reference).square()
         error = square / (torch.sqrt(1 + square) + 1)
-        average = error.mean((-2, -1), keepdim=True) / len(target.mass_targets)
+        if target.mass_weights is None:
+            average = error.mean((-2, -1), keepdim=True)
+        else:
+            error = error * target.mass_weights[i]
+            average = error.sum((-2, -1), keepdim=True)
+        average = average / len(target.mass_targets)
         if dense:
             # Bilinear interpolation avoids credit jumps at cell boundaries.
             # Normalize each scale so the map sums to the scalar loss.
@@ -463,7 +479,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             weighted_xy = expected_xy.transpose(1, 2)[..., None] * weighted_confidence[:, None]
             motion.scatter_add_(2, destinations.expand(-1, 2, -1), weighted_xy.flatten(2))
             motion = (motion / confidence_sum.clamp_min(1e-8)).reshape(batch, 2, height, width)
-            if (getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure", "od_local_shift", "od_ridge_mass", "od_contour"}
+            if (getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure", "od_local_shift", "od_ridge_mass", *CONTOUR_METRICS}
                     or cfg.dab_alignment_confidence_mode in {"separated_peak", "reciprocal_peak"}):
                 # A tiny nonzero confidence must not apply a full displacement:
                 # the weighted average above otherwise cancels the confidence.
@@ -487,7 +503,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         # trusted rather than rejecting the tile from supervision.
         weights = _balanced_pixel_weights(dab, torch.ones_like(confidence), scale)
         metric = getattr(cfg, "spatial_dab_metric", "linear")
-        if metric == "od_contour":
+        if metric in CONTOUR_METRICS:
             level = dab / scale.clamp_min(1e-6)
             lo, hi = _local_extrema(level)
             # No target-dependent ridge boost for isolated brown spots.
@@ -498,6 +514,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
                 tile_confidence, tile_origins, metric, lo, hi,
                 tuple(_depth_transform(x) for x in _contour_levels(level)),
                 _contour_features(level),
+                tuple(_contour_area_weights(level)) if metric == "od_contour_area" else None,
             )
         if metric in {"od_ridge", "od_ridge_mass"}:
             # Cache target statistics once for both Flow and PPO.
@@ -549,7 +566,7 @@ def spatial_dab_error_map(predicted_dab, target):
         predicted = F.avg_pool2d(predicted_dab.float(), _STRIDE)
         if predicted.shape != target.dab.shape:
             raise ValueError("Predicted and paired DAB maps must have matching geometry")
-        if getattr(target, "metric", "linear") == "od_contour":
+        if getattr(target, "metric", "linear") in CONTOUR_METRICS:
             return _contour_error(predicted, target, dense=True)
         if getattr(target, "metric", "linear") == "od_local_shift":
             # Do not blur away membrane structure merely because cross-stain
@@ -621,7 +638,7 @@ def spatial_dab_error_map(predicted_dab, target):
 
 def spatial_dab_error(predicted_dab, target):
     """Return balanced per-image local DAB error in marker OD units."""
-    if getattr(target, "metric", "linear") == "od_contour":
+    if getattr(target, "metric", "linear") in CONTOUR_METRICS:
         with torch.autocast(predicted_dab.device.type, enabled=False):
             predicted = F.avg_pool2d(predicted_dab.float(), _STRIDE)
             if predicted.shape != target.dab.shape:

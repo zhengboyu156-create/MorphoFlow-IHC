@@ -10,7 +10,7 @@ from torch.utils.checkpoint import checkpoint
 from torchcfm import ConditionalFlowMatcher
 from torchcfm.models.unet.unet import UNetModel
 
-from .config import Config
+from .config import CONTOUR_METRICS, Config
 from .fixed import fixed_like
 from .morphology import LocalMorphologyFPN, hematoxylin_map, morphology_channels
 from .patchnce import PatchSampleF, paired_patchnce
@@ -547,7 +547,7 @@ class StainFlow(nn.Module):
                 value = value.detach() if isinstance(value, torch.Tensor) else value
                 return value if defer_diagnostics or not isinstance(value, torch.Tensor) else value.item()
 
-            if self.cfg.spatial_dab_metric == "od_contour":
+            if self.cfg.spatial_dab_metric in CONTOUR_METRICS:
                 # Keep the stochastic bridge visible separately from endpoint DAB.
                 diagnostics = diagnostics | {"flow_bridge_loss": diagnostic(flow_loss)}
             flow_loss = flow_loss + self.cfg.flow_dab_spatial_weight * local_error

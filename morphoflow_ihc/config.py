@@ -6,6 +6,8 @@ import math
 from pathlib import Path
 
 
+CONTOUR_METRICS = ("od_contour", "od_contour_area")
+
 FLOW_OBJECTIVES = (
     "regional", "phase_regional", "phase_regional_white",
     "phase_regional_od_detail", "phase_regional_od_unit_sum",
@@ -131,7 +133,7 @@ class Config:
             raise ValueError("Spatial DAB supervision requires stain-space generation")
         if self.flow_dab_spatial_weight and self.flow_dab_mass_weight:
             raise ValueError("Choose one of the spatial and global DAB endpoint objectives")
-        if self.spatial_dab_metric not in {"linear", "log_relative", "od_structure", "od_local_shift", "od_ridge", "od_ridge_mass", "od_contour"}:
+        if self.spatial_dab_metric not in {"linear", "log_relative", "od_structure", "od_local_shift", "od_ridge", "od_ridge_mass", *CONTOUR_METRICS}:
             raise ValueError("Unknown spatial_dab_metric")
         if self.spatial_dab_metric != "linear" and self.flow_space != "stain":
             raise ValueError("Relative spatial DAB supervision requires stain-space flow")
@@ -178,10 +180,10 @@ class Config:
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:
             raise ValueError("align_auxiliary_gradients must be a boolean")
-        if self.auxiliary_gradient_mode not in {"combined", "separate"}:
-            raise ValueError("auxiliary_gradient_mode must be combined or separate")
-        if self.auxiliary_gradient_mode == "separate" and not self.align_auxiliary_gradients:
-            raise ValueError("Separate auxiliary gradients require gradient alignment")
+        if self.auxiliary_gradient_mode not in {"combined", "separate", "independent"}:
+            raise ValueError("auxiliary_gradient_mode must be combined, separate or independent")
+        if self.auxiliary_gradient_mode != "combined" and not self.align_auxiliary_gradients:
+            raise ValueError("Separate and independent auxiliary gradients require gradient alignment")
         if (not isinstance(self.antialias_filter, str)
                 or self.antialias_filter not in {"box", "binomial3"}
                 or (self.antialias_filter != "box" and not self.antialias_resampling)):
@@ -282,7 +284,7 @@ class Config:
                 self.policy_target_kl is None or self.policy_trajectory_mode != "full_path_counterfactual"):
             raise ValueError("rollout_max requires full-path PPO with a KL target")
         if self.policy_reward_mode == "local_depth":
-            if (self.policy_control_space != "dab_only" or self.spatial_dab_metric != "od_contour"
+            if (self.policy_control_space != "dab_only" or self.spatial_dab_metric not in CONTOUR_METRICS
                     or not self.policy_dab_spatial_weight or not self.policy_color_style_weight
                     or self.policy_kl_scope != "rollout_max" or self.region % 4
                     or self.policy_counterfactual_estimator != "exact"
