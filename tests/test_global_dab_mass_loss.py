@@ -1,0 +1,105 @@
+from dataclasses import asdict, replace
+from pathlib import Path
+
+import pytest
+import torch
+
+from morphoflow_ihc.config import read_config
+from morphoflow_ihc.model import StainFlow, endpoint_tissue_dab_mass_loss
+from morphoflow_ihc.trajectory import prepare_paired_dab_targets, rgb_to_dab
+
+
+def test_tissue_global_mass_loss_is_symmetric_and_ignores_background():
+    scale = torch.tensor([0.35])
+    reference = torch.zeros(1, 1, 8, 8)
+    predicted = torch.zeros_like(reference)
+    tissue = torch.zeros_like(reference, dtype=torch.bool)
+    tissue[:, :, :4] = True
+    reference[tissue] = 0.7
+    predicted[tissue] = 0.3
+    # Arbitrary background values must not affect the normalized tissue means.
+    reference[~tissue] = 2.0
+    predicted[~tissue] = 0.0
+
+    under = endpoint_tissue_dab_mass_loss(
+        predicted, reference, tissue, tissue, scale,
+    )
+    reference_depth = torch.asinh(torch.tensor(0.7 / 0.35))
+    under_depth = torch.asinh(torch.tensor(0.3 / 0.35))
+    over_value = 2 * reference_depth - under_depth
+    over_dab = 0.35 * torch.sinh(over_value)
+    over = endpoint_tissue_dab_mass_loss(
+        torch.where(tissue, over_dab, predicted), reference, tissue, tissue, scale,
+    )
+    torch.testing.assert_close(under, over, atol=1e-6, rtol=1e-6)
+
+    predicted.requires_grad_()
+    under = endpoint_tissue_dab_mass_loss(predicted, reference, tissue, tissue, scale)
+    gradient, = torch.autograd.grad(under, predicted)
+    assert gradient[tissue].mean() < 0
+    torch.testing.assert_close(gradient[~tissue], torch.zeros_like(gradient[~tissue]))
+
+
+def test_candidate_config_enables_global_amount_with_existing_spatial_loss():
+    configs = Path(__file__).resolve().parents[1] / "configs"
+    base = asdict(read_config(configs / "mist_her2_local_depth_balanced_pilot.json"))
+    candidate = asdict(read_config(configs / "mist_her2_local_depth_global_mass_pilot.json"))
+    assert candidate == base | {"flow_dab_global_weight": 1.0}
+    assert candidate["flow_dab_spatial_weight"] == 1.0
+
+
+def test_generator_adds_global_term_and_reuses_endpoint_dab(monkeypatch):
+    import morphoflow_ihc.trajectory as trajectory
+
+    configs = Path(__file__).resolve().parents[1] / "configs"
+    cfg = replace(
+        read_config(configs / "mist_her2_local_depth_global_mass_pilot.json"),
+        crop=32, context=16, overlap=8, region=8, reward_region=16,
+        channel_mult=(1, 1), flow_objective="pixel", spatial_dab_metric="linear",
+        dab_alignment_max_shift=4, flow_dab_spatial_weight=0.5,
+        policy_reward_mode="regional_mass", policy_counterfactual_sampling="all",
+        align_auxiliary_gradients=False, auxiliary_gradient_mode="combined",
+        nce_weight=0.0, adversarial_weight=0.0,
+    )
+    model = StainFlow(cfg)
+    marker = torch.tensor([cfg.marker_id("HER2")])
+    reference_state = torch.zeros(1, 3, 32, 32)
+    reference_state[:, 0] = 0.2
+    reference_state[:, 1] = 0.8
+    image = model.render_state(reference_state)
+    he = torch.full_like(image, 0.1)
+    generated_state = reference_state.clone()
+    generated_state[:, 1] = 0.35
+    fake = model.render_state(generated_state)
+    matched = {}
+
+    def matcher(source, target):
+        time = source.new_tensor([0.5])
+        velocity = target - source
+        matched["target_velocity"] = velocity
+        return time, torch.lerp(source, target, 0.5), velocity
+
+    monkeypatch.setattr(model.matcher, "sample_location_and_conditional_flow", matcher)
+    monkeypatch.setattr(model, "velocity", lambda time, state, condition, labels: torch.zeros_like(state))
+    monkeypatch.setattr(trajectory, "sample_rgb", lambda *args, **kwargs: fake)
+    paired_targets = prepare_paired_dab_targets(
+        image, he, marker, cfg, need_spatial=True, need_tissue_masks=True,
+    )
+
+    flow_loss, nce_loss, output, diagnostics = model.losses(
+        image, he, marker, paired_targets=paired_targets, return_diagnostics=True,
+    )
+    predicted_dab = rgb_to_dab(fake, cfg, inward_gradient=cfg.stain_inward_gradient)
+    expected_global = endpoint_tissue_dab_mass_loss(
+        predicted_dab, paired_targets.reference_dab, paired_targets.he_tissue_mask,
+        paired_targets.reference_tissue, torch.tensor([cfg.markers["HER2"]]),
+    )
+    expected_local = diagnostics["flow_local_dab_loss"]
+    expected_bridge = matched["target_velocity"].square().mean()
+    torch.testing.assert_close(
+        flow_loss, expected_bridge + 0.5 * expected_local + expected_global,
+        atol=1e-6, rtol=1e-5,
+    )
+    assert diagnostics["flow_global_dab_mass_loss"] == pytest.approx(expected_global.item())
+    assert nce_loss.item() == 0.0
+    assert output is fake

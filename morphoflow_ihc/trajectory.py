@@ -32,11 +32,13 @@ class PairedDABTargets:
 
     reference_dab: torch.Tensor | None
     spatial_target: SpatialDABTarget | None
+    he_tissue_mask: torch.Tensor | None = None
+    reference_tissue: torch.Tensor | None = None
 
 
 @torch.no_grad()
 def prepare_paired_dab_targets(reference, he, marker, cfg, *, need_reference=True,
-                               need_spatial=False):
+                               need_spatial=False, need_tissue_masks=False):
     """Build deterministic paired targets once for a training batch."""
     reference_dab = None
     if need_reference or need_spatial:
@@ -46,7 +48,9 @@ def prepare_paired_dab_targets(reference, he, marker, cfg, *, need_reference=Tru
         if reference_dab is None:
             raise ValueError("Spatial DAB targets require a reference DAB map")
         spatial_target = prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker)
-    return PairedDABTargets(reference_dab, spatial_target)
+    he_tissue_mask = reference_tissue_mask(he, cfg) if need_tissue_masks else None
+    reference_tissue_target = reference_tissue_mask(reference, cfg) if need_tissue_masks else None
+    return PairedDABTargets(reference_dab, spatial_target, he_tissue_mask, reference_tissue_target)
 
 
 def regional_average(values, window):
@@ -295,7 +299,9 @@ def sample_counterfactual_step(model, policy, h, marker, noise, reference, *, pa
     fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
                                      paired_targets=paired_targets)
     baseline_support = torch.stack(_support_scores(baseline_dab, fine_prepared)).mean(0)
-    tissue_mask = reference_tissue_mask(reference, cfg)
+    tissue_mask = (paired_targets.reference_tissue if paired_targets is not None
+                   and paired_targets.reference_tissue is not None
+                   else reference_tissue_mask(reference, cfg))
     baseline_white = paired_tissue_white_fraction(baseline, reference, cfg, tissue_mask=tissue_mask)
     rewards = []
     quality_weights = []
@@ -494,7 +500,9 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
     fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
                                      paired_targets=paired_targets)
     full_support = torch.stack(_support_scores(full_dab, fine_prepared)).mean(0)
-    tissue_mask = reference_tissue_mask(reference, cfg)
+    tissue_mask = (paired_targets.reference_tissue if paired_targets is not None
+                   and paired_targets.reference_tissue is not None
+                   else reference_tissue_mask(reference, cfg))
     full_white = paired_tissue_white_fraction(full_rgb, reference, cfg, tissue_mask=tissue_mask)
 
     action_grid = means[0].shape[-2:]
@@ -642,12 +650,15 @@ def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab
         if cfg.policy_reward_mode == "local_depth":
             # Compare support in the same frame as the depth and contour.
             aligned = spatial.metric == "od_contour_area"
+            tissue_mask = (paired_targets.reference_tissue
+                           if paired_targets is not None and paired_targets.reference_tissue is not None
+                           else reference_tissue_mask(reference, cfg))
             return (prepare_depth(spatial.comparison_dab, cfg.region), spatial,
                     prepare_color_style(reference, cfg.tissue_od, cfg.reward_region),
                     reward_reference(reference, cfg, marker,
                                      window=cfg.region // _STRIDE if aligned else cfg.region,
                                      target_dab=spatial.dab if aligned else target),
-                    reference_tissue_mask(reference, cfg))
+                    tissue_mask)
     window = cfg.reward_region if window is None else window
     thresholds = fixed_like(target, cfg.markers.values())[marker].view(-1, 1, 1, 1)
     valid = overlapping_average(torch.ones_like(target[:1]), window)

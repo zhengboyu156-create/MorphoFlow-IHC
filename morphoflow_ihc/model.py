@@ -279,6 +279,42 @@ def endpoint_dab_mass_mse(prediction, target, dab_scale):
         return (predicted_log - target_log).square().mean()
 
 
+def endpoint_tissue_dab_mass_loss(predicted_dab, reference_dab, predicted_tissue,
+                                  reference_tissue, dab_scale, *, huber_delta=1.0):
+    """Match tissue-normalized endpoint DAB depth with a symmetric robust loss.
+
+    The generated and reference sections use their own tissue masks. This
+    makes the global amount comparison insensitive to background and modest
+    serial-section tissue-area differences. ``asinh`` remains linear near
+    zero and log-like for strong staining.
+    """
+    if (predicted_dab.shape != reference_dab.shape or predicted_dab.ndim != 4
+            or predicted_dab.shape[1] != 1):
+        raise ValueError("Endpoint DAB maps must have matching B1HW geometry")
+    expected_mask_shape = (predicted_dab.shape[0], 1, *predicted_dab.shape[-2:])
+    if predicted_tissue.shape != expected_mask_shape or reference_tissue.shape != expected_mask_shape:
+        raise ValueError("Endpoint DAB tissue masks must match the DAB maps")
+    scale = torch.as_tensor(dab_scale, device=predicted_dab.device, dtype=torch.float32).reshape(-1)
+    if (scale.numel() != predicted_dab.shape[0] or not torch.isfinite(scale).all()
+            or (scale <= 0).any() or not math.isfinite(huber_delta) or huber_delta <= 0):
+        raise ValueError("Endpoint DAB scales and Huber delta must be finite and positive")
+    with torch.autocast(predicted_dab.device.type, enabled=False):
+        predicted_mask = predicted_tissue.bool().float()
+        reference_mask = reference_tissue.bool().float()
+        predicted_area = predicted_mask.sum(dim=(-2, -1)).squeeze(1)
+        reference_area = reference_mask.sum(dim=(-2, -1)).squeeze(1)
+        predicted_mean = ((predicted_dab.float().clamp_min(0) * predicted_mask).sum(dim=(-2, -1)).squeeze(1)
+                          / predicted_area.clamp_min(1))
+        reference_mean = ((reference_dab.float().clamp_min(0) * reference_mask).sum(dim=(-2, -1)).squeeze(1)
+                          / reference_area.clamp_min(1))
+        predicted_depth = torch.asinh(predicted_mean / scale)
+        reference_depth = torch.asinh(reference_mean / scale)
+        per_image = F.smooth_l1_loss(predicted_depth, reference_depth, reduction="none",
+                                     beta=huber_delta)
+        valid = (predicted_area > 0) & (reference_area > 0)
+        return (per_image * valid).sum() / valid.sum().clamp_min(1)
+
+
 def white_grouped_velocity_mse(prediction, target_velocity, endpoint, time, basis, tissue_od, window, stride):
     """Split each phase-window and OD channel by pre-render white clipping."""
     from .trajectory import regional_average
@@ -526,27 +562,31 @@ class StainFlow(nn.Module):
         # losses that is used at inference. A CFM bridge state z contains part
         # of the paired IHC target; using it as the auxiliary fake would make
         # PatchNCE/PatchGAN see a different distribution from deployment.
-        from .trajectory import rgb_to_dab, sample_rgb
+        from .trajectory import rgb_to_dab, sample_rgb, reference_tissue_mask
         generated = sample_rgb(self, he, marker, torch.randn_like(he), policy)
         diagnostics = flow_diagnostics
+        def diagnostic(value):
+            value = value.detach() if isinstance(value, torch.Tensor) else value
+            return value if defer_diagnostics or not isinstance(value, torch.Tensor) else value.item()
+
+        estimated_dab = None
+        reference_dab = None
+        if self.cfg.flow_dab_spatial_weight or self.cfg.flow_dab_global_weight:
+            if paired_targets is not None:
+                reference_dab = paired_targets.reference_dab
+            if reference_dab is None:
+                with torch.no_grad():
+                    reference_dab = rgb_to_dab(image, self.cfg)
+            estimated_dab = rgb_to_dab(
+                generated, self.cfg, inward_gradient=self.cfg.stain_inward_gradient,
+            )
         if self.cfg.flow_dab_spatial_weight:
             local_target = None if paired_targets is None else paired_targets.spatial_target
             if local_target is None:
-                with torch.no_grad():
-                    reference_dab = (rgb_to_dab(image, self.cfg) if paired_targets is None
-                                     or paired_targets.reference_dab is None
-                                     else paired_targets.reference_dab)
-                    local_target = prepare_spatial_dab_target(
-                        he, image, reference_dab, self.cfg, marker
-                    )
-            estimated_dab = rgb_to_dab(generated, self.cfg, inward_gradient=self.cfg.stain_inward_gradient)
+                local_target = prepare_spatial_dab_target(he, image, reference_dab, self.cfg, marker)
             local_error = spatial_dab_error(estimated_dab, local_target).mean()
             # Training can transfer these detached scalars together after the
             # update instead of synchronizing CUDA for every .item().
-            def diagnostic(value):
-                value = value.detach() if isinstance(value, torch.Tensor) else value
-                return value if defer_diagnostics or not isinstance(value, torch.Tensor) else value.item()
-
             if self.cfg.spatial_dab_metric in CONTOUR_METRICS:
                 # Keep the stochastic bridge visible separately from endpoint DAB.
                 diagnostics = diagnostics | {"flow_bridge_loss": diagnostic(flow_loss)}
@@ -568,15 +608,27 @@ class StainFlow(nn.Module):
                     if local_target.tile_boundary_mass.numel() else 0.0
                 ),
             }
-        elif self.cfg.flow_dab_mass_weight:
-            # Supervise the actual rendered four-step endpoint already used by
-            # PatchNCE and PatchGAN, so the CFM expression term follows the
-            # deployment path instead of extrapolating a random bridge state.
-            generated_state = self.flow_target(generated)
-            dab_scale = torch.tensor(list(self.cfg.markers.values()), device=image.device)[marker]
-            flow_loss = flow_loss + self.cfg.flow_dab_mass_weight * endpoint_dab_mass_mse(
-                generated_state, target, dab_scale
+        if self.cfg.flow_dab_global_weight:
+            he_tissue = (None if paired_targets is None else paired_targets.he_tissue_mask)
+            reference_tissue = (None if paired_targets is None else paired_targets.reference_tissue)
+            if he_tissue is None:
+                he_tissue = reference_tissue_mask(he, self.cfg)
+            if reference_tissue is None:
+                reference_tissue = reference_tissue_mask(image, self.cfg)
+            dab_scale = fixed_like(image, self.cfg.markers.values())[marker]
+            global_mass_loss = endpoint_tissue_dab_mass_loss(
+                estimated_dab, reference_dab, he_tissue, reference_tissue, dab_scale,
             )
+            flow_loss = flow_loss + self.cfg.flow_dab_global_weight * global_mass_loss
+            diagnostics = diagnostics | {"flow_global_dab_mass_loss": diagnostic(global_mass_loss)}
+        if self.cfg.flow_dab_mass_weight:
+            # Preserve the historical unmasked stain-state endpoint objective
+            # for existing configurations and checkpoints.
+            generated_state = self.flow_target(generated)
+            dab_scale = fixed_like(image, self.cfg.markers.values())[marker]
+            legacy_mass_loss = endpoint_dab_mass_mse(generated_state, target, dab_scale)
+            flow_loss = flow_loss + self.cfg.flow_dab_mass_weight * legacy_mass_loss
+            diagnostics = diagnostics | {"flow_legacy_dab_mass_loss": diagnostic(legacy_mass_loss)}
         nce_loss = (self.morphology_loss(he, generated, reference=image) if self.cfg.nce_weight
                     else flow_loss.new_zeros(()))
         if return_diagnostics:

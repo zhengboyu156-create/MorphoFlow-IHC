@@ -801,11 +801,12 @@ def _train_joint(args, cfg, maps):
         # Log the first batch, checkpoint intervals, and the last planned batch.
         report = groups == 0 or groups + he.shape[0] >= min(next_save, target_groups)
         paired_targets = None
-        if not args.zero_action or cfg.flow_dab_spatial_weight:
+        if not args.zero_action or cfg.flow_dab_spatial_weight or cfg.flow_dab_global_weight:
             paired_targets = prepare_paired_dab_targets(
                 image, he, marker, cfg,
                 need_spatial=bool(cfg.flow_dab_spatial_weight or
                                   (not args.zero_action and cfg.policy_dab_spatial_weight)),
+                need_tissue_masks=bool(cfg.flow_dab_global_weight),
             )
         policy_stats = {}
         if not args.zero_action:
@@ -969,11 +970,12 @@ def train_policy(args):
                 param_group["lr"] = base_lr * lr_factor
         direct = objective == "direct"
         paired_targets = None
-        if not args.zero_action or cfg.flow_dab_spatial_weight:
+        if not args.zero_action or cfg.flow_dab_spatial_weight or cfg.flow_dab_global_weight:
             paired_targets = prepare_paired_dab_targets(
                 image, he, marker, cfg,
                 need_spatial=bool(cfg.flow_dab_spatial_weight or
                                   (not args.zero_action and cfg.policy_dab_spatial_weight)),
+                need_tissue_masks=bool(cfg.flow_dab_global_weight),
             )
         # Keep this rollout's environment fixed through its policy update.
         model.eval().requires_grad_(False)
