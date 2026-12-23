@@ -131,6 +131,8 @@ class Config:
                            self.policy_dab_spatial_weight)
         if any(not math.isfinite(weight) or weight < 0 for weight in spatial_weights):
             raise ValueError("Spatial DAB weights must be finite and nonnegative")
+        if self.flow_dab_mass_weight and (self.flow_dab_spatial_weight or self.flow_dab_global_weight):
+            raise ValueError("Legacy DAB mass cannot be combined with spatial or tissue-global DAB")
         if any(spatial_weights) and self.flow_space != "stain":
             raise ValueError("Spatial DAB supervision requires stain-space generation")
         if self.spatial_dab_metric not in {"linear", "log_relative", "od_structure", "od_local_shift", "od_ridge", "od_ridge_mass", *CONTOUR_METRICS}:

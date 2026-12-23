@@ -1,0 +1,66 @@
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+import torch
+
+from morphoflow_ihc.anchored import anchored_depth_update
+from morphoflow_ihc.config import read_config
+from morphoflow_ihc.engine import flow_optimizers, flow_update
+from morphoflow_ihc.model import StainFlow, endpoint_tissue_dab_mass_loss
+
+CONFIG = Path(__file__).resolve().parents[1] / "configs/mist_her2_local_depth_global_mass_pilot.json"
+
+
+def test_global_cannot_cancel_protected_local():
+    c = torch.tensor([1., 0., 0.], dtype=torch.float64)
+    local = torch.tensor([0., 2., 0.], dtype=torch.float64)
+    global_dab = torch.tensor([-10., -40., 1.], dtype=torch.float64)
+    aux = torch.tensor([-5., -8., -9.], dtype=torch.float64)
+    update, stats = anchored_depth_update(c, local, global_dab, aux)
+    assert torch.dot(c, update - c) >= -1e-12
+    assert torch.dot(local, update - c) >= -1e-12
+    assert (update - c).norm() <= c.norm() + 1e-12
+    assert stats["global_dab_retained_grad_norm"] <= c.norm() + 1e-12
+
+
+@pytest.mark.parametrize("scale", [1e-8, 1., 1e8])
+def test_gradient_constraints_with_large_global(scale):
+    torch.manual_seed(7)
+    c, local, glob, aux = [torch.randn(50, dtype=torch.float64) for _ in range(4)]
+    update, _ = anchored_depth_update(c, local, glob * scale, aux)
+    assert c @ (update - c) >= -1e-10
+    assert (update - c).norm() <= c.norm() + 1e-10
+
+
+def test_empty_masks_and_different_areas():
+    pred = torch.ones(2, 1, 8, 8, requires_grad=True)
+    ref = torch.ones_like(pred) * 2
+    pm = torch.zeros_like(pred, dtype=torch.bool)
+    rm = torch.ones_like(pm)
+    pm[0, :, :2] = True
+    loss = endpoint_tissue_dab_mass_loss(pred, ref, pm, rm, torch.tensor([.35, .35]))
+    grad, = torch.autograd.grad(loss, pred)
+    assert torch.isfinite(loss) and grad[0].abs().sum() > 0
+    assert grad[1].abs().sum() == 0
+    assert grad[0, :, 2:].abs().sum() == 0
+
+
+def test_reject_duplicate_legacy_mass():
+    with pytest.raises(ValueError, match="Legacy DAB"):
+        replace(read_config(CONFIG), flow_dab_mass_weight=1.)
+
+
+def test_joint_update_with_separate_global_gradient():
+    cfg = replace(read_config(CONFIG), crop=32, context=16, overlap=8, region=8,
+                  reward_region=16, channel_mult=(1, 1), flow_region=8,
+                  dab_alignment_max_shift=4, dab_alignment_tile_size=32)
+    torch.manual_seed(9)
+    model = StainFlow(cfg)
+    opt, critic_opt = flow_optimizers(model)
+    image = torch.rand(1, 3, 32, 32) * 1.4 - 1
+    he = torch.rand_like(image) * 1.4 - 1
+    stats = flow_update(model, opt, critic_opt, image, he, torch.tensor([0]), amp="fp32")
+    assert stats["generator_update_skipped"] == 0
+    assert stats["critic_update_skipped"] == 0
+    assert "global_dab_grad_norm" in stats and "dab_global_valid_fraction" in stats

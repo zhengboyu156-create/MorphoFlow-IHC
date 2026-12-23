@@ -39,12 +39,42 @@ def anchored_update(cfm, dab, aux):
 
 
 @torch.no_grad()
-def apply_anchor(shared, bridge, endpoint, *, amp_scale):
+def anchored_depth_update(cfm, local, global_dab, aux):
+    """Protect CFM and local structure before admitting global amount and auxiliary gradients.
+
+    Guarantees concern raw shared gradients before AdamW, up to roundoff.
+    """
+    c = cfm.norm()
+    local_safe = _remove_conflict(local, cfm)
+    local_safe = local_safe * _cap(local_safe.norm(), c)
+    global_safe = _remove_conflict(_remove_conflict(global_dab, cfm), local_safe)
+    global_safe = global_safe * _cap(global_safe.norm(), torch.where(c > 0, c, local_safe.norm()))
+    other = _remove_conflict(_remove_conflict(_remove_conflict(aux, cfm), local_safe), global_safe)
+    residual = local_safe + global_safe + other
+    budget = torch.where(c > 0, c, (local_safe + global_safe).norm())
+    scale = _cap(residual.norm(), budget)
+    correction = scale * residual
+    return cfm + correction, {
+        "cfm_grad_norm": c, "spatial_grad_norm": local.norm(),
+        "global_dab_grad_norm": global_dab.norm(),
+        "spatial_retained_grad_norm": scale * local_safe.norm(),
+        "global_dab_retained_grad_norm": scale * global_safe.norm(),
+        "non_cfm_grad_norm": correction.norm(), "cfm_correction_dot": torch.dot(cfm, correction),
+        "local_global_dot": torch.dot(local_safe, global_safe),
+    }
+
+
+@torch.no_grad()
+def apply_anchor(shared, bridge, endpoint, *, amp_scale, global_gradients=None):
     """Use the existing two solver backwards and a disjoint bridge backward."""
     def flat(parts):
         return torch.cat([g.detach().flatten() for g in parts]).double() / amp_scale
 
-    update, stats = anchored_update(flat(bridge), flat(endpoint), flat(p.grad for p in shared))
+    if global_gradients is None:
+        update, stats = anchored_update(flat(bridge), flat(endpoint), flat(p.grad for p in shared))
+    else:
+        update, stats = anchored_depth_update(flat(bridge), flat(endpoint), flat(global_gradients),
+                                              flat(p.grad for p in shared))
     # Leave invalid components visible to the engine's normal nonfinite checks.
     update = (update * amp_scale).to(shared[0].dtype)
     pos = 0

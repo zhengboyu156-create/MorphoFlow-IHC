@@ -383,6 +383,7 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             flow_loss, nce_loss, fake, loss_diagnostics = model.losses(
                 image, he, marker, policy=policy, return_diagnostics=True,
                 paired_targets=paired_targets, bridge=bridge, defer_diagnostics=True,
+                separate_global_gradient=anchor and bool(cfg.flow_dab_global_weight),
             )
             if critic_enabled:
                 real_logits = model.critic(model.critic_reference(image), marker)
@@ -429,11 +430,19 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                 loss = flow_loss + weighted_nce + weighted_adv
             if not torch.isfinite(loss):
                 raise FloatingPointError("Nonfinite flow training loss")
+            global_gradients = None
+            if anchor and cfg.flow_dab_global_weight:
+                endpoint_loss = loss_diagnostics.pop("_flow_without_global")
+                global_loss = loss_diagnostics.pop("_weighted_global")
+                scaled_global = scaler.scale(global_loss) if scaler is not None else global_loss
+                global_gradients = torch.autograd.grad(scaled_global, shared, retain_graph=True)
+            else:
+                endpoint_loss = flow_loss
             if align:
-                if bridge_gradients is not None and not flow_loss.requires_grad:
+                if bridge_gradients is not None and not endpoint_loss.requires_grad:
                     flow_gradients = bridge_gradients
                 else:
-                    scaled_flow = scaler.scale(flow_loss) if scaler is not None else flow_loss
+                    scaled_flow = scaler.scale(endpoint_loss) if scaler is not None else endpoint_loss
                     flow_gradients = torch.autograd.grad(scaled_flow, shared, retain_graph=True)
                     if bridge_gradients is not None and not anchor:
                         flow_gradients = tuple(g + b for g, b in zip(flow_gradients, bridge_gradients))
@@ -464,7 +473,8 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             if align:
                 if anchor:
                     loss_diagnostics = loss_diagnostics | apply_anchor(
-                        shared, bridge_gradients, flow_gradients, amp_scale=scale_before or 1.
+                        shared, bridge_gradients, flow_gradients, global_gradients=global_gradients,
+                        amp_scale=scale_before or 1.
                     )
                     aligned = True
                 elif independent:

@@ -554,7 +554,7 @@ class StainFlow(nn.Module):
         return flow_loss, target, flow_diagnostics
 
     def losses(self, image, he, marker, policy=None, *, return_diagnostics=False,
-               paired_targets=None, bridge=None, defer_diagnostics=False):
+               paired_targets=None, bridge=None, defer_diagnostics=False, separate_global_gradient=False):
         if bridge is None:
             bridge = self.bridge_loss(image, he, marker, defer_diagnostics=defer_diagnostics)
         flow_loss, target, flow_diagnostics = bridge
@@ -619,8 +619,17 @@ class StainFlow(nn.Module):
             global_mass_loss = endpoint_tissue_dab_mass_loss(
                 estimated_dab, reference_dab, he_tissue, reference_tissue, dab_scale,
             )
+            if separate_global_gradient:
+                diagnostics = diagnostics | {"_flow_without_global": flow_loss,
+                                             "_weighted_global": self.cfg.flow_dab_global_weight * global_mass_loss}
             flow_loss = flow_loss + self.cfg.flow_dab_global_weight * global_mass_loss
-            diagnostics = diagnostics | {"flow_global_dab_mass_loss": diagnostic(global_mass_loss)}
+            diagnostics = diagnostics | {
+                "flow_global_dab_mass_loss": diagnostic(global_mass_loss),
+                "dab_he_tissue_fraction": diagnostic(he_tissue.float().mean()),
+                "dab_ihc_tissue_fraction": diagnostic(reference_tissue.float().mean()),
+                "dab_global_valid_fraction": diagnostic(
+                    (he_tissue.flatten(1).any(1) & reference_tissue.flatten(1).any(1)).float().mean()),
+            }
         if self.cfg.flow_dab_mass_weight:
             # Preserve the historical unmasked stain-state endpoint objective
             # for existing configurations and checkpoints.
