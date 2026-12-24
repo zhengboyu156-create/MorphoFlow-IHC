@@ -259,13 +259,28 @@ def _contour_error(predicted, target, *, dense):
     if target.contour is None or target.mass_targets is None:
         raise ValueError("Contour metric requires cached structure and depth targets")
     mismatch = (_contour_features(level) - target.contour).square().sum(1, keepdim=True)
+    # Add a normal-profile term at the target's DAB boundaries. The structure
+    # tensor above captures orientation and area, while this term measures
+    # whether the predicted edge has the same sharpness at that location.
+    # It stays inside the existing spatial-DAB objective and is not a new
+    # weighted loss. Confidence softens the comparison for serial-section
+    # displacement, while a local edge maximum preserves a nearby shifted rim.
+    pred_x, pred_y = _sobel(level)
+    ref_x, ref_y = _sobel(ref)
+    pred_edge = torch.sqrt(pred_x.square() + pred_y.square() + 1e-8)
+    ref_edge = torch.sqrt(ref_x.square() + ref_y.square() + 1e-8)
+    nearby_edge = F.max_pool2d(pred_edge, 3, stride=1, padding=1)
+    nearby_ref_edge = F.max_pool2d(ref_edge, 3, stride=1, padding=1)
+    edge_error = torch.lerp((pred_edge - ref_edge).square(),
+                            (nearby_edge - nearby_ref_edge).square(), 1 - target.confidence)
+    edge_error = edge_error / (0.1 + ref_edge).square()
     # Low certainty relies on a local range plus a neighborhood tensor.
     # High certainty shifts the intensity comparison toward exact locations.
     lo, hi = _local_extrema(level)
     extra = (level - target.ridge_max).relu() + (target.ridge_min - level).relu()
     missing = (ref - hi).relu() + (lo - ref).relu()
     envelope = 0.5 * (extra.square() + missing.square())
-    energy = mismatch + torch.lerp(envelope, (level - ref).square(), target.confidence)
+    energy = mismatch + edge_error + torch.lerp(envelope, (level - ref).square(), target.confidence)
     local = target.weights * (energy / (torch.sqrt(1 + energy) + 1))
     output = local if dense else local.flatten(1).sum(1)
     if target.metric == "od_contour_area" and target.mass_weights is None:
