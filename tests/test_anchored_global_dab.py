@@ -22,6 +22,9 @@ def test_global_cannot_cancel_protected_local():
     assert torch.dot(local, update - c) >= -1e-12
     assert (update - c).norm() <= c.norm() + 1e-12
     assert stats["global_dab_retained_grad_norm"] <= c.norm() + 1e-12
+    assert 0. <= stats["global_dab_retention_fraction"] <= 1.
+    assert 0. <= stats["spatial_retention_fraction"] <= 1.
+    assert -1. <= stats["cfm_correction_cosine"] <= 1.
 
 
 @pytest.mark.parametrize("scale", [1e-8, 1., 1e8])
@@ -64,3 +67,5 @@ def test_joint_update_with_separate_global_gradient():
     assert stats["generator_update_skipped"] == 0
     assert stats["critic_update_skipped"] == 0
     assert "global_dab_grad_norm" in stats and "dab_global_valid_fraction" in stats
+    assert "global_dab_retention_fraction" in stats and "spatial_retention_fraction" in stats
+    assert "cfm_correction_cosine" in stats and "dab_tissue_fraction_abs_diff" in stats

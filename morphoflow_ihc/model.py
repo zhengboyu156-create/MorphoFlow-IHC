@@ -635,6 +635,8 @@ class StainFlow(nn.Module):
                 "flow_global_dab_mass_loss": diagnostic(global_mass_loss),
                 "dab_he_tissue_fraction": diagnostic(he_tissue.float().mean()),
                 "dab_ihc_tissue_fraction": diagnostic(reference_tissue.float().mean()),
+                "dab_tissue_fraction_abs_diff": diagnostic(
+                    (he_tissue.float().mean() - reference_tissue.float().mean()).abs()),
                 "dab_global_valid_fraction": diagnostic(
                     (he_tissue.flatten(1).any(1) & reference_tissue.flatten(1).any(1)).float().mean()),
             }

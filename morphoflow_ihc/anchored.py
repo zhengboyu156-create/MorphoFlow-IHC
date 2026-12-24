@@ -54,12 +54,27 @@ def anchored_depth_update(cfm, local, global_dab, aux):
     budget = torch.where(c > 0, c, (local_safe + global_safe).norm())
     scale = _cap(residual.norm(), budget)
     correction = scale * residual
+    correction_norm = correction.norm()
+    global_norm = global_dab.norm()
+    local_norm = local.norm()
+    eps = torch.finfo(c.dtype).eps
+    cosine_denom = c * correction_norm
+    correction_cosine = torch.where(
+        cosine_denom > 0,
+        torch.dot(cfm, correction) / cosine_denom.clamp_min(eps),
+        torch.zeros_like(c),
+    )
+    global_retained = scale * global_safe.norm()
+    local_retained = scale * local_safe.norm()
     return cfm + correction, {
         "cfm_grad_norm": c, "spatial_grad_norm": local.norm(),
-        "global_dab_grad_norm": global_dab.norm(),
-        "spatial_retained_grad_norm": scale * local_safe.norm(),
-        "global_dab_retained_grad_norm": scale * global_safe.norm(),
+        "global_dab_grad_norm": global_norm,
+        "spatial_retained_grad_norm": local_retained,
+        "spatial_retention_fraction": local_retained / local_norm.clamp_min(eps),
+        "global_dab_retained_grad_norm": global_retained,
+        "global_dab_retention_fraction": global_retained / global_norm.clamp_min(eps),
         "non_cfm_grad_norm": correction.norm(), "cfm_correction_dot": torch.dot(cfm, correction),
+        "cfm_correction_cosine": correction_cosine,
         "local_global_dot": torch.dot(local_safe, global_safe),
     }
 
