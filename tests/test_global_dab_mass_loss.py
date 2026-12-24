@@ -103,3 +103,28 @@ def test_generator_adds_global_term_and_reuses_endpoint_dab(monkeypatch):
     assert diagnostics["flow_global_dab_mass_loss"] == pytest.approx(expected_global.item())
     assert nce_loss.item() == 0.0
     assert output is fake
+
+
+def test_distribution_loss_detects_same_mean_weak_strong_cancellation():
+    mask = torch.ones(1, 1, 8, 8, dtype=torch.bool)
+    reference = torch.zeros(1, 1, 8, 8)
+    prediction = torch.full_like(reference, 0.5, requires_grad=True)
+    reference[..., :4, :] = 0.0
+    reference[..., 4:, :] = 1.0
+    assert reference.mean() == prediction.mean()
+    loss = endpoint_tissue_dab_mass_loss(
+        prediction, reference, mask, mask, torch.tensor([0.35]),
+    )
+    assert loss > 0
+    gradient, = torch.autograd.grad(loss, prediction)
+    assert torch.isfinite(gradient).all() and gradient.abs().sum() > 0
+
+
+def test_distribution_loss_is_per_image_and_ignores_cross_image_sign_cancellation():
+    ref = torch.stack((torch.zeros(1, 8, 8), torch.ones(1, 8, 8)))
+    pred = torch.stack((torch.ones(1, 8, 8), torch.zeros(1, 8, 8))).requires_grad_()
+    mask = torch.ones_like(ref, dtype=torch.bool)
+    loss = endpoint_tissue_dab_mass_loss(pred, ref, mask, mask, torch.tensor([0.35, 0.35]))
+    assert loss > 0
+    grad, = torch.autograd.grad(loss, pred)
+    assert grad[0].mean() > 0 and grad[1].mean() < 0

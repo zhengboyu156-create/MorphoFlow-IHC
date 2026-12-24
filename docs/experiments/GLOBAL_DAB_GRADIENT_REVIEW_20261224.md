@@ -9,3 +9,8 @@ The global term continues to use fixed H&E and IHC tissue masks independently. L
 Reject configurations that combine the historical unmasked mass loss with the new global or spatial objectives. Existing valid configurations remain unchanged.
 
 The additional gradient evaluation may increase backward cost and memory. No additional U-Net forward is introduced. GPU runtime and image quality have not been evaluated.
+
+
+## Per-image supervision update
+
+The global DAB objective now compares 32 sorted tissue-intensity quantiles per image. This prevents within-image weak/strong intensity mixtures from disappearing into one scalar mean, and image errors are nonnegative before batch averaging. The objective remains spatially permutation-invariant, so it cannot ensure membrane localization. Quantile sorting and interpolation add operations, with no extra U-Net forward. Runtime and image quality have not been measured.

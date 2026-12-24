@@ -281,12 +281,12 @@ def endpoint_dab_mass_mse(prediction, target, dab_scale):
 
 def endpoint_tissue_dab_mass_loss(predicted_dab, reference_dab, predicted_tissue,
                                   reference_tissue, dab_scale, *, huber_delta=1.0):
-    """Match tissue-normalized endpoint DAB depth with a symmetric robust loss.
+    """Match each image's tissue DAB intensity distribution with quantile Huber.
 
-    The generated and reference sections use their own tissue masks. This
-    makes the global amount comparison insensitive to background and modest
-    serial-section tissue-area differences. ``asinh`` remains linear near
-    zero and log-like for strong staining.
+    Each tissue mask is fixed from its own input section. Sorting makes the
+    loss sensitive to within-image weak/strong staining mixtures even when
+    their tissue means match. It remains spatially permutation-invariant, so
+    local DAB supervision is still required for membrane location and shape.
     """
     if (predicted_dab.shape != reference_dab.shape or predicted_dab.ndim != 4
             or predicted_dab.shape[1] != 1):
@@ -299,20 +299,28 @@ def endpoint_tissue_dab_mass_loss(predicted_dab, reference_dab, predicted_tissue
             or (scale <= 0).any() or not math.isfinite(huber_delta) or huber_delta <= 0):
         raise ValueError("Endpoint DAB scales and Huber delta must be finite and positive")
     with torch.autocast(predicted_dab.device.type, enabled=False):
-        predicted_mask = predicted_tissue.bool().float()
-        reference_mask = reference_tissue.bool().float()
-        predicted_area = predicted_mask.sum(dim=(-2, -1)).squeeze(1)
-        reference_area = reference_mask.sum(dim=(-2, -1)).squeeze(1)
-        predicted_mean = ((predicted_dab.float().clamp_min(0) * predicted_mask).sum(dim=(-2, -1)).squeeze(1)
-                          / predicted_area.clamp_min(1))
-        reference_mean = ((reference_dab.float().clamp_min(0) * reference_mask).sum(dim=(-2, -1)).squeeze(1)
-                          / reference_area.clamp_min(1))
-        predicted_depth = torch.asinh(predicted_mean / scale)
-        reference_depth = torch.asinh(reference_mean / scale)
-        per_image = F.smooth_l1_loss(predicted_depth, reference_depth, reduction="none",
-                                     beta=huber_delta)
-        valid = (predicted_area > 0) & (reference_area > 0)
-        return (per_image * valid).sum() / valid.sum().clamp_min(1)
+        losses = []
+        for index in range(predicted_dab.shape[0]):
+            pred_mask = predicted_tissue[index, 0].bool()
+            ref_mask = reference_tissue[index, 0].bool()
+            if not pred_mask.any() or not ref_mask.any():
+                continue
+            pred = torch.asinh(predicted_dab[index, 0].float().clamp_min(0)[pred_mask] / scale[index])
+            ref = torch.asinh(reference_dab[index, 0].float().clamp_min(0)[ref_mask] / scale[index])
+            pred = torch.sort(pred).values
+            ref = torch.sort(ref).values
+            # Fixed midpoint quantiles approximate one-dimensional Wasserstein
+            # distance. Interpolation handles different tissue-mask areas.
+            q = (torch.arange(32, device=pred.device, dtype=torch.float32) + 0.5) / 32
+            def sample_quantiles(values):
+                position = q * (values.numel() - 1)
+                lower = position.floor().long()
+                upper = position.ceil().long()
+                fraction = position - lower
+                return values[lower] * (1 - fraction) + values[upper] * fraction
+            delta = sample_quantiles(pred) - sample_quantiles(ref)
+            losses.append(F.smooth_l1_loss(delta, torch.zeros_like(delta), beta=huber_delta))
+        return torch.stack(losses).mean() if losses else predicted_dab.sum() * 0
 
 
 def white_grouped_velocity_mse(prediction, target_velocity, endpoint, time, basis, tissue_od, window, stride):
