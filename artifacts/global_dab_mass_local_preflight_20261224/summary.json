@@ -1,0 +1,229 @@
+{
+  "status": "engineering_preflight_passed",
+  "task_branch": "preflight/global-dab-mass-20261224",
+  "code_commit": "9395df0ea5fb15e1030c8105e56ad7042252ac3e",
+  "task_commit": "2bea9d7f97f1e2f711bbeda3e41a8ab38210ac87",
+  "candidate_config": "configs/mist_her2_local_depth_global_mass_pilot.json",
+  "candidate_config_sha256": "3caa406910c6f0b27ffdf49129799bd9d8c6b9cbaa66a776591ab9338e1dca2b",
+  "effective_config_sha256": "e7fcebeeb55fc38875cb9cc42978d684b982765a80dec9f2df04581964240e9a",
+  "cache_index_sha256": "6819928e5488259264fbf99ac99169f1204aa1bbbcf81dd7e7c35387c763187e",
+  "cache_entries": 4642,
+  "environment": {
+    "python": "3.12.4",
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 5070 Ti"
+  },
+  "static_cpu": {
+    "pytest": "347 passed",
+    "compileall": "passed",
+    "git_diff_check": "passed",
+    "formal_spatial_palette_validator": "passed",
+    "formal_stain_validator": "passed",
+    "candidate_read_config_assertions": "passed"
+  },
+  "profile_specific_validator_note": "The strict no-palette spatial-DAB validator rejects this pilot because it enforces a different frozen profile. The pilot config was checked against its declared values via read_config and test coverage; this mismatch is not treated as a candidate validation pass.",
+  "cuda_smoke": {
+    "target_groups": 100,
+    "completed_groups": 100,
+    "accepted_policy_optimizer_passes": 200,
+    "groups_with_policy_signal": 96,
+    "logged_points": 5,
+    "effective_config_matches_json": true,
+    "diagnostics": {
+      "flow_bridge_loss": {
+        "min": 0.01606733724474907,
+        "mean": 0.27622460052371023,
+        "max": 0.4584900140762329,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "flow_local_dab_loss": {
+        "min": 0.27987104654312134,
+        "mean": 2.069045698642731,
+        "max": 3.9783151149749756,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "flow_global_dab_mass_loss": {
+        "min": 0.002888775197789073,
+        "mean": 0.26096214964054526,
+        "max": 0.4881977140903473,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "dab_tissue_fraction_abs_diff": {
+        "min": 0.0,
+        "mean": 0.1352996826171875,
+        "max": 0.5141639709472656,
+        "all_finite": true,
+        "zero_count": 1
+      },
+      "dab_global_valid_fraction": {
+        "min": 1.0,
+        "mean": 1.0,
+        "max": 1.0,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "global_dab_grad_norm": {
+        "min": 0.752489398661229,
+        "mean": 5.628294233786538,
+        "max": 8.63433336537395,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "global_dab_retained_grad_norm": {
+        "min": 0.015527807038607278,
+        "mean": 0.5432509650782225,
+        "max": 1.3750496187087426,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "global_dab_retention_fraction": {
+        "min": 0.005038548328233015,
+        "mean": 0.09196824907865232,
+        "max": 0.159253709640523,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "spatial_retained_grad_norm": {
+        "min": 0.015527807038607278,
+        "mean": 0.620841000959429,
+        "max": 1.3750496187087426,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "spatial_retention_fraction": {
+        "min": 0.0005957062418646394,
+        "mean": 0.02221714770104695,
+        "max": 0.04532383308983544,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "cfm_correction_cosine": {
+        "min": -8.278593156515129e-17,
+        "mean": 0.07272747808855477,
+        "max": 0.21501774830438994,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "generator_loss": {
+        "min": 2.6061511039733887,
+        "mean": 5.420106506347656,
+        "max": 8.156916618347168,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "nce_loss": {
+        "min": 0.5665678381919861,
+        "mean": 1.3681729435920715,
+        "max": 2.442568302154541,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "adversarial_loss": {
+        "min": 0.5539872050285339,
+        "mean": 1.445701253414154,
+        "max": 3.0794010162353516,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "critic_loss": {
+        "min": 0.6780052185058594,
+        "mean": 0.8718327879905701,
+        "max": 1.5251882076263428,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "policy_loss": {
+        "min": -0.00013795481936540455,
+        "mean": -2.2811432972957846e-05,
+        "max": 5.545689054997638e-05,
+        "all_finite": true,
+        "zero_count": 0
+      },
+      "generator_update_skipped": {
+        "min": 0.0,
+        "mean": 0.0,
+        "max": 0.0,
+        "all_finite": true,
+        "zero_count": 5
+      },
+      "critic_update_skipped": {
+        "min": 0.0,
+        "mean": 0.0,
+        "max": 0.0,
+        "all_finite": true,
+        "zero_count": 5
+      },
+      "generator_nonfinite_gradients": {
+        "min": 0.0,
+        "mean": 0.0,
+        "max": 0.0,
+        "all_finite": true,
+        "zero_count": 5
+      },
+      "critic_nonfinite_gradients": {
+        "min": 0.0,
+        "mean": 0.0,
+        "max": 0.0,
+        "all_finite": true,
+        "zero_count": 5
+      },
+      "kl_rejected_passes": {
+        "min": 0.0,
+        "mean": 0.0,
+        "max": 0.0,
+        "all_finite": true,
+        "zero_count": 5
+      },
+      "surrogate_rejected_passes": {
+        "min": 0.0,
+        "mean": 0.0,
+        "max": 0.0,
+        "all_finite": true,
+        "zero_count": 5
+      }
+    },
+    "all_observed_loss_gradient_diagnostics_finite": true,
+    "generator_critic_skips_or_nonfinite": 0,
+    "ppo_kl_rollbacks": 0
+  },
+  "checkpoint_restore": {
+    "stage": "rl",
+    "step": 100,
+    "flow_optimizer_state_entries": 235,
+    "critic_optimizer_state_entries": 13,
+    "ppo_optimizer_state_entries": 6,
+    "policy_loaded": true,
+    "restore_passed": true
+  },
+  "native_inference": {
+    "source_split": "trainA",
+    "size": [
+      1024,
+      1024
+    ],
+    "shape": [
+      1024,
+      1024,
+      3
+    ],
+    "dtype": "uint8",
+    "finite": true,
+    "png_signature_valid": true,
+    "passed": true
+  },
+  "non_goals": [
+    "does not establish image quality",
+    "does not establish HER2 membrane texture improvement",
+    "does not establish PPO efficacy",
+    "does not establish coefficient optimality"
+  ],
+  "not_uploaded": [
+    "checkpoint weights",
+    "inference PNG",
+    "raw console log with local paths"
+  ]
+}
