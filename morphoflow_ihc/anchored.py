@@ -24,11 +24,13 @@ def anchored_update(cfm, dab, aux):
     c, d = cfm.norm(), dab.norm()
     safe = _remove_conflict(dab, cfm)
     safe = safe * _cap(safe.norm(), c)
-    # Protect the CFM and the retained part of the DAB gradient. Do not let
-    # a large auxiliary term erase the endpoint when the CFM gradient is zero.
+    # Protect the CFM and the retained part of the DAB gradient. Cap auxiliary
+    # gradients to the same budget before summing so large auxiliary terms
+    # cannot starve the higher-priority DAB endpoint gradient.
     other = _remove_conflict(_remove_conflict(aux, cfm), safe)
-    residual = safe + other
     budget = torch.where(c > 0, c, safe.norm())
+    other = other * _cap(other.norm(), budget)
+    residual = safe + other
     scale = _cap(residual.norm(), budget)
     correction = scale * residual
     stats = {"cfm_grad_norm": c, "spatial_grad_norm": d,
@@ -50,8 +52,9 @@ def anchored_depth_update(cfm, local, global_dab, aux):
     global_safe = _remove_conflict(_remove_conflict(global_dab, cfm), local_safe)
     global_safe = global_safe * _cap(global_safe.norm(), torch.where(c > 0, c, local_safe.norm()))
     other = _remove_conflict(_remove_conflict(_remove_conflict(aux, cfm), local_safe), global_safe)
-    residual = local_safe + global_safe + other
     budget = torch.where(c > 0, c, (local_safe + global_safe).norm())
+    other = other * _cap(other.norm(), budget)
+    residual = local_safe + global_safe + other
     scale = _cap(residual.norm(), budget)
     correction = scale * residual
     correction_norm = correction.norm()

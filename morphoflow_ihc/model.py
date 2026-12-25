@@ -309,16 +309,21 @@ def endpoint_tissue_dab_mass_loss(predicted_dab, reference_dab, predicted_tissue
             ref = torch.asinh(reference_dab[index, 0].float().clamp_min(0)[ref_mask] / scale[index])
             pred = torch.sort(pred).values
             ref = torch.sort(ref).values
-            # Fixed midpoint quantiles approximate one-dimensional Wasserstein
-            # distance. Interpolation handles different tissue-mask areas.
-            q = (torch.arange(32, device=pred.device, dtype=torch.float32) + 0.5) / 32
-            def sample_quantiles(values):
-                position = q * (values.numel() - 1)
-                lower = position.floor().long()
-                upper = position.ceil().long()
-                fraction = position - lower
-                return values[lower] * (1 - fraction) + values[upper] * fraction
-            delta = sample_quantiles(pred) - sample_quantiles(ref)
+            # Full-support 1D Wasserstein matching: interpolate the sorted
+            # reference distribution onto every sorted predicted tissue pixel so
+            # 100% of tissue pixels receive dense, low-variance gradients and
+            # sparse nuclear positivity (e.g. Ki67/ER/PR) is never skipped.
+            if ref.numel() == pred.numel():
+                ref_matched = ref
+            elif pred.numel() == 1:
+                ref_matched = ref.mean().reshape(1)
+            elif ref.numel() == 1:
+                ref_matched = ref.expand_as(pred)
+            else:
+                ref_matched = F.interpolate(
+                    ref[None, None], size=pred.numel(), mode="linear", align_corners=True,
+                )[0, 0]
+            delta = pred - ref_matched
             losses.append(F.smooth_l1_loss(delta, torch.zeros_like(delta), beta=huber_delta))
         return torch.stack(losses).mean() if losses else predicted_dab.sum() * 0
 

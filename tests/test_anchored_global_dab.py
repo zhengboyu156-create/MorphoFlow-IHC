@@ -69,3 +69,17 @@ def test_joint_update_with_separate_global_gradient():
     assert "global_dab_grad_norm" in stats and "dab_global_valid_fraction" in stats
     assert "global_dab_retention_fraction" in stats and "spatial_retention_fraction" in stats
     assert "cfm_correction_cosine" in stats and "dab_tissue_fraction_abs_diff" in stats
+
+
+def test_large_auxiliary_cannot_starve_local_or_global_dab():
+    c = torch.tensor([1., 0., 0., 0.], dtype=torch.float64)
+    local = torch.tensor([0., 50., 0., 0.], dtype=torch.float64)
+    global_dab = torch.tensor([0., 0., 20., 0.], dtype=torch.float64)
+    aux = torch.tensor([0., 0., 0., 1e6], dtype=torch.float64)
+    update, stats = anchored_depth_update(c, local, global_dab, aux)
+    assert (update - c).norm() <= c.norm() + 1e-12
+    # Each orthogonal capped component should retain 1/sqrt(3) of the CFM budget.
+    expected = 1.0 / (3.0 ** 0.5)
+    assert stats["spatial_retained_grad_norm"].item() == pytest.approx(expected, rel=1e-6)
+    assert stats["global_dab_retained_grad_norm"].item() == pytest.approx(expected, rel=1e-6)
+

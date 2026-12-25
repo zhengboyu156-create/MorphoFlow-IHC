@@ -128,3 +128,21 @@ def test_distribution_loss_is_per_image_and_ignores_cross_image_sign_cancellatio
     assert loss > 0
     grad, = torch.autograd.grad(loss, pred)
     assert grad[0].mean() > 0 and grad[1].mean() < 0
+
+
+def test_distribution_loss_gives_dense_gradients_and_detects_sparse_positivity():
+    mask = torch.ones(1, 1, 64, 64, dtype=torch.bool)
+    ref = torch.zeros(1, 1, 64, 64)
+    # 1% sparse positive nuclear-like spots (would fall between coarse quantiles).
+    ref[..., :8, :5] = 1.0
+    pred = torch.full_like(ref, 0.2, requires_grad=True)
+    loss = endpoint_tissue_dab_mass_loss(pred, ref, mask, mask, torch.tensor([0.35]))
+    assert loss > 0
+    grad, = torch.autograd.grad(loss, pred)
+    assert (grad.abs() > 0).all()
+    # Sparse positive spots must still pull an all-zero prediction upward.
+    zero_pred = torch.zeros_like(ref, requires_grad=True)
+    sparse_loss = endpoint_tissue_dab_mass_loss(zero_pred, ref, mask, mask, torch.tensor([0.35]))
+    sparse_grad, = torch.autograd.grad(sparse_loss, zero_pred)
+    assert sparse_loss > 0 and (sparse_grad < 0).sum() == 40
+
