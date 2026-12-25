@@ -213,6 +213,8 @@ def main(argv=None):
     parser.add_argument("--exclude-pairs", type=Path, help="JSON array of official pair IDs, e.g. after debug exposure")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--seed", type=int, default=1234)
+    parser.add_argument("--marker", default="HER2",
+                        help="Configured marker to evaluate (e.g. HER2, KI67, ER, PR)")
     policy_mode = parser.add_mutually_exclusive_group()
     policy_mode.add_argument("--disable-policy", action="store_true")
     policy_mode.add_argument("--protect-policy-white", action="store_true",
@@ -284,7 +286,8 @@ def evaluate(args):
         raise FileExistsError("Use a fresh output directory for a completed evaluation")
     prediction_dir = args.output / "predictions"
     meta_path = args.output / "prediction_provenance.json"
-    markers = torch.tensor([cfg.marker_id("HER2")], device=device)
+    marker_name = args.marker.upper()
+    markers = torch.tensor([cfg.marker_id(marker_name)], device=device)
     if args.reuse_predictions:
         saved = read_json(meta_path)
         if saved["source"] != source:
@@ -328,7 +331,7 @@ def evaluate(args):
                 write_png(reference_dir / filename, reference)
             else:
                 shutil.copyfile(reference_path, reference_dir / (stem + reference_path.suffix.lower()))
-            stain_score = stain_distribution_metrics(reference, prediction, cfg)
+            stain_score = stain_distribution_metrics(reference, prediction, cfg, marker=marker_name)
             stain_scores.append(stain_score)
             scores.append({"pair_id": pair_id, **image_scores(he, reference, prediction),
                            "tissue_white_fraction": tissue_white_fraction(reference, prediction, cfg.tissue_od),

@@ -663,7 +663,7 @@ def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab
             spatial = prepare_spatial_dab_target(he, reference, target, cfg, marker)
         if cfg.policy_reward_mode == "local_depth":
             # Compare support in the same frame as the depth and contour.
-            aligned = spatial.metric == "od_contour_area"
+            aligned = spatial.metric in {"od_contour_area", "od_universal"}
             tissue_mask = (paired_targets.reference_tissue
                            if paired_targets is not None and paired_targets.reference_tissue is not None
                            else reference_tissue_mask(reference, cfg))
@@ -820,7 +820,7 @@ def _depth_scores(generated, reference, dab, prepared, cfg):
     depth, spatial, style, fine, mask = prepared
     distance, contour, pooled = endpoint_errors(dab, spatial, depth, return_pooled=True)
     color, _ = color_style_error(generated, style)
-    support_dab = pooled if spatial.metric == "od_contour_area" else dab
+    support_dab = pooled if spatial.metric in {"od_contour_area", "od_universal"} else dab
     support = torch.stack(_support_scores(support_dab, fine)).mean(0)
     white = paired_tissue_white_fraction(generated, reference, cfg, tissue_mask=mask)
     # The quality surrogate bounds a proposal. It is never added to depth.

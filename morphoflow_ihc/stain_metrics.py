@@ -38,7 +38,7 @@ def _histogram_emd(reference, prediction, bins=256, maximum=4.0):
     return float(np.abs(ref_cdf - pred_cdf).sum() * (maximum / bins))
 
 
-def stain_distribution_metrics(reference_rgb, prediction_rgb, cfg: Config):
+def stain_distribution_metrics(reference_rgb, prediction_rgb, cfg: Config, *, marker: str | None = None):
     """Compute paired DAB amount, histogram and expression-aware block metrics.
 
     Tissue support is defined from the reference image. Spatial values are
@@ -58,7 +58,13 @@ def stain_distribution_metrics(reference_rgb, prediction_rgb, cfg: Config):
         raise ValueError("Reference image contains no tissue for DAB evaluation")
     ref = reference_dab[tissue].astype(np.float64)
     pred = prediction_dab[tissue].astype(np.float64)
-    threshold = cfg.markers.get("HER2", next(iter(cfg.markers.values())))
+    if marker is not None:
+        key = marker.upper()
+        if key not in cfg.markers:
+            raise ValueError(f"Unknown marker {marker!r} for stain metrics")
+        threshold = cfg.markers[key]
+    else:
+        threshold = cfg.markers.get("HER2", next(iter(cfg.markers.values())))
     result = {
         "dab_global_mean_abs_error": float(abs(ref.mean() - pred.mean())),
         "dab_global_mean_signed_error": float(pred.mean() - ref.mean()),

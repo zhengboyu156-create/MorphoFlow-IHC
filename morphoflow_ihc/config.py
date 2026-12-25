@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 
-CONTOUR_METRICS = ("od_contour", "od_contour_area")
+CONTOUR_METRICS = ("od_contour", "od_contour_area", "od_universal")
 
 FLOW_OBJECTIVES = (
     "regional", "phase_regional", "phase_regional_white",
@@ -72,9 +72,12 @@ class Config:
     policy_color_style_weight: float = 0.0
     dab_alignment_max_shift: int = 4
     dab_alignment_tile_size: int = 128
+    dab_alignment_stride: int = 2
     # Legacy checkpoints retain the original adjacent-peak confidence.
     dab_alignment_confidence_mode: str = "adjacent_peak"
     dab_alignment_batch_directions: bool = False
+    morphology_norm_mode: str = "image_mean"
+    he_stain_jitter: float = 0.0
     policy_total_correction_budget: bool = False
     policy_stain_gamut_guard: bool = False
     nce_weight: float = 0.1
@@ -147,9 +150,13 @@ class Config:
             raise ValueError("Unknown spatial_dab_metric")
         if self.spatial_dab_metric != "linear" and self.flow_space != "stain":
             raise ValueError("Relative spatial DAB supervision requires stain-space flow")
-        if (type(self.dab_alignment_max_shift) is not int or self.dab_alignment_max_shift % 2
+        if (type(self.dab_alignment_stride) is not int
+                or self.dab_alignment_stride not in {2, 4}):
+            raise ValueError("dab_alignment_stride must be 2 or 4")
+        if (type(self.dab_alignment_max_shift) is not int
+                or self.dab_alignment_max_shift % self.dab_alignment_stride
                 or not 0 <= self.dab_alignment_max_shift <= 16):
-            raise ValueError("dab_alignment_max_shift must be an even pixel count between 0 and 16")
+            raise ValueError("dab_alignment_max_shift must be a multiple of dab_alignment_stride between 0 and 16")
         if (type(self.dab_alignment_tile_size) is not int or self.dab_alignment_tile_size < 16
                 or self.dab_alignment_tile_size % 8):
             raise ValueError("dab_alignment_tile_size must be a multiple of 8 and at least 16 pixels")
@@ -157,16 +164,23 @@ class Config:
             raise ValueError("dab_alignment_batch_directions must be a boolean")
         if self.dab_alignment_confidence_mode not in {"adjacent_peak", "separated_peak", "reciprocal_peak"}:
             raise ValueError("Unknown DAB alignment confidence mode")
+        if self.morphology_norm_mode not in {"image_mean", "tissue_quantile"}:
+            raise ValueError("morphology_norm_mode must be image_mean or tissue_quantile")
+        if (not math.isfinite(self.he_stain_jitter)
+                or not 0.0 <= self.he_stain_jitter <= 0.5):
+            raise ValueError("he_stain_jitter must be finite and in [0, 0.5]")
         if (self.flow_region < flow_stride or self.flow_region > self.crop
                 or self.crop % self.flow_region or self.flow_region % flow_stride):
             raise ValueError("flow_region must be a U-Net-stride-aligned divisor of crop")
         if self.crop < 24 or self.crop % (2 ** (len(self.channel_mult) - 1)):
             raise ValueError("crop is too small for PatchGAN or incompatible with U-Net downsampling")
-        alignment_tile = min(max(8, self.dab_alignment_tile_size // 2), self.crop // 2)
-        alignment_margin = self.dab_alignment_max_shift // 2
-        if alignment_tile - 2 * alignment_margin < 8:
+        alignment_tile = min(max(8, self.dab_alignment_tile_size // self.dab_alignment_stride),
+                             self.crop // self.dab_alignment_stride)
+        alignment_margin = self.dab_alignment_max_shift // self.dab_alignment_stride
+        min_inner = 4 if self.dab_alignment_stride == 4 else 8
+        if alignment_tile - 2 * alignment_margin < min_inner:
             raise ValueError(
-                "DAB alignment crop/tile must leave at least 8 pooled pixels after both shift borders"
+                f"DAB alignment crop/tile must leave at least {min_inner} pooled pixels after both shift borders"
             )
         if self.context <= self.region or self.context % self.region:
             raise ValueError("context must span multiple region cells")

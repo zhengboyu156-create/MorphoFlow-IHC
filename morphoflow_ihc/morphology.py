@@ -43,6 +43,25 @@ def hematoxylin_map(image: torch.Tensor, cfg, domain: str) -> torch.Tensor:
         return torch.einsum("c,bchw->bhw", projection, optical_density)[:, None].div(denominator).clamp_min(0)
 
 
+def _hematoxylin_scale(image: torch.Tensor, h: torch.Tensor, cfg) -> torch.Tensor:
+    if getattr(cfg, "morphology_norm_mode", "image_mean") != "tissue_quantile":
+        return h.flatten(2).mean(-1, keepdim=True).clamp_min(1e-3)[:, :, None]
+    with torch.autocast(image.device.type, enabled=False):
+        rgb = ((image.float() + 1) / 2).clamp(0, 1)
+        od = -torch.log((rgb * 255 + 1) / 256)
+        tissue = od.amax(dim=1, keepdim=True) >= cfg.tissue_od
+        scales = []
+        for index in range(h.shape[0]):
+            mask = tissue[index, 0]
+            values = h[index, 0][mask] if mask.any() else h[index, 0].reshape(-1)
+            # Subsample deterministically if very large so quantile stays fast on 1024px.
+            if values.numel() > 65536:
+                stride = max(1, values.numel() // 65536)
+                values = values[::stride]
+            scales.append(torch.quantile(values.float(), 0.75).clamp_min(1e-3))
+        return torch.stack(scales).view(-1, 1, 1, 1)
+
+
 def morphology_channels(image: torch.Tensor, cfg, domain: str) -> torch.Tensor:
     """Return H concentration, gradient magnitude and Laplacian channels."""
     h = hematoxylin_map(image, cfg, domain)
@@ -54,7 +73,7 @@ def morphology_channels(image: torch.Tensor, cfg, domain: str) -> torch.Tensor:
     gy = F.conv2d(padded, sobel_y).float()
     gradient = torch.sqrt(gx.square() + gy.square() + 1e-8)
     curvature = F.conv2d(padded, laplace).abs()
-    scale = h.flatten(2).mean(-1, keepdim=True).clamp_min(1e-3)[:, :, None]
+    scale = _hematoxylin_scale(image, h, cfg)
     return torch.cat((h / scale, gradient / scale, curvature / scale), dim=1).clamp(0, 8)
 
 

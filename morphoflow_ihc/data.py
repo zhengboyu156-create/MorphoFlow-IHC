@@ -71,7 +71,8 @@ def _manifest_rows(manifest: Path, cfg: Config):
     # official test pairs into training or invent a validation split here.
     # Prefixes are not used as patient identifiers or split groups.
     if {"split", "source_prefix", "filename"}.issubset(fields):
-        if len(cfg.markers) != 1:
+        has_marker_column = "marker" in fields
+        if not has_marker_column and len(cfg.markers) != 1:
             raise ValueError("The bundled MIST HER2 manifest requires a single-marker config")
         valid_splits = {"trainA", "trainB", "valA", "valB"}
         pair_cohorts = {}
@@ -82,22 +83,29 @@ def _manifest_rows(manifest: Path, cfg: Config):
             group, name = (row[field].strip() for field in ("source_prefix", "filename"))
             if any(not part or part in {".", ".."} or any(c in part for c in "/\\:,") for part in (group, name)):
                 raise ValueError(f"Invalid MIST manifest path: {group}/{name}")
-            pair_id = f"{group}/{name}"
+            row_marker = row.get("marker", "").strip().upper() if has_marker_column else ""
+            pair_id = f"{row_marker}/{group}/{name}" if (has_marker_column and row_marker and len(cfg.markers) > 1) else f"{group}/{name}"
             pair_cohorts.setdefault(pair_id, set()).add(source_split)
         for pair_id, cohorts in pair_cohorts.items():
             if cohorts not in ({"trainA", "trainB"}, {"valA", "valB"}):
                 raise ValueError(f"MIST pair {pair_id!r} must have matching A/B cohort rows")
 
         normalized = []
+        default_marker = next(iter(cfg.markers))
         for row in rows:
             source_split = row["split"].strip()
             group = row["source_prefix"].strip()
             domain = "HE" if source_split.endswith("A") else "IHC"
-            pair_id = f"{group}/{row['filename'].strip()}"
+            row_marker = row.get("marker", "").strip().upper() if has_marker_column else ""
+            marker_name = row_marker or default_marker
+            if domain == "IHC" and marker_name not in cfg.markers:
+                raise ValueError(f"Manifest marker {marker_name!r} is not configured in cfg.markers")
+            pair_id = f"{row_marker}/{group}/{row['filename'].strip()}" if (has_marker_column and row_marker and len(cfg.markers) > 1) else f"{group}/{row['filename'].strip()}"
             is_official_test = source_split.startswith("val")
+            rel_path = row.get("path", "").strip() or str(Path(source_split) / group / row["filename"].strip())
             normalized.append({
-                "path": str(Path(source_split) / group / row["filename"].strip()),
-                "marker": next(iter(cfg.markers)) if domain == "IHC" else "",
+                "path": rel_path,
+                "marker": marker_name if domain == "IHC" else "",
                 # Pair-level grouping preserves the upstream cohort boundary;
                 # source_prefix values occur in both upstream cohorts.
                 "group": pair_id,
@@ -280,4 +288,39 @@ class IHCCrops(Dataset):
             elif flip:
                 patch = patch.copy()
             return torch.from_numpy(patch).permute(2, 0, 1).float() / 127.5 - 1
-        return tensor_crop(ihc), tensor_crop(he)
+
+        ihc_tensor, he_tensor = tensor_crop(ihc), tensor_crop(he)
+        if self.cfg.he_stain_jitter > 0:
+            he_tensor = _jitter_he_stain(he_tensor, self.cfg, generator)
+        return ihc_tensor, he_tensor
+
+
+def _jitter_he_stain(he_tensor: torch.Tensor, cfg: Config, generator=None) -> torch.Tensor:
+    """Physically grounded OD-space H&E stain/illumination jitter for cross-center generalization."""
+    strength = float(cfg.he_stain_jitter)
+    h = torch.tensor(cfg.stain_h, dtype=torch.float32)
+    h = h / h.norm()
+    e = torch.tensor(cfg.stain_e, dtype=torch.float32)
+    e = e / e.norm()
+    r = torch.linalg.cross(h, e)
+    r = r / r.norm()
+    basis = torch.stack((h, e, r), dim=1)
+    inv_basis = torch.linalg.inv(basis)
+
+    rgb = ((he_tensor + 1.0) * 0.5).clamp(0.0, 1.0)
+    od = -torch.log((rgb * 255.0 + 1.0) / 256.0)
+    conc = torch.einsum("ij,jhw->ihw", inv_basis, od)
+    rand = (torch.rand(4, generator=generator) * 2.0 - 1.0) * strength
+    h_scale = torch.exp(rand[0])
+    e_scale = torch.exp(rand[1])
+    gamma = torch.exp(0.35 * rand[2])
+    # Small hue rotation between H and E stain axes simulates scanner/reagent variation.
+    mix = 0.15 * rand[3]
+    conc_j = torch.stack((
+        conc[0] * h_scale + mix * conc[1],
+        conc[1] * e_scale - mix * conc[0],
+        conc[2],
+    ), dim=0)
+    od_j = (torch.einsum("ij,jhw->ihw", basis, conc_j) * gamma).clamp(0.0, float(np.log(256.0)))
+    rgb_j = (256.0 * torch.exp(-od_j) - 1.0) / 255.0
+    return (rgb_j * 2.0 - 1.0).clamp(-1.0, 1.0)

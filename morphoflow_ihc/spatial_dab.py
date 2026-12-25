@@ -40,6 +40,8 @@ class SpatialDABTarget:
     mass_targets: tuple[torch.Tensor, ...] | None = None
     contour: torch.Tensor | None = None
     mass_weights: tuple[torch.Tensor, ...] | None = None
+    he_compartments: torch.Tensor | None = None
+    compartment_targets: torch.Tensor | None = None
 
 
 def _tile_starts(length, tile, stride):
@@ -252,6 +254,41 @@ def _depth_transform(x):
     return torch.log1p(10 * x) + 0.5 * x
 
 
+def _compartment_weights(rgb, cfg, domain):
+    """Soft tissue-normalized nuclear (H-rich) vs extranuclear (H-low) weights at comparison stride.
+
+    Requires no segmentation masks and applies identically to membrane markers
+    (HER2) and nuclear markers (Ki67, ER, PR).
+    """
+    h = hematoxylin_map(rgb, cfg, domain)
+    rgb01 = ((rgb.float() + 1) / 2).clamp(0, 1)
+    od = -torch.log((rgb01 * 255 + 1) / 256)
+    tissue = (od.amax(dim=1, keepdim=True) >= cfg.tissue_od).float()
+    h_pooled = F.avg_pool2d(h.float(), _STRIDE)
+    tissue_pooled = (F.avg_pool2d(tissue, _STRIDE) >= 0.5).float()
+    scales = []
+    for i in range(h_pooled.shape[0]):
+        mask = tissue_pooled[i, 0].bool()
+        vals = h_pooled[i, 0][mask] if mask.any() else h_pooled[i, 0].reshape(-1)
+        if vals.numel() > 65536:
+            vals = vals[::max(1, vals.numel() // 65536)]
+        scales.append(torch.quantile(vals.float(), 0.75).clamp_min(1e-3))
+    scale = torch.stack(scales).view(-1, 1, 1, 1)
+    h_norm = h_pooled / scale
+    # Nuclear-rich pixels sit near or above the tissue 75th percentile of H.
+    nuclear = torch.sigmoid((h_norm - 1.0) / 0.25) * tissue_pooled
+    extranuclear = (1.0 - torch.sigmoid((h_norm - 1.0) / 0.25)) * tissue_pooled
+    return torch.cat((nuclear, extranuclear), dim=1)
+
+
+def _compartment_means(level, weights):
+    positive = level.clamp_min(0)
+    mass = weights.flatten(2).sum(-1).clamp_min(1e-6)
+    valid = (weights.flatten(2).sum(-1) > 1.0).float()
+    means = (positive * weights).flatten(2).sum(-1) / mass
+    return _depth_transform(means), valid
+
+
 def _contour_error(predicted, target, *, dense):
     """One shared endpoint distance for Flow and spatial PPO credit."""
     level = predicted / target.scale.clamp_min(1e-6)
@@ -283,7 +320,7 @@ def _contour_error(predicted, target, *, dense):
     energy = mismatch + edge_error + torch.lerp(envelope, (level - ref).square(), target.confidence)
     local = target.weights * (energy / (torch.sqrt(1 + energy) + 1))
     output = local if dense else local.flatten(1).sum(1)
-    if target.metric == "od_contour_area" and target.mass_weights is None:
+    if target.metric in {"od_contour_area", "od_universal"} and target.mass_weights is None:
         raise ValueError("Area-aware contour targets require valid window weights")
     for i, (amount, reference) in enumerate(zip(_contour_levels(level), target.mass_targets, strict=True)):
         square = (_depth_transform(amount) - reference).square()
@@ -306,6 +343,17 @@ def _contour_error(predicted, target, *, dense):
         else:
             contribution = average.flatten()
         output = output + contribution
+    if target.metric == "od_universal" and target.he_compartments is not None and target.compartment_targets is not None:
+        pred_comp, valid_pred = _compartment_means(level, target.he_compartments)
+        ref_comp, valid_ref = target.compartment_targets
+        valid = valid_pred * valid_ref
+        sq = (pred_comp - ref_comp).square()
+        comp_err = sq / (torch.sqrt(1 + sq) + 1)
+        comp_scalar = (comp_err * valid).sum(1) / valid.sum(1).clamp_min(1.0)
+        if dense:
+            output = output + comp_scalar[:, None, None, None] / (level.shape[-2] * level.shape[-1])
+        else:
+            output = output + comp_scalar
     return output
 
 
@@ -395,7 +443,8 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         dab = F.avg_pool2d(reference_dab.float(), _STRIDE)
         unregistered_dab = dab.clone()
         batch, _, height, width = dab.shape
-        margin = cfg.dab_alignment_max_shift // _STRIDE
+        align_stride = getattr(cfg, "dab_alignment_stride", _STRIDE)
+        margin = cfg.dab_alignment_max_shift // align_stride
         if he.shape != reference.shape or reference_dab.shape != he[:, :1].shape:
             raise ValueError("Spatial DAB needs paired images with a nonempty common crop")
 
@@ -411,22 +460,27 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         if margin:
             def structure(rgb, domain):
                 # Limit aliasing when a translation falls between pooled pixels.
-                h = _binomial_blur(hematoxylin_map(rgb, cfg, domain))
-                h = F.avg_pool2d(h, _STRIDE)
-                contextual = F.avg_pool2d(F.pad(h, (2, 2, 2, 2), mode="reflect"), 5, stride=1)
+                passes = 1 if align_stride == _STRIDE else 2
+                h = _binomial_blur(hematoxylin_map(rgb, cfg, domain), passes=passes)
+                h = F.avg_pool2d(h, align_stride)
+                kernel = 5 if align_stride == _STRIDE else 15
+                pad = kernel // 2
+                contextual = F.avg_pool2d(F.pad(h, (pad, pad, pad, pad), mode="reflect"), kernel, stride=1)
                 return h - contextual
 
             source = structure(he, "HE")
             target = structure(reference, "IHC")
-            tile = min(max(8, cfg.dab_alignment_tile_size // _STRIDE), height, width)
-            if tile - 2 * margin < 8:
+            a_height, a_width = source.shape[-2:]
+            tile = min(max(8, cfg.dab_alignment_tile_size // align_stride), a_height, a_width)
+            min_inner = 4 if align_stride == 4 else 8
+            if tile - 2 * margin < min_inner:
                 raise ValueError("DAB alignment tile is too small for the configured shift range")
             inner = tile - 2 * margin
             stride = min(tile // 2, inner)
             origins = [
                 (y0, x0)
-                for y0 in _tile_starts(height, tile, stride)
-                for x0 in _tile_starts(width, tile, stride)
+                for y0 in _tile_starts(a_height, tile, stride)
+                for x0 in _tile_starts(a_width, tile, stride)
             ]
             origins = torch.as_tensor(origins, device=he.device, dtype=torch.long)
             coordinates = torch.arange(inner, device=he.device)
@@ -434,7 +488,7 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             cols = origins[:, 1, None, None] + margin + coordinates[None, None, :]
             rows = rows.expand(-1, inner, inner)
             cols = cols.expand(-1, inner, inner)
-            base_indices = (rows * width + cols).reshape(len(origins), -1)
+            base_indices = (rows * a_width + cols).reshape(len(origins), -1)
             # Evaluate both directions in one batch. Each tile remains an
             # independent convolution group with its own centered template.
             # The original bidirectional search and candidate offsets are kept.
@@ -482,32 +536,39 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             weighted_confidence = support * tile_confidence[..., None]
             destinations = base_indices.reshape(1, 1, -1).expand(batch, 1, -1)
 
-            confidence_sum = dab.new_zeros((batch, 1, height * width))
+            confidence_sum = dab.new_zeros((batch, 1, a_height * a_width))
             window_sum = torch.zeros_like(confidence_sum)
             confidence_sum.scatter_add_(2, destinations, weighted_confidence.reshape(batch, 1, -1))
             window_sum.scatter_add_(2, destinations, support.reshape(batch, 1, -1))
-            confidence = (confidence_sum / window_sum.clamp_min(1e-8)).reshape_as(dab).clamp(0, 1)
+            confidence_a = (confidence_sum / window_sum.clamp_min(1e-8)).reshape(batch, 1, a_height, a_width).clamp(0, 1)
 
             # One bilinear sample per output pixel, even in overlapping tiles.
             # Unsupported borders and completely ambiguous tiles keep zero motion.
-            motion = dab.new_zeros((batch, 2, height * width))
+            motion = dab.new_zeros((batch, 2, a_height * a_width))
             weighted_xy = expected_xy.transpose(1, 2)[..., None] * weighted_confidence[:, None]
             motion.scatter_add_(2, destinations.expand(-1, 2, -1), weighted_xy.flatten(2))
-            motion = (motion / confidence_sum.clamp_min(1e-8)).reshape(batch, 2, height, width)
+            motion_a = (motion / confidence_sum.clamp_min(1e-8)).reshape(batch, 2, a_height, a_width)
             if (getattr(cfg, "spatial_dab_metric", "linear") in {"log_relative", "od_structure", "od_local_shift", "od_ridge_mass", *CONTOUR_METRICS}
                     or cfg.dab_alignment_confidence_mode in {"separated_peak", "reciprocal_peak"}):
                 # A tiny nonzero confidence must not apply a full displacement:
                 # the weighted average above otherwise cancels the confidence.
                 # Uncertain tiles stay close to the original paired coordinates.
-                motion = motion * confidence
+                motion_a = motion_a * confidence_a
+            if align_stride != _STRIDE:
+                scale_factor = align_stride / _STRIDE
+                confidence = F.interpolate(confidence_a, size=(height, width), mode="bilinear", align_corners=False).clamp(0, 1)
+                motion = F.interpolate(motion_a * scale_factor, size=(height, width), mode="bilinear", align_corners=False)
+            else:
+                confidence = confidence_a
+                motion = motion_a
             y, x = torch.meshgrid(torch.arange(height, device=he.device),
                                   torch.arange(width, device=he.device), indexing="ij")
             grid = torch.stack(((x + 0.5 + motion[:, 0]) * (2 / width) - 1,
                                 (y + 0.5 + motion[:, 1]) * (2 / height) - 1), dim=-1)
             aligned = F.grid_sample(dab, grid, mode="bilinear", padding_mode="border", align_corners=False)
             dab = torch.where(confidence > 0, aligned, dab)
-            tile_shifts = expected_xy * _STRIDE
-            tile_origins = origins * _STRIDE
+            tile_shifts = expected_xy * align_stride
+            tile_origins = origins * align_stride
             shift_weights = tile_confidence[..., None]
             shift_xy = ((tile_shifts.float() * shift_weights).sum(dim=1)
                         / shift_weights.sum(dim=1).clamp_min(1e-8))
@@ -521,6 +582,11 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         if metric in CONTOUR_METRICS:
             level = dab / scale.clamp_min(1e-6)
             lo, hi = _local_extrema(level)
+            he_comp, comp_targets = None, None
+            if metric == "od_universal":
+                he_comp = _compartment_weights(he, cfg, "HE")
+                ihc_comp = _compartment_weights(reference, cfg, "IHC")
+                comp_targets = _compartment_means(unregistered_dab / scale.clamp_min(1e-6), ihc_comp)
             # No target-dependent ridge boost for isolated brown spots.
             return SpatialDABTarget(
                 dab, unregistered_dab, weights, confidence, scale,
@@ -529,7 +595,8 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
                 tile_confidence, tile_origins, metric, lo, hi,
                 tuple(_depth_transform(x) for x in _contour_levels(level)),
                 _contour_features(level),
-                tuple(_contour_area_weights(level)) if metric == "od_contour_area" else None,
+                tuple(_contour_area_weights(level)) if metric in {"od_contour_area", "od_universal"} else None,
+                he_comp, comp_targets,
             )
         if metric in {"od_ridge", "od_ridge_mass"}:
             # Cache target statistics once for both Flow and PPO.

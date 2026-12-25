@@ -621,7 +621,11 @@ class StainFlow(nn.Module):
         # PatchNCE/PatchGAN see a different distribution from deployment.
         from .trajectory import rgb_to_dab, sample_rgb, reference_tissue_mask
         cached_structure = None if paired_targets is None else paired_targets.he_morphology
-        generated = sample_rgb(self, he, marker, torch.randn_like(he), policy, structure=cached_structure)
+        noise = torch.randn_like(he)
+        if policy is not None and cached_structure is not None:
+            generated = sample_rgb(self, he, marker, noise, policy, structure=cached_structure)
+        else:
+            generated = sample_rgb(self, he, marker, noise, policy)
         diagnostics = flow_diagnostics
         def diagnostic(value):
             value = value.detach() if isinstance(value, torch.Tensor) else value
