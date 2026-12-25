@@ -380,10 +380,11 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             bridge_gradients = torch.autograd.grad(scaler.scale(cfm) if scaler is not None else cfm, shared)
             bridge = cfm.detach(), target, diagnostics
         with precision(he.device, amp), model.retain_flow_activations(retain_flow_activations):
+            separate_global = anchor and bool(cfg.flow_dab_global_weight) and not cfg.merge_dab_endpoint_gradients
             flow_loss, nce_loss, fake, loss_diagnostics = model.losses(
                 image, he, marker, policy=policy, return_diagnostics=True,
                 paired_targets=paired_targets, bridge=bridge, defer_diagnostics=True,
-                separate_global_gradient=anchor and bool(cfg.flow_dab_global_weight),
+                separate_global_gradient=separate_global,
             )
             if critic_enabled:
                 real_logits = model.critic(model.critic_reference(image), marker)
@@ -431,7 +432,7 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             if not torch.isfinite(loss):
                 raise FloatingPointError("Nonfinite flow training loss")
             global_gradients = None
-            if anchor and cfg.flow_dab_global_weight:
+            if anchor and cfg.flow_dab_global_weight and not cfg.merge_dab_endpoint_gradients:
                 endpoint_loss = loss_diagnostics.pop("_flow_without_global")
                 global_loss = loss_diagnostics.pop("_weighted_global")
                 scaled_global = scaler.scale(global_loss) if scaler is not None else global_loss
@@ -819,7 +820,8 @@ def _train_joint(args, cfg, maps):
                 need_tissue_masks=bool(cfg.flow_dab_global_weight),
             )
         policy_stats = {}
-        if not args.zero_action:
+        run_policy = (not args.zero_action) and ((groups // max(1, he.shape[0])) % cfg.policy_update_every == 0)
+        if run_policy:
             torch.manual_seed(args.seed + groups)
             model.eval().requires_grad_(False)
             try:
@@ -835,6 +837,16 @@ def _train_joint(args, cfg, maps):
                     policy_stats.update(policy_mean_diagnostics(
                         model, policy, he, image, marker, noise, paired_targets=paired_targets
                     ))
+            finally:
+                model.train().requires_grad_(True)
+        elif (not args.zero_action) and report:
+            model.eval().requires_grad_(False)
+            try:
+                diagnostic_rng = torch.Generator(device=device).manual_seed(args.seed + groups)
+                noise = torch.randn(he.shape, generator=diagnostic_rng, device=device)
+                policy_stats.update(policy_mean_diagnostics(
+                    model, policy, he, image, marker, noise, paired_targets=paired_targets
+                ))
             finally:
                 model.train().requires_grad_(True)
 

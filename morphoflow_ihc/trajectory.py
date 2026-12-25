@@ -12,7 +12,7 @@ from torchdiffeq import odeint
 from .color_style import prepare_color_style, color_style_error
 from .depth_ppo import (
     EARLY_PROBABILITIES, DepthRollout, endpoint_errors, joint_surrogates,
-    pair_credit, prepare_depth, redirect_policy_proposal,
+    pair_credit, prepare_depth, project_conflicting_gradient, redirect_policy_proposal,
 )
 from .fixed import fixed_like
 from .morphology import morphology_channels, morphology_weights
@@ -34,6 +34,7 @@ class PairedDABTargets:
     spatial_target: SpatialDABTarget | None
     he_tissue_mask: torch.Tensor | None = None
     reference_tissue: torch.Tensor | None = None
+    he_morphology: torch.Tensor | None = None
 
 
 @torch.no_grad()
@@ -50,7 +51,8 @@ def prepare_paired_dab_targets(reference, he, marker, cfg, *, need_reference=Tru
         spatial_target = prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker)
     he_tissue_mask = reference_tissue_mask(he, cfg) if need_tissue_masks else None
     reference_tissue_target = reference_tissue_mask(reference, cfg) if need_tissue_masks else None
-    return PairedDABTargets(reference_dab, spatial_target, he_tissue_mask, reference_tissue_target)
+    he_morphology = morphology_channels(he, cfg, "HE").detach()
+    return PairedDABTargets(reference_dab, spatial_target, he_tissue_mask, reference_tissue_target, he_morphology)
 
 
 def regional_average(values, window):
@@ -416,7 +418,9 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
     """
     cfg = model.cfg
     times = grid(model, noise)
-    structure = morphology_channels(h, cfg, "HE")
+    structure = (paired_targets.he_morphology
+                 if paired_targets is not None and paired_targets.he_morphology is not None
+                 else morphology_channels(h, cfg, "HE"))
     structure_weights = _policy_morphology_weights(structure, cfg)
     state = model.initial_state(h, noise)
     states, base_velocities = [], []
@@ -452,8 +456,17 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
 
     def exact_endpoint(ablated_step):
         # Reuse the full prefix and exploration noise, then recompute the suffix.
+        # In "mean" baseline mode, compare the sampled exploration action against
+        # the deterministic current policy mean to eliminate R(mean)-R(0) bias.
         dt = times[ablated_step + 1] - times[ablated_step]
-        counterfactual_state = states[ablated_step] + dt * base_velocities[ablated_step]
+        if cfg.policy_counterfactual_baseline == "mean":
+            baseline_velocity = corrected_velocity(
+                model, base_velocities[ablated_step], means[ablated_step],
+                state=states[ablated_step], dt=dt,
+            )
+        else:
+            baseline_velocity = base_velocities[ablated_step]
+        counterfactual_state = states[ablated_step] + dt * baseline_velocity
         for index in range(ablated_step + 1, cfg.ode_steps):
             base = model.velocity(times[index], counterfactual_state, h, marker)
             observation = policy.observation(
@@ -596,12 +609,13 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
     return experience if sample is None else (*experience, sample)
 
 
-def sample_rgb(model, h, marker, noise, policy=None):
+def sample_rgb(model, h, marker, noise, policy=None, *, structure=None):
     times = grid(model, noise)
     if policy is None:
         return model.render_state(integrate(model, h, marker, model.initial_state(h, noise), times))
     if model.cfg.policy_trajectory_mode in {"counterfactual_time", "full_path_counterfactual"}:
-        structure = morphology_channels(h, model.cfg, "HE")
+        if structure is None:
+            structure = morphology_channels(h, model.cfg, "HE")
         structure_weights = _policy_morphology_weights(structure, model.cfg)
         state = model.initial_state(h, noise)
         for index in range(model.cfg.ode_steps):
@@ -1091,13 +1105,25 @@ def _bounded_policy_step(policy, optimizer, observation, old_mean, cfg, *, accep
 
     parameters = list(policy.parameters())
     before = [p.detach().clone() for p in parameters]
-    optimizer_before = copy.deepcopy(optimizer.state_dict())
+    # Lightweight state snapshot avoids slow Python copy.deepcopy on every pass.
+    optimizer_state_before = {
+        param: {
+            k: (v.detach().clone() if isinstance(v, torch.Tensor) else copy.copy(v))
+            for k, v in state.items()
+        }
+        for param, state in optimizer.state.items()
+    }
 
     @torch.no_grad()
     def restore():
         for p, old in zip(parameters, before):
             p.copy_(old)
-        optimizer.load_state_dict(optimizer_before)
+        optimizer.state.clear()
+        for param, state in optimizer_state_before.items():
+            optimizer.state[param] = {
+                k: (v.detach().clone() if isinstance(v, torch.Tensor) else copy.copy(v))
+                for k, v in state.items()
+            }
 
     try:
         optimizer.step()
@@ -1308,14 +1334,19 @@ def _depth_policy_update(policy, optimizer, rollout, cfg, passes):
         if not (torch.isfinite(loss) & torch.isfinite(quality_loss)):
             raise FloatingPointError("Nonfinite depth or quality surrogate")
         redirect = None
-        if paired:
+        use_pre_step = cfg.policy_projection_mode == "pre_step"
+        if paired or use_pre_step:
             params = tuple(policy.parameters())
             quality_grad = torch.autograd.grad(quality_loss, params, retain_graph=True)
         loss.backward()
+        if use_pre_step:
+            projected = project_conflicting_gradient(params, quality_grad)
+            if paired:
+                stats["redirected_proposals"] += int(projected)
         norm = torch.nn.utils.clip_grad_norm_(policy.parameters(), 1., error_if_nonfinite=True)
         if not norm:
             break
-        if paired:
+        if paired and not use_pre_step:
             depth_grad = tuple(p.grad.detach().clone() for p in params)
 
             def redirect(parameters, before):

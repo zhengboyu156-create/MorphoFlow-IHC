@@ -273,7 +273,11 @@ class IHCCrops(Dataset):
             patch = rgb[y:y + size, x:x + size]
             if flip:
                 patch = patch[:, ::-1]
-            padding = ((0, size - patch.shape[0]), (0, size - patch.shape[1]), (0, 0))
-            patch = np.pad(patch, padding, constant_values=255)
+            pad_h = size - patch.shape[0]
+            pad_w = size - patch.shape[1]
+            if pad_h > 0 or pad_w > 0:
+                patch = np.pad(patch, ((0, pad_h), (0, pad_w), (0, 0)), constant_values=255)
+            elif flip:
+                patch = patch.copy()
             return torch.from_numpy(patch).permute(2, 0, 1).float() / 127.5 - 1
         return tensor_crop(ihc), tensor_crop(he)

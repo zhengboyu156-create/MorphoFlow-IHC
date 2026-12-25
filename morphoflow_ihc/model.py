@@ -620,7 +620,8 @@ class StainFlow(nn.Module):
         # of the paired IHC target; using it as the auxiliary fake would make
         # PatchNCE/PatchGAN see a different distribution from deployment.
         from .trajectory import rgb_to_dab, sample_rgb, reference_tissue_mask
-        generated = sample_rgb(self, he, marker, torch.randn_like(he), policy)
+        cached_structure = None if paired_targets is None else paired_targets.he_morphology
+        generated = sample_rgb(self, he, marker, torch.randn_like(he), policy, structure=cached_structure)
         diagnostics = flow_diagnostics
         def diagnostic(value):
             value = value.detach() if isinstance(value, torch.Tensor) else value

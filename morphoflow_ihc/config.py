@@ -36,6 +36,7 @@ class Config:
     spatial_dab_metric: str = "linear"
     align_auxiliary_gradients: bool = False
     auxiliary_gradient_mode: str = "combined"
+    merge_dab_endpoint_gradients: bool = False
     antialias_resampling: bool = False
     antialias_filter: str = "box"
     flow_space: str = "rgb"
@@ -53,6 +54,9 @@ class Config:
     policy_trajectory_mode: str = "single_step"
     # Historical full-path PPO remains the default.
     policy_counterfactual_sampling: str = "all"
+    policy_counterfactual_baseline: str = "zero"
+    policy_projection_mode: str = "post_step"
+    policy_update_every: int = 1
     policy_sampling_uniform_mix: float = 0.1
     policy_sampling_ema_decay: float = 0.95
     policy_counterfactual_estimator: str = "exact"
@@ -187,6 +191,8 @@ class Config:
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:
             raise ValueError("align_auxiliary_gradients must be a boolean")
+        if type(self.merge_dab_endpoint_gradients) is not bool:
+            raise ValueError("merge_dab_endpoint_gradients must be a boolean")
         if self.auxiliary_gradient_mode not in {"combined", "separate", "independent", "cfm_anchor"}:
             raise ValueError("auxiliary_gradient_mode must be combined, separate, independent or cfm_anchor")
         if self.auxiliary_gradient_mode != "combined" and not self.align_auxiliary_gradients:
@@ -218,6 +224,12 @@ class Config:
             )
         if self.policy_counterfactual_sampling not in {"all", "uniform", "cost_adaptive", "paired_last"}:
             raise ValueError("policy_counterfactual_sampling must be all, uniform, cost_adaptive or paired_last")
+        if self.policy_counterfactual_baseline not in {"zero", "mean"}:
+            raise ValueError("policy_counterfactual_baseline must be zero or mean")
+        if self.policy_projection_mode not in {"post_step", "pre_step"}:
+            raise ValueError("policy_projection_mode must be post_step or pre_step")
+        if (type(self.policy_update_every) is not int or self.policy_update_every < 1):
+            raise ValueError("policy_update_every must be a positive integer")
         if self.policy_counterfactual_sampling == "paired_last" and (
                 self.ode_steps != 4 or self.policy_reward_mode != "local_depth"):
             raise ValueError("paired_last requires four-step local_depth")

@@ -136,3 +136,33 @@ def redirect_policy_proposal(parameters, before, depth_grad, quality_grad):
         param.copy_(old + candidate[pos:end].view_as(param).to(param.dtype))
         pos = end
     return True
+
+
+@torch.no_grad()
+def project_conflicting_gradient(parameters, quality_grad):
+    """Remove only the component of depth_grad (in .grad) conflicting with quality_grad.
+
+    Applied BEFORE optimizer.step() so Adam moments stay synchronized with
+    actual parameter updates and non-conflicting depth gradients remain untouched.
+    """
+    params = tuple(parameters)
+    grads = tuple(p.grad for p in params)
+    if any(g is None for g in grads):
+        return False
+    depth = torch.cat([g.detach().flatten() for g in grads]).double()
+    quality = torch.cat([q.detach().flatten() for q in quality_grad]).double()
+    if not torch.isfinite(torch.stack((depth.norm(), quality.norm()))).all():
+        raise FloatingPointError("Nonfinite paired PPO depth or quality gradient")
+    dot = torch.dot(depth, quality)
+    q_norm_sq = torch.dot(quality, quality)
+    tiny = torch.finfo(depth.dtype).tiny
+    if not (dot < 0 and q_norm_sq > tiny):
+        return False
+    projected = depth - (dot / q_norm_sq) * quality
+    pos = 0
+    for param in params:
+        end = pos + param.numel()
+        param.grad.copy_(projected[pos:end].view_as(param).to(param.dtype))
+        pos = end
+    return True
+
