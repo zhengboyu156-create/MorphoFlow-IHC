@@ -12,7 +12,8 @@ FLOW_OBJECTIVES = (
     "regional", "phase_regional", "phase_regional_white",
     "phase_regional_od_detail", "phase_regional_od_unit_sum",
     "phase_regional_od_expression", "phase_regional_od_centered_expression",
-    "phase_regional_od_stain_detail", "phase_regional_od_state_detail", "pixel",
+    "phase_regional_od_stain_detail", "phase_regional_od_state_detail",
+    "regional_od_state_detail", "pixel",
 )
 
 
@@ -27,6 +28,7 @@ class Config:
     reward_region: int | None = None
     flow_region: int | None = None
     flow_objective: str = "regional"
+    flow_bridge_sigma: float = 0.0
     flow_dab_mass_weight: float = 0.0
     flow_dab_global_weight: float = 0.0
     flow_dab_spatial_weight: float = 0.0
@@ -123,6 +125,8 @@ class Config:
             self.flow_region = max(flow_regions)
         if self.flow_objective not in FLOW_OBJECTIVES:
             raise ValueError(f"flow_objective must be one of: {', '.join(FLOW_OBJECTIVES)}")
+        if not math.isfinite(self.flow_bridge_sigma) or self.flow_bridge_sigma < 0:
+            raise ValueError("flow_bridge_sigma must be finite and nonnegative")
         if not math.isfinite(self.flow_dab_mass_weight) or self.flow_dab_mass_weight < 0:
             raise ValueError("flow_dab_mass_weight must be finite and nonnegative")
         if self.flow_dab_mass_weight and self.flow_space != "stain":
@@ -178,6 +182,7 @@ class Config:
             "phase_regional_white", "phase_regional_od_detail", "phase_regional_od_unit_sum",
             "phase_regional_od_expression", "phase_regional_od_centered_expression",
             "phase_regional_od_stain_detail", "phase_regional_od_state_detail",
+            "regional_od_state_detail",
         } and self.flow_space != "stain":
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:

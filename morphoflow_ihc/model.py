@@ -264,6 +264,38 @@ def phase_regional_od_state_detail_mse(prediction, target_velocity, state, time,
     return (loss, weights) if return_weights else loss
 
 
+def regional_od_state_detail_mse(prediction, target_velocity, state, time, basis,
+                                 window, expression_scale, *, detail_weight=0.125, return_weights=False):
+    """Misregistration-tolerant contiguous regional OD-CFM with low-weight state detail.
+
+    Unlike phase-unshuffled 1:1 mean+variance (which collapses to pixel MSE by
+    bias-variance identity and splits adjacent pixels across phase channels),
+    this compares contiguous overlapping regional RGB-OD velocity means at full
+    weight and adds a small (0.125) state-conditioned centered detail term.
+    Because the weights depend only on (t, x_t), the conditional-mean velocity
+    E[u | t, x_t, H&E] remains the exact population minimizer.
+    """
+    if (prediction.shape != target_velocity.shape or prediction.shape != state.shape
+            or prediction.ndim != 4 or prediction.shape[1] != 3):
+        raise ValueError("Regional state-detail OD-CFM expects matching three-channel BCHW tensors")
+    time = torch.as_tensor(time, device=state.device, dtype=torch.float32).detach().reshape(-1, 1, 1, 1)
+    if time.shape[0] != state.shape[0] or not (torch.isfinite(time) & (time >= 0) & (time <= 1)).all():
+        raise ValueError("Flow time must be finite, in [0, 1], and match the batch")
+    state_weights = balanced_dab_weights(state.detach(), expression_scale)
+    weights = (1 - time) + time * state_weights
+    with torch.autocast(prediction.device.type, enabled=False):
+        stain_error = prediction.float() - target_velocity.float()
+        rgb_od_error = torch.einsum("ij,bjhw->bihw", basis.float(), stain_error)
+        regional = regional_velocity_mse(rgb_od_error, torch.zeros_like(rgb_od_error), window)
+        detail_weights = torch.ones_like(stain_error)
+        detail_weights[:, 1:2] = weights
+        detail = phase_regional_centered_detail_mse(
+            stain_error, detail_weights, window, stride=1, weighted_center=True,
+        )
+        loss = regional + detail_weight * detail
+    return (loss, weights) if return_weights else loss
+
+
 def endpoint_dab_mass_mse(prediction, target, dab_scale):
     """Compare rendered-path endpoint DAB abundance on a smooth relative scale."""
     if prediction.shape != target.shape or prediction.ndim != 4 or prediction.shape[1] != 3:
@@ -401,7 +433,7 @@ class StainFlow(nn.Module):
         reflect_pad_3x3(self.patch_encoder)
         self.patch_sampler = PatchSampleF(cfg.morphology_channels, cfg.patch_projection_dim)
         self.critic = IHCCritic(len(cfg.markers))
-        self.matcher = ConditionalFlowMatcher(sigma=0.0)
+        self.matcher = ConditionalFlowMatcher(sigma=cfg.flow_bridge_sigma)
         if cfg.flow_space == "stain":
             basis = stain_basis(cfg)
             self.register_buffer("stain_basis", basis, persistent=False)
@@ -531,6 +563,18 @@ class StainFlow(nn.Module):
             flow_loss, expression_weights = phase_regional_od_state_detail_mse(
                 prediction, target_velocity, z, t, self.stain_basis,
                 self.cfg.flow_region, stride, scales, return_weights=True,
+            )
+            flow_diagnostics = {
+                "flow_expression_weight_max": diagnostic(expression_weights.amax(dim=(-2, -1)).mean()),
+                "flow_expression_weight_above_one_fraction": diagnostic(
+                    (expression_weights > 1).float().mean()
+                ),
+            }
+        elif self.cfg.flow_objective == "regional_od_state_detail":
+            scales = fixed_like(target, self.cfg.markers.values())[marker]
+            flow_loss, expression_weights = regional_od_state_detail_mse(
+                prediction, target_velocity, z, t, self.stain_basis,
+                self.cfg.flow_region, scales, return_weights=True,
             )
             flow_diagnostics = {
                 "flow_expression_weight_max": diagnostic(expression_weights.amax(dim=(-2, -1)).mean()),

@@ -65,3 +65,59 @@ def test_state_conditioned_profile_runs_bridge_and_preserves_legacy():
     loss.backward()
     assert torch.isfinite(loss)
     assert any(p.grad is not None and torch.isfinite(p.grad).all() for p in model.net.parameters())
+
+
+def test_regional_od_state_detail_is_unbiased_and_shift_tolerant():
+    from morphoflow_ihc.model import regional_od_state_detail_mse
+    from morphoflow_ihc.quality import decode_stain_state
+
+    configs = Path(__file__).resolve().parents[1] / "configs"
+    basis = stain_basis(read_config(configs / "mist_her2_spatial_dab_state_detail.json"))
+    rng = torch.Generator().manual_seed(41)
+    state = torch.rand(1, 3, 32, 32, generator=rng)
+    a = torch.randn(1, 3, 32, 32, generator=rng)
+    b = torch.randn(1, 3, 32, 32, generator=rng)
+    mean = (0.3 * a + 0.7 * b).requires_grad_()
+    scale, time = torch.tensor([0.35]), torch.tensor([0.6])
+    obj = lambda velocity: regional_od_state_detail_mse(
+        mean, velocity, state, time, basis, 16, scale,
+    )
+    grad, = torch.autograd.grad(0.3 * obj(a) + 0.7 * obj(b), mean)
+    torch.testing.assert_close(grad, torch.zeros_like(grad), atol=2e-7, rtol=0)
+
+    # Genuine shift tolerance: unlike phase-unshuffled 1:1 MSE (where 1px==32px),
+    # a 1-px shift of a stained structure incurs strictly less error than a 32-px shift,
+    # and a realistic 8x8 stained region shifted by 1 px is strongly tolerated.
+    pred = torch.zeros(1, 3, 64, 64)
+    pred[0, 1, 16:24, 16:24] = 10.0
+    shift_1 = torch.zeros_like(pred)
+    shift_1[0, 1, 16:24, 17:25] = 10.0
+    shift_32 = torch.zeros_like(pred)
+    shift_32[0, 1, 48:56, 48:56] = 10.0
+    t0 = torch.zeros(1)
+    loss_1 = regional_od_state_detail_mse(pred, shift_1, torch.zeros_like(pred), t0, basis, 16, scale)
+    loss_32 = regional_od_state_detail_mse(pred, shift_32, torch.zeros_like(pred), t0, basis, 16, scale)
+    assert loss_1.item() < 0.25 * loss_32.item()
+
+    # Inward gradient survives exact density=0 boundary in decode_stain_state.
+    zero_state = torch.zeros(1, 3, 4, 4, requires_grad=True)
+    rgb = decode_stain_state(zero_state, basis, inward_gradient=True)
+    # Pulling RGB downward (increasing density from 0 into gamut) must propagate gradient.
+    (rgb.sum()).backward()
+    assert zero_state.grad.abs().sum() > 0
+
+
+def test_bridge_sigma_adds_stochastic_noise_to_bridge_states():
+    configs = Path(__file__).resolve().parents[1] / "configs"
+    cfg = replace(read_config(configs / "mist_her2_spatial_dab_state_detail.json"),
+                  crop=32, region=8, context=16, overlap=8, reward_region=16,
+                  flow_region=8, channel_mult=(1, 1), dab_alignment_max_shift=4,
+                  flow_objective="regional_od_state_detail", flow_bridge_sigma=0.15)
+    model = StainFlow(cfg)
+    assert model.matcher.sigma == pytest.approx(0.15)
+    he = torch.zeros(1, 3, 32, 32)
+    target = torch.zeros(1, 3, 32, 32)
+    torch.manual_seed(1)
+    _, z1, _ = model.matcher.sample_location_and_conditional_flow(he, target)
+    assert z1.std().item() > 0.1
+

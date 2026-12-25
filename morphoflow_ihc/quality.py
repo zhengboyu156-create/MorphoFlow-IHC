@@ -196,7 +196,10 @@ def decode_stain_state(state, basis, *, inward_gradient=False):
     with torch.autocast(state.device.type, enabled=False):
         density = torch.einsum("ij,bjhw->bihw", basis.float(), state.float())
         density = clamp_optical_density(density, math.log(256), inward_gradient=inward_gradient)
-        return ((256 * torch.exp(-density) - 1) / 255 * 2 - 1).clamp(-1, 1)
+        rgb = (256 * torch.exp(-density) - 1) / 255 * 2 - 1
+        if inward_gradient and rgb.requires_grad:
+            return rgb + (rgb.clamp(-1, 1) - rgb).detach()
+        return rgb.clamp(-1, 1)
 
 
 def hematoxylin_edges(he, generated, reference, cfg, size):
