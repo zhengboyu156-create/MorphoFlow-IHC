@@ -58,6 +58,7 @@ class Config:
     policy_counterfactual_sampling: str = "all"
     policy_counterfactual_baseline: str = "zero"
     policy_projection_mode: str = "post_step"
+    policy_quality_tolerance: float = 0.0
     policy_update_every: int = 1
     policy_sampling_uniform_mix: float = 0.1
     policy_sampling_ema_decay: float = 0.95
@@ -251,6 +252,8 @@ class Config:
             raise ValueError("policy_counterfactual_baseline must be zero or mean")
         if self.policy_projection_mode not in {"post_step", "pre_step"}:
             raise ValueError("policy_projection_mode must be post_step or pre_step")
+        if not math.isfinite(self.policy_quality_tolerance) or self.policy_quality_tolerance < 0:
+            raise ValueError("policy_quality_tolerance must be finite and nonnegative")
         if (type(self.policy_update_every) is not int or self.policy_update_every < 1):
             raise ValueError("policy_update_every must be a positive integer")
         if self.policy_counterfactual_sampling == "paired_last" and (

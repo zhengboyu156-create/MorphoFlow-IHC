@@ -1328,6 +1328,7 @@ def _depth_policy_update(policy, optimizer, rollout, cfg, passes):
         return joint_surrogates(mean, previous, actions, da, qa, cfg)
 
     quality_limit = -qa.mean()
+    quality_slack = cfg.policy_quality_tolerance * (1.0 + qa.abs().mean().detach()) if cfg.policy_quality_tolerance > 0 else 0.0
     for _ in range(passes):
         optimizer.zero_grad(set_to_none=True)
         loss, quality_loss = losses()
@@ -1340,7 +1341,8 @@ def _depth_policy_update(policy, optimizer, rollout, cfg, passes):
             quality_grad = torch.autograd.grad(quality_loss, params, retain_graph=True)
         loss.backward()
         if use_pre_step:
-            projected = project_conflicting_gradient(params, quality_grad)
+            margin = 0.05 if cfg.policy_quality_tolerance > 0 else 0.0
+            projected = project_conflicting_gradient(params, quality_grad, margin=margin)
             if paired:
                 stats["redirected_proposals"] += int(projected)
         norm = torch.nn.utils.clip_grad_norm_(policy.parameters(), 1., error_if_nonfinite=True)
@@ -1360,7 +1362,7 @@ def _depth_policy_update(policy, optimizer, rollout, cfg, passes):
             checked = True
             depth, quality = losses()
             if (torch.isfinite(depth) & torch.isfinite(quality)
-                    & (depth < loss.detach()) & (quality <= quality_limit)).item():
+                    & (depth < loss.detach()) & (quality <= quality_limit + quality_slack)).item():
                 stats["policy_loss"] = depth.item()
                 stats["policy_quality_surrogate_loss"] = quality.item()
                 return True

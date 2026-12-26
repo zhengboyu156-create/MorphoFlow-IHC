@@ -139,11 +139,13 @@ def redirect_policy_proposal(parameters, before, depth_grad, quality_grad):
 
 
 @torch.no_grad()
-def project_conflicting_gradient(parameters, quality_grad):
+def project_conflicting_gradient(parameters, quality_grad, *, margin=0.0):
     """Remove only the component of depth_grad (in .grad) conflicting with quality_grad.
 
     Applied BEFORE optimizer.step() so Adam moments stay synchronized with
     actual parameter updates and non-conflicting depth gradients remain untouched.
+    An optional small positive margin nudges the projected direction slightly
+    into the quality-preserving half-space without reversing depth descent.
     """
     params = tuple(parameters)
     grads = tuple(p.grad for p in params)
@@ -158,7 +160,10 @@ def project_conflicting_gradient(parameters, quality_grad):
     tiny = torch.finfo(depth.dtype).tiny
     if not (dot < 0 and q_norm_sq > tiny):
         return False
-    projected = depth - (dot / q_norm_sq) * quality
+    coeff = 1.0 + max(0.0, float(margin))
+    projected = depth - coeff * (dot / q_norm_sq) * quality
+    if coeff > 1.0 and not (torch.dot(projected, depth) > 0):
+        projected = depth - (dot / q_norm_sq) * quality
     pos = 0
     for param in params:
         end = pos + param.numel()

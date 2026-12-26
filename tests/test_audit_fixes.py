@@ -103,3 +103,28 @@ def test_merged_dab_endpoint_gradients_uses_single_dab_backward(cfg):
     assert stats["non_cfm_grad_norm"] <= stats["cfm_grad_norm"] + 1e-6
     assert stats["spatial_retained_grad_norm"] > 0
     assert "flow_global_dab_mass_loss" in stats
+
+
+def test_pre_step_margin_and_tolerance_avoid_spurious_adam_momentum_rollbacks(cfg):
+    torch.manual_seed(29)
+    cfg_tol = replace(cfg, policy_quality_tolerance=0.001)
+    policy = VelocityPolicy(cfg_tol)
+    opt = torch.optim.AdamW(policy.parameters(), lr=0.005, weight_decay=0.0)
+    # Prime Adam momentum with a prior step so subsequent steps have non-zero momentum tilt.
+    obs = torch.randn(4, 1, 13, 4, 4)
+    means = torch.stack([policy_mean_action(policy, o, cfg_tol) for o in obs]).detach()
+    warm = DepthRollout(
+        obs, means, (0, 3), means[[0, 3]] + 0.2 * torch.randn_like(means[:2]),
+        torch.tensor([[0.3], [0.2]]), torch.tensor([[0.2], [0.3]]), torch.tensor([0.5]),
+    )
+    policy_update(policy, opt, warm, cfg_tol)
+    # Now present a mild sign conflict where depth & quality partially oppose.
+    means2 = torch.stack([policy_mean_action(policy, o, cfg_tol) for o in obs]).detach()
+    mild = DepthRollout(
+        obs, means2, (1, 3), means2[[1, 3]] + 0.2 * torch.randn_like(means2[:2]),
+        torch.tensor([[0.6], [0.4]]), torch.tensor([[-0.15], [0.5]]), torch.tensor([0.5]),
+    )
+    stats = policy_update(policy, opt, mild, cfg_tol)
+    assert stats["accepted"] > 0
+    assert stats["policy_loss"] < stats["depth_loss_before"]
+
