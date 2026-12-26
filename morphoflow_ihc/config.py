@@ -36,6 +36,8 @@ class Config:
     spatial_dab_metric: str = "linear"
     align_auxiliary_gradients: bool = False
     auxiliary_gradient_mode: str = "combined"
+    anchor_budget_scale: float = 1.0
+    anchor_budget_floor: float = 0.0
     merge_dab_endpoint_gradients: bool = False
     antialias_resampling: bool = False
     antialias_filter: str = "box"
@@ -153,10 +155,13 @@ class Config:
         if (type(self.dab_alignment_stride) is not int
                 or self.dab_alignment_stride not in {2, 4}):
             raise ValueError("dab_alignment_stride must be 2 or 4")
+        max_shift_limit = 8 * self.dab_alignment_stride
         if (type(self.dab_alignment_max_shift) is not int
                 or self.dab_alignment_max_shift % self.dab_alignment_stride
-                or not 0 <= self.dab_alignment_max_shift <= 16):
-            raise ValueError("dab_alignment_max_shift must be a multiple of dab_alignment_stride between 0 and 16")
+                or not 0 <= self.dab_alignment_max_shift <= max_shift_limit):
+            raise ValueError(
+                f"dab_alignment_max_shift must be a multiple of dab_alignment_stride between 0 and {max_shift_limit}"
+            )
         if (type(self.dab_alignment_tile_size) is not int or self.dab_alignment_tile_size < 16
                 or self.dab_alignment_tile_size % 8):
             raise ValueError("dab_alignment_tile_size must be a multiple of 8 and at least 16 pixels")
@@ -205,6 +210,10 @@ class Config:
             raise ValueError(f"{self.flow_objective} requires stain-space flow")
         if type(self.align_auxiliary_gradients) is not bool:
             raise ValueError("align_auxiliary_gradients must be a boolean")
+        if not math.isfinite(self.anchor_budget_scale) or self.anchor_budget_scale <= 0:
+            raise ValueError("anchor_budget_scale must be finite and positive")
+        if not math.isfinite(self.anchor_budget_floor) or self.anchor_budget_floor < 0:
+            raise ValueError("anchor_budget_floor must be finite and nonnegative")
         if type(self.merge_dab_endpoint_gradients) is not bool:
             raise ValueError("merge_dab_endpoint_gradients must be a boolean")
         if self.auxiliary_gradient_mode not in {"combined", "separate", "independent", "cfm_anchor"}:

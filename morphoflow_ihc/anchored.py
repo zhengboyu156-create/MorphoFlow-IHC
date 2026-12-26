@@ -14,21 +14,32 @@ def _cap(norm, budget):
                        torch.ones_like(norm)).clamp_max(1)
 
 
+def _anchor_budget(c, fallback, budget_scale=1.0, budget_floor=0.0):
+    scaled = c * budget_scale
+    if budget_floor > 0:
+        scaled = torch.maximum(scaled, torch.full_like(c, budget_floor))
+    return torch.where(c > 0, scaled, fallback)
+
+
 @torch.no_grad()
-def anchored_update(cfm, dab, aux):
+def anchored_update(cfm, dab, aux, *, budget_scale=1.0, budget_floor=0.0):
     """Return a shared gradient and diagnostics before global clipping or AdamW.
 
     Each projection adds a nonnegative multiple of the anchor. Once DAB is
     compatible with CFM, the second auxiliary projection cannot undo the first.
+    Optional budget_scale/budget_floor prevent mid/late-epoch CFM shrinkage
+    from starving endpoint DAB and adversarial gradients while preserving strict
+    non-conflict with the CFM direction.
     """
     c, d = cfm.norm(), dab.norm()
     safe = _remove_conflict(dab, cfm)
-    safe = safe * _cap(safe.norm(), c)
+    cap_safe = _anchor_budget(c, safe.norm(), budget_scale, budget_floor)
+    safe = safe * _cap(safe.norm(), cap_safe)
     # Protect the CFM and the retained part of the DAB gradient. Cap auxiliary
     # gradients to the same budget before summing so large auxiliary terms
     # cannot starve the higher-priority DAB endpoint gradient.
     other = _remove_conflict(_remove_conflict(aux, cfm), safe)
-    budget = torch.where(c > 0, c, safe.norm())
+    budget = _anchor_budget(c, safe.norm(), budget_scale, budget_floor)
     other = other * _cap(other.norm(), budget)
     residual = safe + other
     scale = _cap(residual.norm(), budget)
@@ -41,18 +52,20 @@ def anchored_update(cfm, dab, aux):
 
 
 @torch.no_grad()
-def anchored_depth_update(cfm, local, global_dab, aux):
+def anchored_depth_update(cfm, local, global_dab, aux, *, budget_scale=1.0, budget_floor=0.0):
     """Protect CFM and local structure before admitting global amount and auxiliary gradients.
 
     Guarantees concern raw shared gradients before AdamW, up to roundoff.
     """
     c = cfm.norm()
     local_safe = _remove_conflict(local, cfm)
-    local_safe = local_safe * _cap(local_safe.norm(), c)
+    cap_local = _anchor_budget(c, local_safe.norm(), budget_scale, budget_floor)
+    local_safe = local_safe * _cap(local_safe.norm(), cap_local)
     global_safe = _remove_conflict(_remove_conflict(global_dab, cfm), local_safe)
-    global_safe = global_safe * _cap(global_safe.norm(), torch.where(c > 0, c, local_safe.norm()))
+    cap_global = _anchor_budget(c, local_safe.norm(), budget_scale, budget_floor)
+    global_safe = global_safe * _cap(global_safe.norm(), cap_global)
     other = _remove_conflict(_remove_conflict(_remove_conflict(aux, cfm), local_safe), global_safe)
-    budget = torch.where(c > 0, c, (local_safe + global_safe).norm())
+    budget = _anchor_budget(c, (local_safe + global_safe).norm(), budget_scale, budget_floor)
     other = other * _cap(other.norm(), budget)
     residual = local_safe + global_safe + other
     scale = _cap(residual.norm(), budget)
@@ -83,16 +96,23 @@ def anchored_depth_update(cfm, local, global_dab, aux):
 
 
 @torch.no_grad()
-def apply_anchor(shared, bridge, endpoint, *, amp_scale, global_gradients=None):
+def apply_anchor(shared, bridge, endpoint, *, amp_scale, global_gradients=None,
+                 budget_scale=1.0, budget_floor=0.0):
     """Use the existing two solver backwards and a disjoint bridge backward."""
     def flat(parts):
         return torch.cat([g.detach().flatten() for g in parts]).double() / amp_scale
 
     if global_gradients is None:
-        update, stats = anchored_update(flat(bridge), flat(endpoint), flat(p.grad for p in shared))
+        update, stats = anchored_update(
+            flat(bridge), flat(endpoint), flat(p.grad for p in shared),
+            budget_scale=budget_scale, budget_floor=budget_floor,
+        )
     else:
-        update, stats = anchored_depth_update(flat(bridge), flat(endpoint), flat(global_gradients),
-                                              flat(p.grad for p in shared))
+        update, stats = anchored_depth_update(
+            flat(bridge), flat(endpoint), flat(global_gradients),
+            flat(p.grad for p in shared),
+            budget_scale=budget_scale, budget_floor=budget_floor,
+        )
     # Leave invalid components visible to the engine's normal nonfinite checks.
     update = (update * amp_scale).to(shared[0].dtype)
     pos = 0

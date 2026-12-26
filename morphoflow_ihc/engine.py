@@ -475,7 +475,9 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                 if anchor:
                     loss_diagnostics = loss_diagnostics | apply_anchor(
                         shared, bridge_gradients, flow_gradients, global_gradients=global_gradients,
-                        amp_scale=scale_before or 1.
+                        amp_scale=scale_before or 1.,
+                        budget_scale=cfg.anchor_budget_scale,
+                        budget_floor=cfg.anchor_budget_floor,
                     )
                     aligned = True
                 elif independent:

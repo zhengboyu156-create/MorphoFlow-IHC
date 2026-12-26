@@ -83,3 +83,18 @@ def test_large_auxiliary_cannot_starve_local_or_global_dab():
     assert stats["spatial_retained_grad_norm"].item() == pytest.approx(expected, rel=1e-6)
     assert stats["global_dab_retained_grad_norm"].item() == pytest.approx(expected, rel=1e-6)
 
+
+def test_anchor_budget_floor_prevents_late_epoch_cfm_shrinkage_starvation():
+    from morphoflow_ihc.anchored import anchored_update
+
+    # Simulate late epoch where CFM norm shrinks to 0.25 while DAB & aux remain large.
+    c = torch.tensor([0.25, 0.0, 0.0], dtype=torch.float64)
+    dab = torch.tensor([-5.0, 25.0, 0.0], dtype=torch.float64)
+    aux = torch.tensor([-3.0, -4.0, 30.0], dtype=torch.float64)
+    update, stats = anchored_update(c, dab, aux, budget_scale=2.0, budget_floor=2.0)
+    assert stats["cfm_correction_dot"].item() >= -1e-12
+    assert stats["non_cfm_grad_norm"].item() == pytest.approx(2.0, rel=1e-6)
+    # DAB retains 2.0 / sqrt(2) ~= 1.414 instead of starving at 0.25 / sqrt(2) ~= 0.177.
+    assert stats["spatial_retained_grad_norm"].item() == pytest.approx(2.0 / (2.0 ** 0.5), rel=1e-6)
+
+
