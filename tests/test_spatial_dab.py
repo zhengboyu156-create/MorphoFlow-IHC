@@ -88,6 +88,39 @@ def test_coarse_to_fine_alignment_finds_twelve_pixel_local_translation():
     assert spatial_dab_error(dab, target).item() < spatial_dab_error(translated_dab, target).item()
 
 
+def test_unregistered_mode_skips_search_and_keeps_shift_tolerant_envelope():
+    cfg = candidate_config(
+        crop=64, reward_region=32, overlap=16,
+        dab_alignment_tile_size=64, dab_alignment_max_shift=0,
+        dab_alignment_confidence_mode="unregistered",
+        spatial_dab_metric="od_universal",
+    )
+    marker = torch.zeros(1, dtype=torch.long)
+    he = torch.full((1, 3, 64, 64), -0.1)
+    dab = torch.zeros(1, 1, 64, 64)
+    dab[:, :, 20:44, 20:44] = 0.8
+    ref = render(torch.full_like(dab, 0.2), dab, cfg)
+    target = prepare_spatial_dab_target(he, ref, rgb_to_dab(ref, cfg), cfg, marker)
+    # Must NOT fall into the confidence=1.0 pixel-MSE trap when max_shift=0.
+    assert float(target.confidence.max()) == 0.0
+    assert target.tile_similarity.numel() == 0
+    # A 1-pixel shift in pooled coordinates (2 native px) must stay tolerated
+    # far better than exact pixel matching (confidence=1.0).
+    shifted_dab = torch.roll(dab, shifts=(2, 0), dims=(-2, -1))
+    err_unreg = spatial_dab_error(shifted_dab, target).item()
+    cfg_exact = replace(cfg, dab_alignment_confidence_mode="reciprocal_peak")
+    target_exact = prepare_spatial_dab_target(he, ref, rgb_to_dab(ref, cfg_exact), cfg_exact, marker)
+    assert float(target_exact.confidence.min()) == 1.0
+    err_exact = spatial_dab_error(shifted_dab, target_exact).item()
+    assert err_unreg < err_exact
+    # Blurred edges (losing membrane sharpness) must still be strongly penalized.
+    blurred = _binomial_blur(dab, passes=3)
+    assert spatial_dab_error(blurred, target).item() > spatial_dab_error(dab, target).item()
+
+    with pytest.raises(ValueError, match="dab_alignment_max_shift=0"):
+        candidate_config(dab_alignment_confidence_mode="unregistered", dab_alignment_max_shift=4)
+
+
 def test_tile_correlations_match_centered_cosines_for_overlapping_and_flat_patches():
     generator = torch.Generator().manual_seed(71)
     source = torch.randn(2, 1, 28, 32, generator=generator)

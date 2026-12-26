@@ -31,6 +31,7 @@ class Config:
     flow_bridge_sigma: float = 0.0
     flow_dab_mass_weight: float = 0.0
     flow_dab_global_weight: float = 0.0
+    global_dab_mask_mode: str = "per_domain"
     flow_dab_spatial_weight: float = 0.0
     # Keep the historical metric for existing configurations/checkpoints.
     spatial_dab_metric: str = "linear"
@@ -149,6 +150,8 @@ class Config:
             raise ValueError("Legacy DAB mass cannot be combined with spatial or tissue-global DAB")
         if any(spatial_weights) and self.flow_space != "stain":
             raise ValueError("Spatial DAB supervision requires stain-space generation")
+        if self.global_dab_mask_mode not in {"per_domain", "union", "full"}:
+            raise ValueError("global_dab_mask_mode must be per_domain, union, or full")
         if self.spatial_dab_metric not in {"linear", "log_relative", "od_structure", "od_local_shift", "od_ridge", "od_ridge_mass", *CONTOUR_METRICS}:
             raise ValueError("Unknown spatial_dab_metric")
         if self.spatial_dab_metric != "linear" and self.flow_space != "stain":
@@ -168,8 +171,10 @@ class Config:
             raise ValueError("dab_alignment_tile_size must be a multiple of 8 and at least 16 pixels")
         if type(self.dab_alignment_batch_directions) is not bool:
             raise ValueError("dab_alignment_batch_directions must be a boolean")
-        if self.dab_alignment_confidence_mode not in {"adjacent_peak", "separated_peak", "reciprocal_peak"}:
+        if self.dab_alignment_confidence_mode not in {"adjacent_peak", "separated_peak", "reciprocal_peak", "unregistered"}:
             raise ValueError("Unknown DAB alignment confidence mode")
+        if self.dab_alignment_confidence_mode == "unregistered" and self.dab_alignment_max_shift != 0:
+            raise ValueError("unregistered alignment mode requires dab_alignment_max_shift=0")
         if self.morphology_norm_mode not in {"image_mean", "tissue_quantile"}:
             raise ValueError("morphology_norm_mode must be image_mean or tissue_quantile")
         if (not math.isfinite(self.he_stain_jitter)

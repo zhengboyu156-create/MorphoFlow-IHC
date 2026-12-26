@@ -322,8 +322,18 @@ class StainFlow(nn.Module):
             if reference_tissue is None:
                 reference_tissue = reference_tissue_mask(image, self.cfg)
             dab_scale = fixed_like(image, self.cfg.markers.values())[marker]
+            if self.cfg.global_dab_mask_mode == "union":
+                # Use one shared support mask across predicted and reference
+                # images so pale unstained IHC stroma (OD < tissue_od) inside
+                # H&E-stained tissue is never dropped from the reference CDF.
+                common_tissue = he_tissue | reference_tissue
+                pred_mask = ref_mask = common_tissue
+            elif self.cfg.global_dab_mask_mode == "full":
+                pred_mask = ref_mask = torch.ones_like(he_tissue, dtype=torch.bool)
+            else:
+                pred_mask, ref_mask = he_tissue, reference_tissue
             global_mass_loss = endpoint_tissue_dab_mass_loss(
-                estimated_dab, reference_dab, he_tissue, reference_tissue, dab_scale,
+                estimated_dab, reference_dab, pred_mask, ref_mask, dab_scale,
             )
             if separate_global_gradient:
                 diagnostics = diagnostics | {"_flow_without_global": flow_loss,
@@ -336,7 +346,7 @@ class StainFlow(nn.Module):
                 "dab_tissue_fraction_abs_diff": diagnostic(
                     (he_tissue.float().mean() - reference_tissue.float().mean()).abs()),
                 "dab_global_valid_fraction": diagnostic(
-                    (he_tissue.flatten(1).any(1) & reference_tissue.flatten(1).any(1)).float().mean()),
+                    (pred_mask.flatten(1).any(1) & ref_mask.flatten(1).any(1)).float().mean()),
             }
         if self.cfg.flow_dab_mass_weight:
             # Preserve the historical unmasked stain-state endpoint objective

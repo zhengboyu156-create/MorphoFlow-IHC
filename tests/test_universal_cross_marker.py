@@ -82,6 +82,7 @@ def test_od_universal_penalizes_nuclear_vs_extranuclear_compartment_swap():
         read_config(Path(__file__).resolve().parents[1] / "configs/universal_ihc_v2.json"),
         crop=64, region=8, reward_region=32, context=16, overlap=8,
         channel_mult=(1, 1), flow_region=8, dab_alignment_max_shift=4, dab_alignment_tile_size=32,
+        dab_alignment_confidence_mode="reciprocal_peak",
     )
     # Create synthetic tissue with nuclear H-rich half (left) and stroma H-low half (right).
     h_map = torch.full((1, 1, 64, 64), 0.25)
@@ -109,6 +110,7 @@ def test_universal_multimarker_joint_training_and_inference():
         read_config(Path(__file__).resolve().parents[1] / "configs/universal_ihc_v2.json"),
         crop=64, region=8, reward_region=32, context=16, overlap=8,
         channel_mult=(1, 1), flow_region=8, dab_alignment_max_shift=4, dab_alignment_tile_size=32,
+        dab_alignment_confidence_mode="reciprocal_peak",
     )
     torch.manual_seed(42)
     model = StainFlow(cfg)

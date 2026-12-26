@@ -325,8 +325,10 @@ def _depth_policy_update(policy, optimizer, rollout, cfg, passes):
         return joint_surrogates(mean, previous, actions, da, qa, cfg)
 
     quality_limit = -qa.mean()
+    # Strictly relative to the current batch's quality surrogate scale so small
+    # advantages never get swallowed by a constant additive slack.
     quality_slack = (
-        cfg.policy_quality_tolerance * (1.0 + qa.abs().mean().detach())
+        cfg.policy_quality_tolerance * qa.abs().mean().detach()
         if cfg.policy_quality_tolerance > 0 else 0.0
     )
     for _ in range(passes):

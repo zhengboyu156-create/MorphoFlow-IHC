@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 import torch
 
-from morphoflow_ihc.config import read_config
+from morphoflow_ihc.config import Config, read_config
 from morphoflow_ihc.model import StainFlow, endpoint_tissue_dab_mass_loss
 from morphoflow_ihc.trajectory import prepare_paired_dab_targets, rgb_to_dab
 
@@ -118,6 +118,46 @@ def test_distribution_loss_detects_same_mean_weak_strong_cancellation():
     assert loss > 0
     gradient, = torch.autograd.grad(loss, prediction)
     assert torch.isfinite(gradient).all() and gradient.abs().sum() > 0
+
+
+def test_union_global_dab_mask_prevents_stroma_overstaining_bias(monkeypatch):
+    """When IHC has pale unstained stroma (OD < tissue_od) inside H&E tissue,
+    union masking keeps that stroma in the reference CDF so predicting the true
+    IHC image has zero loss instead of penalizing it for being too pale.
+    """
+    import morphoflow_ihc.trajectory as trajectory
+
+    cfg = Config(
+        crop=32, context=16, overlap=8, region=8, reward_region=16,
+        channel_mult=(1, 1), flow_objective="pixel", flow_space="stain",
+        flow_dab_global_weight=1.0, flow_dab_spatial_weight=0.0,
+        global_dab_mask_mode="union", nce_weight=0.0, adversarial_weight=0.0,
+    )
+    model = StainFlow(cfg)
+    marker = torch.tensor([0])
+    # H&E is tissue everywhere (pink eosin stroma has OD >= 0.1).
+    he = torch.full((1, 3, 32, 32), -0.2)
+    # IHC is 75% pure white unstained stroma (DAB=0, OD=0) and 25% DAB=0.8.
+    ref_state = torch.zeros(1, 3, 32, 32)
+    ref_state[:, 1, :8, :] = 0.8
+    ihc = model.render_state(ref_state)
+
+    monkeypatch.setattr(
+        model.matcher, "sample_location_and_conditional_flow",
+        lambda s, t: (s.new_tensor([0.5]), torch.lerp(s, t, 0.5), t - s),
+    )
+    monkeypatch.setattr(model, "velocity", lambda t, z, h, m: torch.zeros_like(z))
+    monkeypatch.setattr(trajectory, "sample_rgb", lambda *args, **kwargs: ihc.clone())
+
+    _, _, _, diag_union = model.losses(ihc, he, marker, return_diagnostics=True)
+    assert diag_union["flow_global_dab_mass_loss"] == pytest.approx(0.0, abs=1e-6)
+
+    # Under the old per_domain mode, predicting the exact ground-truth IHC
+    # gets a large spurious loss because the 75% unstained stroma was dropped
+    # only from the reference mask!
+    model.cfg = replace(cfg, global_dab_mask_mode="per_domain")
+    _, _, _, diag_old = model.losses(ihc, he, marker, return_diagnostics=True)
+    assert diag_old["flow_global_dab_mass_loss"] > 0.2
 
 
 def test_distribution_loss_is_per_image_and_ignores_cross_image_sign_cancellation():

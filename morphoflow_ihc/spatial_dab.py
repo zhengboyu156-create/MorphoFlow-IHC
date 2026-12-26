@@ -308,9 +308,14 @@ def _contour_error(predicted, target, *, dense):
     ref_edge = torch.sqrt(ref_x.square() + ref_y.square() + 1e-8)
     nearby_edge = F.max_pool2d(pred_edge, 3, stride=1, padding=1)
     nearby_ref_edge = F.max_pool2d(ref_edge, 3, stride=1, padding=1)
-    edge_error = torch.lerp((pred_edge - ref_edge).square(),
-                            (nearby_edge - nearby_ref_edge).square(), 1 - target.confidence)
-    edge_error = edge_error / (0.1 + ref_edge).square()
+    edge_exact = (pred_edge - ref_edge).square() / (0.1 + ref_edge).square()
+    # Symmetric 1-pixel shift-tolerant edge envelope: zero when an edge merely
+    # shifts by 1 pooled pixel, positive when edges are blurred or hallucinated.
+    # Normalize by nearby_ref_edge so shifted pixels never divide by 0.1^2.
+    edge_extra = (pred_edge - nearby_ref_edge).relu()
+    edge_missing = (ref_edge - nearby_edge).relu()
+    edge_shifted = 0.5 * (edge_extra.square() + edge_missing.square()) / (0.1 + nearby_ref_edge).square()
+    edge_error = torch.lerp(edge_exact, edge_shifted, 1 - target.confidence)
     # Low certainty relies on a local range plus a neighborhood tensor.
     # High certainty shifts the intensity comparison toward exact locations.
     lo, hi = _local_extrema(level)
@@ -448,7 +453,11 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
         if he.shape != reference.shape or reference_dab.shape != he[:, :1].shape:
             raise ValueError("Spatial DAB needs paired images with a nonempty common crop")
 
-        confidence = dab.new_ones((batch, 1, height, width))
+        confidence = (
+            dab.new_zeros((batch, 1, height, width))
+            if cfg.dab_alignment_confidence_mode == "unregistered"
+            else dab.new_ones((batch, 1, height, width))
+        )
         shift_xy = dab.new_zeros((batch, 2))
         tile_shifts = dab.new_zeros((batch, 0, 2))
         tile_similarity = dab.new_ones((batch, 0))
