@@ -21,14 +21,12 @@ from .config import Config
 from .data import IHCCrops, atomic_write
 from . import maps_protocol
 from .model import StainFlow, VelocityPolicy
+from .ppo_update import direct_policy_update, policy_update
 from .stains import canonical_size, decompose
+from .targets import prepare_paired_dab_targets, regional_average
 from .trajectory import (
     collect,
-    direct_policy_update,
     policy_mean_diagnostics,
-    policy_update,
-    prepare_paired_dab_targets,
-    regional_average,
     sample_policy_pair,
     sample_rgb,
     terminal_reward,
