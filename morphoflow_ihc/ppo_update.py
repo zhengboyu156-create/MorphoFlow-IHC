@@ -417,7 +417,7 @@ def _full_path_counterfactual_policy_update(policy, optimizer, experience, cfg, 
             or (quality_weights <= 0).any() or (quality_weights > 1).any()):
         raise ValueError("Full-path soft quality weights must match advantages and lie in (0, 1]")
     signal_weights = advantages.abs() / (advantages.abs() + cfg.min_reward_spread)
-    if cfg.policy_reward_mode == "regional_mass":
+    if cfg.policy_reward_mode in {"regional_mass", "calibration"}:
         weighted_advantages = advantages
     else:
         scale = advantages.abs().amax(dim=(0, 2, 3, 4), keepdim=True).clamp_min(1e-8)

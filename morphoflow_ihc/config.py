@@ -266,8 +266,8 @@ class Config:
             raise ValueError("paired_last requires four-step local_depth")
         if self.policy_counterfactual_sampling != "all" and (
                 self.policy_trajectory_mode != "full_path_counterfactual"
-                or self.policy_reward_mode not in {"regional_mass", "local_depth"}):
-            raise ValueError("Sampled counterfactuals require full_path_counterfactual and regional_mass or local_depth")
+                or self.policy_reward_mode not in {"regional_mass", "local_depth", "calibration"}):
+            raise ValueError("Sampled counterfactuals require full_path_counterfactual and regional_mass, local_depth or calibration")
         if not 0 < self.policy_sampling_uniform_mix <= 1:
             raise ValueError("policy_sampling_uniform_mix must lie in (0, 1]")
         if not 0 <= self.policy_sampling_ema_decay < 1:
@@ -280,23 +280,23 @@ class Config:
             raise ValueError("policy_sensitivity_exact_probability must lie in (0, 1]")
         if self.policy_control_space not in {"all", "dab_only"}:
             raise ValueError("policy_control_space must be all or dab_only")
-        if self.policy_field_mode not in {"regional", "overlapping", "dense_smoothed"}:
-            raise ValueError("policy_field_mode must be regional, overlapping, or dense_smoothed")
+        if self.policy_field_mode not in {"regional", "overlapping", "dense_smoothed", "coarse_4x4"}:
+            raise ValueError("policy_field_mode must be regional, overlapping, dense_smoothed, or coarse_4x4")
         if self.policy_control_space == "dab_only" and self.flow_space != "stain":
             raise ValueError("dab_only policy control requires stain-space flow")
-        if self.policy_reward_mode not in {"support_amount", "regional_mass", "local_depth"}:
-            raise ValueError("policy_reward_mode must be support_amount, regional_mass or local_depth")
+        if self.policy_reward_mode not in {"support_amount", "regional_mass", "local_depth", "calibration"}:
+            raise ValueError("policy_reward_mode must be support_amount, regional_mass, local_depth or calibration")
         if (not math.isfinite(self.policy_mass_balance) or not 0 <= self.policy_mass_balance <= 1
                 or not math.isfinite(self.policy_underestimate_weight)
                 or self.policy_underestimate_weight < 1):
             raise ValueError("Invalid policy mass balance or underestimation weight")
         if (self.policy_mass_balance or self.policy_underestimate_weight != 1) and self.policy_reward_mode != "regional_mass":
             raise ValueError("Balanced mass requires regional_mass reward")
-        if self.policy_reward_mode in {"regional_mass", "local_depth"} and self.policy_trajectory_mode != "full_path_counterfactual":
+        if self.policy_reward_mode in {"regional_mass", "local_depth", "calibration"} and self.policy_trajectory_mode != "full_path_counterfactual":
             raise ValueError(f"{self.policy_reward_mode} reward requires full_path_counterfactual")
         if (not math.isfinite(self.policy_color_style_weight) or self.policy_color_style_weight < 0
                 or (self.policy_color_style_weight and self.policy_reward_mode == "support_amount")):
-            raise ValueError("Policy color style weight must be finite, nonnegative and requires regional_mass or local_depth")
+            raise ValueError("Policy color style weight must be finite, nonnegative and requires regional_mass, local_depth or calibration")
         if self.policy_dab_spatial_weight and self.policy_reward_mode == "support_amount":
             raise ValueError("policy_dab_spatial_weight requires regional_mass or local_depth reward")
         if any(type(value) is not bool for value in (
@@ -339,6 +339,14 @@ class Config:
         if self.policy_kl_scope == "rollout_max" and (
                 self.policy_target_kl is None or self.policy_trajectory_mode != "full_path_counterfactual"):
             raise ValueError("rollout_max requires full-path PPO with a KL target")
+        if self.policy_reward_mode == "calibration":
+            if (self.policy_control_space != "dab_only"
+                    or self.policy_kl_scope != "rollout_max"
+                    or self.policy_color_style_weight <= 0
+                    or self.policy_counterfactual_estimator != "exact"
+                    or self.policy_counterfactual_sampling not in {"uniform", "all"}):
+                raise ValueError("calibration requires dab_only, rollout_max KL, positive policy_color_style_weight, "
+                                 "and exact uniform/all counterfactual sampling")
         if self.policy_reward_mode == "local_depth":
             if (self.policy_control_space != "dab_only" or self.spatial_dab_metric not in CONTOUR_METRICS
                     or not self.policy_dab_spatial_weight or not self.policy_color_style_weight

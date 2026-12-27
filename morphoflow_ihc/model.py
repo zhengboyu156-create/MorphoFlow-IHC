@@ -439,6 +439,11 @@ class VelocityPolicy(nn.Module):
                 mode="bilinear", align_corners=False,
             )
             coarse = source
+        elif self.policy_field_mode == "coarse_4x4":
+            # Resolution-invariant 4x4 grid (16 action dims vs 256 at 512px)
+            # raises counterfactual SNR by 4x and transfers identically to 1024px.
+            coarse = F.adaptive_avg_pool2d(source, (4, 4))
+            compartments = F.adaptive_avg_pool2d(compartments, (4, 4))
         else:
             if min(h.shape[-2:]) < self.region:
                 raise ValueError("Regional policy inference needs an image at least as wide and tall as its region")

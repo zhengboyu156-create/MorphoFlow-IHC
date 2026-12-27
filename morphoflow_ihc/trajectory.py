@@ -415,13 +415,15 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
             model, full_rgb, reference, marker, prepared=prepared, estimated_dab=full_dab
         )}
     full_reward = full_reward_stats["reward"]
-    fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
-                                     paired_targets=paired_targets)
-    full_support = torch.stack(_support_scores(full_dab, fine_prepared)).mean(0)
-    tissue_mask = (paired_targets.reference_tissue if paired_targets is not None
-                   and paired_targets.reference_tissue is not None
-                   else reference_tissue_mask(reference, cfg))
-    full_white = paired_tissue_white_fraction(full_rgb, reference, cfg, tissue_mask=tissue_mask)
+    use_soft_quality = cfg.policy_reward_mode != "calibration"
+    if use_soft_quality:
+        fine_prepared = reward_reference(reference, cfg, marker, window=cfg.region,
+                                         paired_targets=paired_targets)
+        full_support = torch.stack(_support_scores(full_dab, fine_prepared)).mean(0)
+        tissue_mask = (paired_targets.reference_tissue if paired_targets is not None
+                       and paired_targets.reference_tissue is not None
+                       else reference_tissue_mask(reference, cfg))
+        full_white = paired_tissue_white_fraction(full_rgb, reference, cfg, tissue_mask=tissue_mask)
 
     action_grid = means[0].shape[-2:]
     full_distance = (_distance_grid(full_reward_stats, cfg, action_grid)
@@ -454,13 +456,18 @@ def sample_full_path_counterfactual(model, policy, h, marker, noise, reference, 
         spatial_advantage = _counterfactual_spatial_advantage(
             full_reward_stats, baseline_reward_stats, cfg, action_grid, full_distance=full_distance
         )
-        baseline_support = torch.stack(_support_scores(counterfactual_dab, fine_prepared)).mean(0)
-        baseline_white = paired_tissue_white_fraction(
-            counterfactual_rgb, reference, cfg, tissue_mask=tissue_mask
-        )
-        quality_weight = soft_quality_weight(
-            full_support, full_white, baseline_support, baseline_white
-        )
+        if use_soft_quality:
+            baseline_support = torch.stack(_support_scores(counterfactual_dab, fine_prepared)).mean(0)
+            baseline_white = paired_tissue_white_fraction(
+                counterfactual_rgb, reference, cfg, tissue_mask=tissue_mask
+            )
+            quality_weight = soft_quality_weight(
+                full_support, full_white, baseline_support, baseline_white
+            )
+        else:
+            # calibration already embeds hard positivity, color consistency, and
+            # white-clipping inside the scalar reward; avoid double-counting.
+            quality_weight = torch.ones_like(full_reward)
         return baseline_reward_stats["reward"], spatial_advantage, quality_weight
 
     for ablated_step in ablated_steps:
@@ -574,6 +581,21 @@ def reward_reference(reference, cfg, marker, *, window=None, he=None, target_dab
                                      window=cfg.region // _STRIDE if aligned else cfg.region,
                                      target_dab=spatial.dab if aligned else target),
                     tissue_mask)
+    if window is None and cfg.policy_reward_mode == "calibration":
+        window = cfg.reward_region
+        thresholds = fixed_like(target, cfg.markers.values())[marker].view(-1, 1, 1, 1)
+        valid = overlapping_average(torch.ones_like(target[:1]), window)
+        area = valid[0]
+        bins = []
+        for mult in (0.5, 1.0, 1.5):
+            cut = thresholds * mult
+            ref_frac = overlapping_average((target > cut).float(), window)[0] / area
+            bins.append((cut, ref_frac, ref_frac > 0.01))
+        style = prepare_color_style(reference, cfg.tissue_od, window)
+        tissue_mask = (paired_targets.reference_tissue
+                       if paired_targets is not None and paired_targets.reference_tissue is not None
+                       else reference_tissue_mask(reference, cfg))
+        return ("calibration", window, area, bins, style, tissue_mask)
     window = cfg.reward_region if window is None else window
     thresholds = fixed_like(target, cfg.markers.values())[marker].view(-1, 1, 1, 1)
     valid = overlapping_average(torch.ones_like(target[:1]), window)
@@ -732,12 +754,40 @@ def _depth_scores(generated, reference, dab, prepared, cfg):
             "contour_error": contour, "color_style_error": color}
 
 
+def _calibration_scores(generated, reference, dab, prepared, cfg):
+    """Non-differentiable multi-threshold H-score, Lab color consistency, and PNG white guard."""
+    _, window, area, bins, style, tissue_mask = prepared
+    bin_scores = []
+    for cut, ref_frac, active in bins:
+        pred_frac = overlapping_average((dab > cut).float(), window)[0] / area
+        err = _balanced_error((pred_frac - ref_frac).abs(), active, area)
+        bin_scores.append((1.0 - err).clamp(0, 1))
+    pos_score = torch.stack(bin_scores).mean(0)
+    color_err, _ = color_style_error(generated, style)
+    color_score = (1.0 + cfg.policy_color_style_weight * color_err).reciprocal()
+    white = paired_tissue_white_fraction(generated, reference, cfg, tissue_mask=tissue_mask)
+    reward = 0.5 * pos_score + 0.3 * color_score + 0.2 * (1.0 - white)
+    return {
+        "reward": reward,
+        "pos_score": pos_score,
+        "color_score": color_score,
+        "color_style_error": color_err,
+        "white_fraction": white,
+        "support_score": pos_score,
+    }
+
+
 def _paired_expression_reward(model, generated, reference, marker, *, prepared=None, he=None,
                               estimated_dab=None, components=False, return_credit_maps=False):
     cfg = model.cfg
     estimated = rgb_to_dab(generated, cfg) if estimated_dab is None else estimated_dab
     if prepared is None:
         prepared = reward_reference(reference, cfg, marker, he=he)
+    if cfg.policy_reward_mode == "calibration":
+        if return_credit_maps:
+            raise ValueError("calibration reward uses low-dimensional scalar credit, not cell maps")
+        scores = _calibration_scores(generated, reference, estimated, prepared, cfg)
+        return scores if components else scores["reward"]
     if cfg.policy_reward_mode == "local_depth":
         if return_credit_maps:
             raise ValueError("Local depth uses joint step credit, not cell credit maps")
@@ -882,7 +932,7 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise, *, pair
     baseline_stats = paired_expression_reward_components(
         model, baseline, reference, marker, prepared=prepared, estimated_dab=baseline_dab
     )
-    if cfg.policy_reward_mode == "local_depth":
+    if cfg.policy_reward_mode in {"local_depth", "calibration"}:
         guided_support = guided_stats["support_score"]
         baseline_support = baseline_stats["support_score"]
     else:
@@ -913,6 +963,14 @@ def policy_mean_diagnostics(model, policy, he, reference, marker, noise, *, pair
                 "mean_action_dab_spatial_error": guided_stats["dab_spatial_error"].mean().item(),
                 "zero_action_dab_spatial_error": baseline_stats["dab_spatial_error"].mean().item(),
             })
+    if cfg.policy_reward_mode == "calibration":
+        for key in ("pos_score", "color_score", "color_style_error", "white_fraction"):
+            diagnostics["mean_action_" + key] = guided_stats[key].mean().item()
+            diagnostics["zero_action_" + key] = baseline_stats[key].mean().item()
+        for name, dab in (("mean", guided_dab), ("zero", baseline_dab)):
+            bias = (dab - paired_targets.reference_dab).flatten(1).mean(1)
+            diagnostics[name + "_action_dab_mean_signed_error"] = bias.mean().item()
+            diagnostics[name + "_action_dab_mean_abs_error"] = bias.abs().mean().item()
     if cfg.policy_reward_mode == "local_depth":
         for key in ("depth_distance", "quality_reward", "white_fraction", "contour_error",
                     "color_style_error"):

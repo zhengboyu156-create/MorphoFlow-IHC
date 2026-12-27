@@ -733,9 +733,11 @@ def _train_joint(args, cfg, maps):
     if (not args.zero_action
             and cfg.policy_trajectory_mode == "full_path_counterfactual"):
         # Never resume optimizer moments across different likelihood and credit objectives.
-        run["full_path_ppo_update"] = ("joint_local_depth_constrained_v1"
-                                       if cfg.policy_reward_mode == "local_depth"
-                                       else "factorized_cellwise_credit_v1")
+        run["full_path_ppo_update"] = (
+            "joint_local_depth_constrained_v1" if cfg.policy_reward_mode == "local_depth"
+            else "coarse_calibration_v1" if cfg.policy_reward_mode == "calibration"
+            else "factorized_cellwise_credit_v1"
+        )
         if cfg.policy_counterfactual_sampling == "paired_last":
             run["full_path_ppo_update"] = "paired_last_constrained_v1"
     # Ordinary joint checkpoints retain the original run signature.
