@@ -90,17 +90,21 @@ def test_v3_critic_capacity_and_spectral_norm_and_configs():
     lg_cfg = read_config(ROOT / "configs/mist_her2_v3_large.json")
     un_cfg = read_config(ROOT / "configs/universal_ihc_v3_large.json")
     assert ft_cfg.channels == 32 and ft_cfg.critic_channels == 32 and not ft_cfg.critic_spectral_norm
-    assert ft_cfg.he_hematoxylin_mode == "macenko" and ft_cfg.he_stain_jitter == pytest.approx(0.30)
+    assert ft_cfg.he_hematoxylin_mode == "fixed" and ft_cfg.he_stain_jitter == pytest.approx(0.30)
+    assert ft_cfg.free_adv_max_ratio == pytest.approx(0.5)
     assert lg_cfg.channels == 32 and lg_cfg.channel_mult == (1, 2, 4, 8)
     assert lg_cfg.critic_channels == 64 and lg_cfg.critic_spectral_norm
-    assert lg_cfg.he_hematoxylin_mode == "macenko" and lg_cfg.he_stain_jitter == pytest.approx(0.30)
+    assert lg_cfg.critic_lr == pytest.approx(0.0004) and lg_cfg.free_adv_max_ratio == pytest.approx(0.5)
+    assert lg_cfg.he_hematoxylin_mode == "fixed" and lg_cfg.he_stain_jitter == pytest.approx(0.30)
     assert un_cfg.channels == 32 and un_cfg.channel_mult == (1, 2, 4, 8)
-    assert un_cfg.he_hematoxylin_mode == "macenko" and set(un_cfg.markers) == {"ER", "HER2", "KI67", "PR"}
+    assert un_cfg.critic_lr == pytest.approx(0.0004) and un_cfg.free_adv_max_ratio == pytest.approx(0.5)
+    assert un_cfg.he_hematoxylin_mode == "fixed" and set(un_cfg.markers) == {"ER", "HER2", "KI67", "PR"}
 
 
 def test_v3_end_to_end_cpu_flow_update_free_adv_and_rp():
     cfg = replace(
         read_config(ROOT / "configs/mist_her2_v3_finetune_ep50.json"),
+        he_hematoxylin_mode="macenko",
         crop=64, region=8, reward_region=32, context=16, overlap=8,
         channel_mult=(1, 1), flow_region=8,
     )
@@ -223,6 +227,7 @@ def test_od_universal_shared_tissue_mask_eliminates_stroma_overstain_bias():
 
     cfg = replace(
         read_config(ROOT / "configs/mist_her2_v3_finetune_ep50.json"),
+        he_hematoxylin_mode="macenko",
         crop=64, region=8, reward_region=32, context=16, overlap=8,
         channel_mult=(1, 1), flow_region=8,
     )
