@@ -33,6 +33,12 @@ def test_anchored_update_free_adv_admits_realism_gradient_without_dab_projection
     # y_safe = 1/sqrt(1.25) = 0.894427..., plus free adv -2.0 -> -1.1055728...
     assert freed[1].item() == pytest.approx(1.0 / (1.25 ** 0.5) - 2.0, abs=1e-6)
 
+    # Critical safety invariant: free_adv MUST NEVER oppose the primary CFM anchor.
+    adv_opposing_cfm = torch.tensor([-10.0, -3.0, 0.0], dtype=torch.float64)
+    freed2, _ = anchored_update(cfm, dab, nce, adv=adv_opposing_cfm, free_adv_max_ratio=0.5)
+    assert torch.dot(freed2 - cfm, cfm).item() >= -1e-12
+    assert freed2[0].item() == pytest.approx(1.0, abs=1e-6)
+
 
 def test_sqrt_tail_emphasizes_strong_positive_q4_more_than_asinh():
     scale = torch.tensor([0.35])
@@ -94,10 +100,12 @@ def test_v3_critic_capacity_and_spectral_norm_and_configs():
     assert ft_cfg.free_adv_max_ratio == pytest.approx(0.5)
     assert lg_cfg.channels == 32 and lg_cfg.channel_mult == (1, 2, 4, 8)
     assert lg_cfg.critic_channels == 64 and lg_cfg.critic_spectral_norm
-    assert lg_cfg.critic_lr == pytest.approx(0.0004) and lg_cfg.free_adv_max_ratio == pytest.approx(0.5)
+    assert lg_cfg.critic_lr == pytest.approx(0.0002) and lg_cfg.critic_label_smoothing == pytest.approx(0.05)
+    assert lg_cfg.free_adv_max_ratio == pytest.approx(0.5)
     assert lg_cfg.he_hematoxylin_mode == "fixed" and lg_cfg.he_stain_jitter == pytest.approx(0.30)
     assert un_cfg.channels == 32 and un_cfg.channel_mult == (1, 2, 4, 8)
-    assert un_cfg.critic_lr == pytest.approx(0.0004) and un_cfg.free_adv_max_ratio == pytest.approx(0.5)
+    assert un_cfg.critic_lr == pytest.approx(0.0002) and un_cfg.critic_label_smoothing == pytest.approx(0.05)
+    assert un_cfg.free_adv_max_ratio == pytest.approx(0.5)
     assert un_cfg.he_hematoxylin_mode == "fixed" and set(un_cfg.markers) == {"ER", "HER2", "KI67", "PR"}
 
 

@@ -53,8 +53,12 @@ def anchored_update(cfm, dab, aux, *, budget_scale=1.0, budget_floor=0.0,
     total = cfm + correction
     if adv is not None:
         adv_norm = adv.norm()
-        adv_cap = torch.where(c > 0, c * free_adv_max_ratio, adv_norm)
-        adv_scaled = adv * _cap(adv_norm, adv_cap)
+        # Protect CFM (never cancel the primary flow-matching direction!) while
+        # still freeing adversarial realism gradients from orthogonalization
+        # behind blurry regional spatial-DAB averages.
+        adv_safe = _remove_conflict(adv, cfm)
+        adv_cap = torch.where(c > 0, c * free_adv_max_ratio, adv_safe.norm())
+        adv_scaled = adv_safe * _cap(adv_safe.norm(), adv_cap)
         stats["adv_grad_norm"] = adv_norm
         stats["adv_retained_grad_norm"] = adv_scaled.norm()
         total = total + adv_scaled
