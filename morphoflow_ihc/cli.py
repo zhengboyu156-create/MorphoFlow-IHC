@@ -77,7 +77,12 @@ def main(argv=None):
     joint.add_argument("--config", type=Path, required=True)
     joint.add_argument("--epochs", type=positive_int, default=50)
     joint.add_argument("--groups", type=positive_int)
-    joint.add_argument("--resume", type=Path)
+    resume_or_init = joint.add_mutually_exclusive_group()
+    resume_or_init.add_argument("--resume", type=Path)
+    resume_or_init.add_argument("--init-weights", type=Path,
+                                help="Warm-start model/critic/policy weights from a checkpoint with fresh optimizers and new config")
+    joint.add_argument("--ema-decay", type=float, default=None,
+                       help="Optional EMA shadow decay for generator U-Net weights (saved under model_ema without overwriting model)")
     joint.add_argument("--retain-flow-activations", type=int, default=0, metavar="N",
                        help="Retain up to N U-Net calls at once (0 saves memory, max ode_steps). "
                             "In aligned FP32 training also compute the independent bridge gradient once.")
@@ -116,6 +121,8 @@ def main(argv=None):
                              help="Run the same joint checkpoint with a zero velocity correction")
     policy_mode.add_argument("--protect-policy-white", action="store_true",
                              help="Pilot policy inference with a per-pixel fallback for newly clipped whites")
+    prediction.add_argument("--use-ema", action="store_true",
+                            help="Use saved EMA generator U-Net weights (model_ema) when available")
 
     assessment = sub.add_parser("evaluate", help="Evaluate a saved prediction against held-out IHC")
     assessment.add_argument("--prediction", type=Path, required=True)

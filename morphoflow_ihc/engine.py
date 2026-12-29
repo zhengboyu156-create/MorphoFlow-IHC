@@ -18,7 +18,7 @@ from torch.utils.data import DataLoader
 
 from .anchored import apply_anchor
 from .config import Config
-from .data import IHCCrops, atomic_write
+from .data import IHCCrops, atomic_write, sha256
 from . import maps_protocol
 from .model import StainFlow, VelocityPolicy
 from .ppo_update import direct_policy_update, policy_update
@@ -74,12 +74,14 @@ CHECKPOINT_FORMAT = 12
 
 
 def save_checkpoint(path, model, optimizer, step, stage, policy=None, critic_optimizer=None, policy_objective=None,
-                    flow_optimizer=None, scaler=None, run=None):
+                    flow_optimizer=None, scaler=None, run=None, model_ema=None):
     state = {
         "format": CHECKPOINT_FORMAT, "stage": stage, "step": step, "config": asdict(model.cfg),
         "model": model.state_dict(), "optimizer": optimizer.state_dict(),
         "run": run,
     }
+    if model_ema is not None:
+        state["model_ema"] = model_ema
     if critic_optimizer is not None:
         state["critic_optimizer"] = critic_optimizer.state_dict()
     if flow_optimizer is not None:
@@ -710,10 +712,79 @@ class PPOTrainingDiagnostics:
         }
 
 
+def _init_weights_from_checkpoint(path, model, policy, device):
+    """Warm-start matching tensor shapes from a checkpoint without reusing optimizers."""
+    source = torch.load(path, map_location=device, weights_only=False)
+    src_model = source.get("model") or {}
+    dst_model = model.state_dict()
+    loaded, skipped = 0, []
+    with torch.no_grad():
+        for name, value in src_model.items():
+            if name not in dst_model:
+                skipped.append(name)
+                continue
+            if dst_model[name].shape != value.shape:
+                raise ValueError(
+                    f"--init-weights shape mismatch for '{name}': "
+                    f"source {tuple(value.shape)} vs target {tuple(dst_model[name].shape)}"
+                )
+            dst_model[name].copy_(value.to(device=device, dtype=dst_model[name].dtype))
+            loaded += 1
+    model.load_state_dict(dst_model)
+    policy_loaded = 0
+    if policy is not None and source.get("policy") is not None:
+        src_policy = source["policy"]
+        dst_policy = policy.state_dict()
+        for name, value in src_policy.items():
+            if name in dst_policy and dst_policy[name].shape == value.shape:
+                dst_policy[name].copy_(value.to(device=device, dtype=dst_policy[name].dtype))
+                policy_loaded += 1
+        policy.load_state_dict(dst_policy)
+    return {
+        "source_path": str(path),
+        "source_step": int(source.get("step", 0)),
+        "source_sha256": sha256(path),
+        "model_tensors_loaded": loaded,
+        "model_tensors_skipped": len(skipped),
+        "policy_tensors_loaded": policy_loaded,
+    }
+
+
+def _update_model_ema(ema_state, model, decay):
+    with torch.no_grad():
+        for name, param in model.net.state_dict().items():
+            if not param.is_floating_point():
+                ema_state[name] = param.detach().clone()
+                continue
+            if name in ema_state:
+                ema_state[name].mul_(decay).add_(param.detach().float(), alpha=1.0 - decay)
+            else:
+                ema_state[name] = param.detach().float().clone()
+
+
+def apply_model_ema(model, state):
+    """Load saved EMA generator U-Net weights into model.net for evaluation/inference."""
+    ema_state = state.get("model_ema")
+    if not ema_state:
+        raise ValueError("Checkpoint does not contain model_ema weights")
+    target = model.net.state_dict()
+    for name, value in ema_state.items():
+        if name not in target or target[name].shape != value.shape:
+            raise ValueError(f"Incompatible model_ema tensor '{name}'")
+        target[name] = value.to(device=target[name].device, dtype=target[name].dtype)
+    model.net.load_state_dict(target)
+
+
 def _train_joint(args, cfg, maps):
     retain = getattr(args, "retain_flow_activations", 0)
     if not 0 <= retain <= cfg.ode_steps:
         raise ValueError(f"--retain-flow-activations must be between 0 and {cfg.ode_steps}")
+    init_weights = getattr(args, "init_weights", None)
+    ema_decay = getattr(args, "ema_decay", None)
+    if args.resume and init_weights:
+        raise ValueError("--resume and --init-weights are mutually exclusive")
+    if ema_decay is not None and not (0.0 < ema_decay < 1.0):
+        raise ValueError("--ema-decay must lie strictly between 0 and 1")
     device = choose_device(args.device)
     dataset = IHCCrops(args.cache, cfg, maps_native_size=maps_protocol.NATIVE_SIZE if maps else None)
     split_path = getattr(args, "maps_source_split", None)
@@ -723,6 +794,7 @@ def _train_joint(args, cfg, maps):
     scaler = make_grad_scaler(device, args.amp)
     groups = 0
     state = None
+    init_info = None
     if args.resume:
         model, policy, state = open_checkpoint(args.resume, device)
         if state["stage"] != "rl" or policy is None or model.cfg != cfg:
@@ -731,6 +803,15 @@ def _train_joint(args, cfg, maps):
     else:
         model = StainFlow(cfg).to(device)
         policy = VelocityPolicy(cfg).to(device)
+        if init_weights:
+            init_info = _init_weights_from_checkpoint(init_weights, model, policy, device)
+    model_ema = None
+    if ema_decay is not None:
+        if state is not None and state.get("model_ema") is not None:
+            model_ema = {k: v.to(device=device, dtype=torch.float32).clone()
+                         for k, v in state["model_ema"].items()}
+        else:
+            model_ema = {k: v.detach().float().clone() for k, v in model.net.state_dict().items()}
     decay_epochs = min(maps_protocol.DECAY_EPOCHS, args.epochs)
     run = {
         **training_run(args, dataset, device),
@@ -754,6 +835,10 @@ def _train_joint(args, cfg, maps):
     # Ordinary joint checkpoints retain the original run signature.
     if args.zero_action:
         run["zero_action"] = True
+    if init_info is not None:
+        run["init_weights"] = init_info
+    if ema_decay is not None:
+        run["ema_decay"] = ema_decay
     flow_optimizer, critic_optimizer = flow_optimizers(model)
     # A zero-signal PPO batch must not move the policy through AdamW's
     # decoupled default weight decay; only reward evidence should move it.
@@ -874,6 +959,8 @@ def _train_joint(args, cfg, maps):
                  "critic_lr": critic_optimizer.param_groups[0]["lr"],
                  "policy_lr": policy_optimizer.param_groups[0]["lr"]}
         groups += he.shape[0]
+        if model_ema is not None and not flow_stats["generator_update_skipped"]:
+            _update_model_ema(model_ema, model, ema_decay)
         gradient_safety["critic_updates_skipped"] += flow_stats["critic_update_skipped"]
         gradient_safety["generator_updates_skipped"] += flow_stats["generator_update_skipped"]
         gradient_safety["alignment_fallbacks"] += flow_stats["gradient_alignment_fallback"]
@@ -886,7 +973,8 @@ def _train_joint(args, cfg, maps):
             if (skipped_update or flow_stats["fp64_clip_recoveries"]):
                 save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
                                 critic_optimizer=critic_optimizer, policy_objective="ppo",
-                                flow_optimizer=flow_optimizer, scaler=scaler, run=run)
+                                flow_optimizer=flow_optimizer, scaler=scaler, run=run,
+                                model_ema=model_ema)
             print(json.dumps({"stage": "joint", "event": "gradient_safety", "groups": groups,
                               "epoch": epoch_index + 1, "batch": flow_stats,
                               "cumulative": gradient_safety}, sort_keys=True), flush=True)
@@ -903,7 +991,8 @@ def _train_joint(args, cfg, maps):
         if save_latest:
             save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
                             critic_optimizer=critic_optimizer, policy_objective="ppo",
-                            flow_optimizer=flow_optimizer, scaler=scaler, run=run)
+                            flow_optimizer=flow_optimizer, scaler=scaler, run=run,
+                            model_ema=model_ema)
             if groups >= next_save:
                 next_save = groups + args.save_every
         if epoch_complete:
@@ -920,7 +1009,8 @@ def _train_joint(args, cfg, maps):
             break
     save_checkpoint(args.output, model, policy_optimizer, groups, "rl", policy,
                     critic_optimizer=critic_optimizer, policy_objective="ppo",
-                    flow_optimizer=flow_optimizer, scaler=scaler, run=run)
+                    flow_optimizer=flow_optimizer, scaler=scaler, run=run,
+                    model_ema=model_ema)
     print(json.dumps({"stage": "joint", "groups": groups, "target": target_groups,
                       "file": str(args.output),
                       "ppo_cumulative": ppo_diagnostics.as_dict(),
@@ -1085,6 +1175,8 @@ def render_prediction_rgb8(model, image, marker, noise, policy=None, *,
 def infer(args):
     device = choose_device(args.device)
     model, policy, state = open_checkpoint(args.checkpoint, device, allow_legacy=True)
+    if getattr(args, "use_ema", False):
+        apply_model_ema(model, state)
     zero_action = (state.get("run") or {}).get("zero_action", False)
     del state
     disable_policy = getattr(args, "disable_policy", False)

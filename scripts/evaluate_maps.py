@@ -220,6 +220,8 @@ def main(argv=None):
     policy_mode.add_argument("--protect-policy-white", action="store_true",
                              help="Evaluate the inference pilot that rejects newly white pixels")
     parser.add_argument("--reuse-predictions", action="store_true", help="Retry metrics on hash-verified predictions")
+    parser.add_argument("--use-ema", action="store_true",
+                        help="Evaluate saved EMA generator U-Net weights (model_ema) instead of raw weights")
     parser.add_argument("--maps-protocol", action="store_true",
                         help="Require the completed MAPS epoch-50 checkpoint for the selected cohort")
     parser.add_argument("--maps-source-split", type=Path,
@@ -242,6 +244,9 @@ def evaluate(args):
         raise ValueError("The Fiji work directory must use ASCII and contain no commas")
     device = choose_device(args.device)
     model, policy, state = open_checkpoint(args.checkpoint, "cpu" if args.reuse_predictions else device)
+    if args.use_ema:
+        from morphoflow_ihc.engine import apply_model_ema
+        apply_model_ema(model, state)
     if args.disable_policy and policy is None:
         raise ValueError("--disable-policy requires a policy checkpoint")
     run = state.get("run") or {}
@@ -268,6 +273,7 @@ def evaluate(args):
         raise ValueError("Prediction names must be unique")
     source.update(checkpoint_sha256=sha256(args.checkpoint), checkpoint_stage=state["stage"],
                   checkpoint_step=state["step"], training_run=run, policy_enabled=policy is not None,
+                  use_ema=bool(args.use_ema),
                   protect_policy_white=args.protect_policy_white,
                   comparison_protocol=maps_protocol.PROTOCOL if args.maps_protocol else None,
                   maps_source_commit=maps_protocol.SOURCE_COMMIT, inference_precision="FP32_no_TF32",

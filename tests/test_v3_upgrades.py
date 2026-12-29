@@ -111,3 +111,58 @@ def test_v3_end_to_end_cpu_flow_update_free_adv_and_rp():
     assert stats["critic_update_skipped"] == 0
     assert "adv_grad_norm" in stats and "adv_retained_grad_norm" in stats
     assert "flow_rp_loss" in stats
+
+
+def test_init_weights_and_ema_shadow_weights(tmp_path):
+    from morphoflow_ihc.engine import (
+        _init_weights_from_checkpoint,
+        _update_model_ema,
+        apply_model_ema,
+        save_checkpoint,
+    )
+    from morphoflow_ihc.model import VelocityPolicy
+
+    base_cfg = replace(
+        read_config(ROOT / "configs/mist_her2_formal_v2.json"),
+        crop=64, region=8, reward_region=32, context=16, overlap=8,
+        channel_mult=(1, 1), flow_region=8,
+    )
+    v3_cfg = replace(
+        read_config(ROOT / "configs/mist_her2_v3a_free_adv.json"),
+        crop=64, region=8, reward_region=32, context=16, overlap=8,
+        channel_mult=(1, 1), flow_region=8,
+    )
+    torch.manual_seed(1)
+    src_model = StainFlow(base_cfg)
+    src_policy = VelocityPolicy(base_cfg)
+    opt = torch.optim.AdamW(src_policy.parameters(), lr=1e-5)
+    ckpt = tmp_path / "src.pt"
+    save_checkpoint(ckpt, src_model, opt, 50, "rl", src_policy)
+
+    # Warm-start v3 model with different loss/anchor config cleanly.
+    dst_model = StainFlow(v3_cfg)
+    dst_policy = VelocityPolicy(v3_cfg)
+    info = _init_weights_from_checkpoint(ckpt, dst_model, dst_policy, torch.device("cpu"))
+    assert info["source_step"] == 50 and info["model_tensors_loaded"] > 0
+    for k, v in src_model.net.state_dict().items():
+        torch.testing.assert_close(dst_model.net.state_dict()[k], v)
+
+    # Verify EMA keeps a separate shadow copy and never overwrites model.
+    ema = {k: v.detach().float().clone() for k, v in dst_model.net.state_dict().items()}
+    with torch.no_grad():
+        for p in dst_model.net.parameters():
+            p.add_(1.0)
+    _update_model_ema(ema, dst_model, decay=0.5)
+    first_key = next(k for k, v in dst_model.net.state_dict().items() if v.is_floating_point())
+    expected = 0.5 * src_model.net.state_dict()[first_key] + 0.5 * dst_model.net.state_dict()[first_key]
+    torch.testing.assert_close(ema[first_key], expected, atol=1e-6, rtol=1e-6)
+    apply_model_ema(dst_model, {"model_ema": ema})
+    torch.testing.assert_close(dst_model.net.state_dict()[first_key], expected, atol=1e-6, rtol=1e-6)
+
+    # Experiment A config strictly isolates free_adv + smoothing=0.0 from rp/sqrt_tail.
+    a_cfg = read_config(ROOT / "configs/mist_her2_v3a_free_adv.json")
+    assert a_cfg.auxiliary_gradient_mode == "cfm_anchor_free_adv"
+    assert a_cfg.critic_label_smoothing == 0.0
+    assert a_cfg.global_dab_loss_mode == "asinh"
+    assert a_cfg.flow_rp_weight == 0.0
+    assert a_cfg.adversarial_objective == "non_saturating"
