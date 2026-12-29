@@ -254,16 +254,21 @@ def _depth_transform(x):
     return torch.log1p(10 * x) + 0.5 * x
 
 
-def _compartment_weights(rgb, cfg, domain):
+def _compartment_weights(rgb, cfg, domain, *, tissue_mask=None):
     """Soft tissue-normalized nuclear (H-rich) vs extranuclear (H-low) weights at comparison stride.
 
     Requires no segmentation masks and applies identically to membrane markers
-    (HER2) and nuclear markers (Ki67, ER, PR).
+    (HER2) and nuclear markers (Ki67, ER, PR). When ``tissue_mask`` is supplied,
+    both H&E and IHC compartments share the same support so pale unstained IHC
+    stroma is never dropped from the reference denominator.
     """
     h = hematoxylin_map(rgb, cfg, domain)
-    rgb01 = ((rgb.float() + 1) / 2).clamp(0, 1)
-    od = -torch.log((rgb01 * 255 + 1) / 256)
-    tissue = (od.amax(dim=1, keepdim=True) >= cfg.tissue_od).float()
+    if tissue_mask is None:
+        rgb01 = ((rgb.float() + 1) / 2).clamp(0, 1)
+        od = -torch.log((rgb01 * 255 + 1) / 256)
+        tissue = (od.amax(dim=1, keepdim=True) >= cfg.tissue_od).float()
+    else:
+        tissue = tissue_mask.float()
     h_pooled = F.avg_pool2d(h.float(), _STRIDE)
     tissue_pooled = (F.avg_pool2d(tissue, _STRIDE) >= 0.5).float()
     scales = []
@@ -593,8 +598,14 @@ def prepare_spatial_dab_target(he, reference, reference_dab, cfg, marker):
             lo, hi = _local_extrema(level)
             he_comp, comp_targets = None, None
             if metric == "od_universal":
-                he_comp = _compartment_weights(he, cfg, "HE")
-                ihc_comp = _compartment_weights(reference, cfg, "IHC")
+                he_od = -torch.log((((he.float() + 1) / 2).clamp(0, 1) * 255 + 1) / 256)
+                ref_od = -torch.log((((reference.float() + 1) / 2).clamp(0, 1) * 255 + 1) / 256)
+                common_tissue = (
+                    (he_od.amax(dim=1, keepdim=True) >= cfg.tissue_od)
+                    | (ref_od.amax(dim=1, keepdim=True) >= cfg.tissue_od)
+                )
+                he_comp = _compartment_weights(he, cfg, "HE", tissue_mask=common_tissue)
+                ihc_comp = _compartment_weights(reference, cfg, "IHC", tissue_mask=common_tissue)
                 comp_targets = _compartment_means(unregistered_dab / scale.clamp_min(1e-6), ihc_comp)
             # No target-dependent ridge boost for isolated brown spots.
             return SpatialDABTarget(

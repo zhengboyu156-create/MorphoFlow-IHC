@@ -85,6 +85,7 @@ class Config:
     dab_alignment_confidence_mode: str = "adjacent_peak"
     dab_alignment_batch_directions: bool = False
     morphology_norm_mode: str = "image_mean"
+    he_hematoxylin_mode: str = "fixed"
     he_stain_jitter: float = 0.0
     policy_total_correction_budget: bool = False
     policy_stain_gamut_guard: bool = False
@@ -192,6 +193,8 @@ class Config:
             raise ValueError("unregistered alignment mode requires dab_alignment_max_shift=0")
         if self.morphology_norm_mode not in {"image_mean", "tissue_quantile"}:
             raise ValueError("morphology_norm_mode must be image_mean or tissue_quantile")
+        if self.he_hematoxylin_mode not in {"fixed", "macenko"}:
+            raise ValueError("he_hematoxylin_mode must be fixed or macenko")
         if (not math.isfinite(self.he_stain_jitter)
                 or not 0.0 <= self.he_stain_jitter <= 0.5):
             raise ValueError("he_stain_jitter must be finite and in [0, 0.5]")

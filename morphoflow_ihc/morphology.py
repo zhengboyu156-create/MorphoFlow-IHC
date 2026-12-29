@@ -25,21 +25,97 @@ def _norm(channels: int) -> nn.GroupNorm:
     return nn.GroupNorm(math.gcd(8, channels), channels)
 
 
+@torch.no_grad()
+def _macenko_he_vectors(
+    od_chw: torch.Tensor,
+    h_prior: torch.Tensor,
+    e_prior: torch.Tensor,
+    *,
+    min_od: float = 0.15,
+    quantile: float = 0.05,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Estimate per-image (H, E) unit OD stain vectors via Macenko SVD.
+
+    Center- and marker-agnostic: adapts to any H&E scanner/reagent spectrum
+    without hardcoded dataset stain vectors, and falls back safely on empty or
+    single-stain crops (e.g. pure pink stroma or pure dense nuclei).
+    """
+    pts = od_chw.permute(1, 2, 0).reshape(-1, 3)
+    if pts.shape[0] > 65536:
+        pts = pts[::max(1, pts.shape[0] // 65536)]
+    pts = pts[pts.amax(dim=-1) >= min_od]
+    if pts.shape[0] < 64:
+        return h_prior, e_prior
+    # Use the uncentered second-moment matrix: in Beer-Lambert OD space, pure
+    # 2-stain mixtures span a 2D plane through the origin (0, 0, 0). Centering
+    # collapses rank to 1 on low-variance two-tone crops.
+    gram = (pts.T @ pts) / max(1, pts.shape[0])
+    if not torch.isfinite(gram).all():
+        return h_prior, e_prior
+    eigvals, eigvecs = torch.linalg.eigh(gram)
+    diff = h_prior - e_prior
+    if float(eigvals[1]) > 1e-8:
+        v1 = eigvecs[:, 2]
+        v2 = eigvecs[:, 1]
+        if float(v1.sum()) < 0:
+            v1 = -v1
+        phi = torch.atan2(pts @ v2, pts @ v1)
+        lo = torch.quantile(phi, quantile)
+        hi = torch.quantile(phi, 1.0 - quantile)
+        w1 = torch.cos(lo) * v1 + torch.sin(lo) * v2
+        w2 = torch.cos(hi) * v1 + torch.sin(hi) * v2
+        if float(w1.sum()) < 0:
+            w1 = -w1
+        if float(w2.sum()) < 0:
+            w2 = -w2
+        w1 = w1.clamp_min(0)
+        w2 = w2.clamp_min(0)
+        if float(w1.norm()) > 1e-6 and float(w2.norm()) > 1e-6:
+            w1 = F.normalize(w1, dim=0)
+            w2 = F.normalize(w2, dim=0)
+            h_cand, e_cand = (w1, w2) if float(torch.dot(w1, diff)) >= float(torch.dot(w2, diff)) else (w2, w1)
+            cos_he = float(torch.dot(h_cand, e_cand))
+            if (cos_he < 0.992
+                    and float(torch.dot(h_cand, h_prior)) > 0.75
+                    and float(torch.dot(e_cand, e_prior)) > 0.60):
+                return h_cand, e_cand
+    # Single-stain or near-collinear crop fallback: eosin absorbs much more
+    # strongly in green than red (G/R > 1.35), whereas hematoxylin has G/R ~ 1.0-1.15.
+    # For pure pink/magenta stroma crops, cancel along the crop's mean OD vector.
+    m_vec = pts.mean(dim=0).clamp_min(0)
+    if float(m_vec.norm()) > 1e-6:
+        m_vec = F.normalize(m_vec, dim=0)
+        if float(m_vec[1]) > 1.35 * float(m_vec[0]) and float(torch.dot(h_prior, m_vec)) < 0.985:
+            return h_prior, m_vec
+    return h_prior, e_prior
+
+
 def hematoxylin_map(image: torch.Tensor, cfg, domain: str) -> torch.Tensor:
     """Differentiably estimate hematoxylin while cancelling the other dye.
 
     ``domain`` selects eosin for H&E and DAB for IHC.  DAB concentration is not
     returned and therefore cannot enter morphology matching through this API.
+    When ``cfg.he_hematoxylin_mode == "macenko"`` and ``domain == "HE"``, stain
+    vectors are estimated per image from the H&E optical-density cloud so pink
+    eosin stroma cancels cleanly across centers and reagent formulations.
     """
     if domain not in {"HE", "IHC"}:
         raise ValueError(f"Unsupported morphology domain: {domain}")
     rgb = ((image.float() + 1) / 2).clamp(0, 1)
     optical_density = -torch.log((rgb * 255 + 1) / 256)
     with torch.autocast(image.device.type, enabled=False):
-        h = _unit(optical_density, cfg.stain_h)
-        other = _unit(optical_density, cfg.stain_e if domain == "HE" else cfg.stain_d)
-        projection = h - torch.dot(h, other) * other
-        denominator = torch.dot(projection, h)
+        h_prior = _unit(optical_density, cfg.stain_h)
+        other_prior = _unit(optical_density, cfg.stain_e if domain == "HE" else cfg.stain_d)
+        if domain == "HE" and getattr(cfg, "he_hematoxylin_mode", "fixed") == "macenko":
+            maps = []
+            for index in range(optical_density.shape[0]):
+                h_vec, e_vec = _macenko_he_vectors(optical_density[index].detach(), h_prior, other_prior)
+                projection = h_vec - torch.dot(h_vec, e_vec) * e_vec
+                denominator = torch.dot(projection, h_vec).clamp_min(1e-4)
+                maps.append(torch.einsum("c,chw->hw", projection, optical_density[index]).div(denominator).clamp_min(0))
+            return torch.stack(maps, dim=0)[:, None]
+        projection = h_prior - torch.dot(h_prior, other_prior) * other_prior
+        denominator = torch.dot(projection, h_prior)
         return torch.einsum("c,bchw->bhw", projection, optical_density)[:, None].div(denominator).clamp_min(0)
 
 

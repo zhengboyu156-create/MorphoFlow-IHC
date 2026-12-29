@@ -90,8 +90,12 @@ def test_v3_critic_capacity_and_spectral_norm_and_configs():
     lg_cfg = read_config(ROOT / "configs/mist_her2_v3_large.json")
     un_cfg = read_config(ROOT / "configs/universal_ihc_v3_large.json")
     assert ft_cfg.channels == 32 and ft_cfg.critic_channels == 32 and not ft_cfg.critic_spectral_norm
-    assert lg_cfg.channels == 64 and lg_cfg.critic_channels == 64 and lg_cfg.critic_spectral_norm
-    assert set(un_cfg.markers) == {"ER", "HER2", "KI67", "PR"}
+    assert ft_cfg.he_hematoxylin_mode == "macenko" and ft_cfg.he_stain_jitter == pytest.approx(0.30)
+    assert lg_cfg.channels == 32 and lg_cfg.channel_mult == (1, 2, 4, 8)
+    assert lg_cfg.critic_channels == 64 and lg_cfg.critic_spectral_norm
+    assert lg_cfg.he_hematoxylin_mode == "macenko" and lg_cfg.he_stain_jitter == pytest.approx(0.30)
+    assert un_cfg.channels == 32 and un_cfg.channel_mult == (1, 2, 4, 8)
+    assert un_cfg.he_hematoxylin_mode == "macenko" and set(un_cfg.markers) == {"ER", "HER2", "KI67", "PR"}
 
 
 def test_v3_end_to_end_cpu_flow_update_free_adv_and_rp():
@@ -166,3 +170,85 @@ def test_init_weights_and_ema_shadow_weights(tmp_path):
     assert a_cfg.global_dab_loss_mode == "asinh"
     assert a_cfg.flow_rp_weight == 0.0
     assert a_cfg.adversarial_objective == "non_saturating"
+
+
+def test_macenko_he_cancels_shifted_eosin_and_handles_edge_cases():
+    from morphoflow_ihc.morphology import hematoxylin_map
+
+    cfg_fixed = read_config(ROOT / "configs/mist_her2_formal_v2.json")
+    cfg_mac = replace(cfg_fixed, he_hematoxylin_mode="macenko")
+
+    # Build a synthetic H&E tile with realistic purplish-pink eosin (~28 deg off Ruifrok)
+    # on half the image (stroma) and dark blue nuclei on the other half.
+    h_true = torch.tensor([0.65, 0.68, 0.34], dtype=torch.float32)
+    h_true = h_true / h_true.norm()
+    e_shifted = torch.tensor([0.42, 0.84, 0.34], dtype=torch.float32)
+    e_shifted = e_shifted / e_shifted.norm()
+    od = torch.zeros(1, 3, 64, 64)
+    od[:, :, :, :32] = 0.8 * e_shifted.view(1, 3, 1, 1)  # pure pink collagen stroma
+    od[:, :, :, 32:] = 1.0 * h_true.view(1, 3, 1, 1) + 0.2 * e_shifted.view(1, 3, 1, 1)  # nuclei
+    rgb01 = ((256.0 * torch.exp(-od) - 1.0) / 255.0).clamp(0, 1)
+    he = rgb01 * 2.0 - 1.0
+
+    h_old = hematoxylin_map(he, cfg_fixed, "HE")
+    h_new = hematoxylin_map(he, cfg_mac, "HE")
+    # Fixed Ruifrok leaks substantial fake H (>0.25) onto shifted pink stroma.
+    assert h_old[:, :, :, :32].mean().item() > 0.25
+    # Macenko cleanly cancels shifted pink stroma (<0.02) while preserving nuclei (>0.8).
+    assert h_new[:, :, :, :32].mean().item() < 0.02
+    assert h_new[:, :, :, 32:].mean().item() > 0.8
+
+    # Edge case 1: 100% pure pink stroma crop must cancel cleanly without numerical blowup.
+    od_pink = torch.full((1, 3, 32, 32), 0.0) + 0.7 * e_shifted.view(1, 3, 1, 1)
+    he_pink = (((256.0 * torch.exp(-od_pink) - 1.0) / 255.0).clamp(0, 1)) * 2.0 - 1.0
+    h_pink = hematoxylin_map(he_pink, cfg_mac, "HE")
+    assert torch.isfinite(h_pink).all() and h_pink.mean().item() < 0.02
+
+    # Edge case 2: pure white blank glass crop stays zero & finite.
+    white = torch.ones(1, 3, 32, 32)
+    h_white = hematoxylin_map(white, cfg_mac, "HE")
+    assert torch.isfinite(h_white).all() and h_white.abs().max().item() < 1e-4
+
+    # Edge case 3: domain="IHC" ignores he_hematoxylin_mode and stays differentiable.
+    ihc = he.detach().clone().requires_grad_(True)
+    h_ihc = hematoxylin_map(ihc, cfg_mac, "IHC")
+    h_ihc.mean().backward()
+    assert ihc.grad is not None and torch.isfinite(ihc.grad).all()
+
+
+def test_od_universal_shared_tissue_mask_eliminates_stroma_overstain_bias():
+    from morphoflow_ihc.spatial_dab import _compartment_means, prepare_spatial_dab_target
+    from morphoflow_ihc.targets import rgb_to_dab
+    import torch.nn.functional as F
+
+    cfg = replace(
+        read_config(ROOT / "configs/mist_her2_v3_finetune_ep50.json"),
+        crop=64, region=8, reward_region=32, context=16, overlap=8,
+        channel_mult=(1, 1), flow_region=8,
+    )
+    # 75% pink H&E stroma (OD>=0.1 in H&E, white OD=0 in IHC), 25% stained tumor nest.
+    e_shifted = torch.tensor([0.42, 0.84, 0.34])
+    e_shifted = e_shifted / e_shifted.norm()
+    h_vec = torch.tensor(cfg.stain_h)
+    h_vec = h_vec / h_vec.norm()
+    d_vec = torch.tensor(cfg.stain_d)
+    d_vec = d_vec / d_vec.norm()
+
+    od_he = torch.zeros(1, 3, 64, 64)
+    od_he[:, :, :48, :] = 0.7 * e_shifted.view(1, 3, 1, 1)  # pink stroma
+    od_he[:, :, 48:, :] = 0.9 * h_vec.view(1, 3, 1, 1) + 0.3 * e_shifted.view(1, 3, 1, 1)
+    he = (((256.0 * torch.exp(-od_he) - 1.0) / 255.0).clamp(0, 1)) * 2.0 - 1.0
+
+    od_ihc = torch.zeros(1, 3, 64, 64)
+    # Stroma is pure white in IHC; tumor nest has H + DAB.
+    od_ihc[:, :, 48:, :] = 0.4 * h_vec.view(1, 3, 1, 1) + 0.6 * d_vec.view(1, 3, 1, 1)
+    ref = (((256.0 * torch.exp(-od_ihc) - 1.0) / 255.0).clamp(0, 1)) * 2.0 - 1.0
+
+    ref_dab = rgb_to_dab(ref, cfg)
+    target = prepare_spatial_dab_target(he, ref, ref_dab, cfg, torch.tensor([0]))
+    # Evaluating the ground-truth IHC under he_comp must closely match comp_targets
+    # (no massive phantom over-staining force from dropping white IHC stroma).
+    level = F.avg_pool2d(ref_dab, 2) / target.scale
+    gt_comp, _ = _compartment_means(level, target.he_compartments)
+    ref_comp, _ = target.compartment_targets
+    assert (gt_comp - ref_comp).abs().max().item() < 0.25

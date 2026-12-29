@@ -12,10 +12,10 @@
   "channel_mult": [
     1,
     2,
-    2,
-    4
+    4,
+    8
   ],
-  "channels": 64,
+  "channels": 32,
   "context": 128,
   "critic_channels": 64,
   "critic_label_smoothing": 0.0,
@@ -42,7 +42,8 @@
   "free_adv_max_ratio": 2.0,
   "global_dab_loss_mode": "sqrt_tail",
   "global_dab_mask_mode": "union",
-  "he_stain_jitter": 0.15,
+  "he_hematoxylin_mode": "macenko",
+  "he_stain_jitter": 0.3,
   "intensity_weight": 0.2,
   "markers": {
     "ER": 0.35,
