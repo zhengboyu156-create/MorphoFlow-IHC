@@ -361,7 +361,8 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
         policy.requires_grad_(False)
     try:
         align = cfg.align_auxiliary_gradients and (cfg.nce_weight > 0 or critic_enabled)
-        anchor = cfg.auxiliary_gradient_mode == "cfm_anchor"
+        free_adv = cfg.auxiliary_gradient_mode == "cfm_anchor_free_adv" and critic_enabled
+        anchor = cfg.auxiliary_gradient_mode in {"cfm_anchor", "cfm_anchor_free_adv"}
         independent = align and (anchor or cfg.auxiliary_gradient_mode == "independent")
         if align:
             shared = tuple(parameter for parameter in model.net.parameters() if parameter.requires_grad)
@@ -457,8 +458,16 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
             # Inward clipping gates the incoming gradient by sign, so its
             # backward is not additive. Compute the auxiliary signal directly
             # instead of subtracting two separately gated backward results.
-            backward_loss = weighted_nce + weighted_adv if independent else loss
-            (scaler.scale(backward_loss) if scaler is not None else backward_loss).backward()
+            adv_gradients = None
+            if free_adv:
+                scaled_adv = scaler.scale(weighted_adv) if scaler is not None else weighted_adv
+                raw_adv = torch.autograd.grad(scaled_adv, shared, retain_graph=True, allow_unused=True)
+                adv_gradients = tuple(torch.zeros_like(p) if g is None else g for p, g in zip(shared, raw_adv))
+                backward_loss = weighted_nce
+            else:
+                backward_loss = weighted_nce + weighted_adv if independent else loss
+            if backward_loss.requires_grad:
+                (scaler.scale(backward_loss) if scaler is not None else backward_loss).backward()
             if bridge_gradients is not None and not independent:
                 # Restore the same bridge contribution to the total gradient
                 # before alignment, clipping, nonfinite handling or AdamW.
@@ -476,6 +485,8 @@ def flow_update(model, optimizer, critic_optimizer, image, he, marker, policy=No
                         amp_scale=scale_before or 1.,
                         budget_scale=cfg.anchor_budget_scale,
                         budget_floor=cfg.anchor_budget_floor,
+                        adv_gradients=adv_gradients,
+                        free_adv_max_ratio=cfg.free_adv_max_ratio,
                     )
                     aligned = True
                 elif independent:

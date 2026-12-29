@@ -32,6 +32,9 @@ class Config:
     flow_dab_mass_weight: float = 0.0
     flow_dab_global_weight: float = 0.0
     global_dab_mask_mode: str = "per_domain"
+    global_dab_loss_mode: str = "asinh"
+    flow_rp_weight: float = 0.0
+    flow_rp_queue_size: int = 64
     flow_dab_spatial_weight: float = 0.0
     # Keep the historical metric for existing configurations/checkpoints.
     spatial_dab_metric: str = "linear"
@@ -39,6 +42,7 @@ class Config:
     auxiliary_gradient_mode: str = "combined"
     anchor_budget_scale: float = 1.0
     anchor_budget_floor: float = 0.0
+    free_adv_max_ratio: float = 2.0
     merge_dab_endpoint_gradients: bool = False
     antialias_resampling: bool = False
     antialias_filter: str = "box"
@@ -93,6 +97,9 @@ class Config:
     nce_negative_weighting: str = "uniform"
     adversarial_weight: float = 0.1
     adversarial_objective: str = "non_saturating"
+    critic_channels: int = 32
+    critic_layers: int = 3
+    critic_spectral_norm: bool = False
     critic_lr: float = 0.0002
     critic_label_smoothing: float = 0.0
     tissue_od: float = 0.10
@@ -152,6 +159,14 @@ class Config:
             raise ValueError("Spatial DAB supervision requires stain-space generation")
         if self.global_dab_mask_mode not in {"per_domain", "union", "full"}:
             raise ValueError("global_dab_mask_mode must be per_domain, union, or full")
+        if self.global_dab_loss_mode not in {"asinh", "sqrt_tail"}:
+            raise ValueError("global_dab_loss_mode must be asinh or sqrt_tail")
+        if not math.isfinite(self.flow_rp_weight) or self.flow_rp_weight < 0:
+            raise ValueError("flow_rp_weight must be finite and nonnegative")
+        if type(self.flow_rp_queue_size) is not int or self.flow_rp_queue_size < 8:
+            raise ValueError("flow_rp_queue_size must be an integer >= 8")
+        if self.flow_rp_weight and self.flow_space != "stain":
+            raise ValueError("flow_rp_weight requires stain-space flow")
         if self.spatial_dab_metric not in {"linear", "log_relative", "od_structure", "od_local_shift", "od_ridge", "od_ridge_mass", *CONTOUR_METRICS}:
             raise ValueError("Unknown spatial_dab_metric")
         if self.spatial_dab_metric != "linear" and self.flow_space != "stain":
@@ -220,15 +235,19 @@ class Config:
             raise ValueError("anchor_budget_scale must be finite and positive")
         if not math.isfinite(self.anchor_budget_floor) or self.anchor_budget_floor < 0:
             raise ValueError("anchor_budget_floor must be finite and nonnegative")
+        if not math.isfinite(self.free_adv_max_ratio) or self.free_adv_max_ratio <= 0:
+            raise ValueError("free_adv_max_ratio must be finite and positive")
         if type(self.merge_dab_endpoint_gradients) is not bool:
             raise ValueError("merge_dab_endpoint_gradients must be a boolean")
-        if self.auxiliary_gradient_mode not in {"combined", "separate", "independent", "cfm_anchor"}:
-            raise ValueError("auxiliary_gradient_mode must be combined, separate, independent or cfm_anchor")
+        if self.auxiliary_gradient_mode not in {"combined", "separate", "independent", "cfm_anchor", "cfm_anchor_free_adv"}:
+            raise ValueError("auxiliary_gradient_mode must be combined, separate, independent, cfm_anchor or cfm_anchor_free_adv")
         if self.auxiliary_gradient_mode != "combined" and not self.align_auxiliary_gradients:
             raise ValueError("Separate and independent auxiliary gradients require gradient alignment")
-        if self.auxiliary_gradient_mode == "cfm_anchor" and (
+        if self.auxiliary_gradient_mode in {"cfm_anchor", "cfm_anchor_free_adv"} and (
                 not self.flow_dab_spatial_weight or not (self.nce_weight or self.adversarial_weight)):
-            raise ValueError("cfm_anchor requires spatial DAB and at least one auxiliary objective")
+            raise ValueError("cfm_anchor modes require spatial DAB and at least one auxiliary objective")
+        if self.auxiliary_gradient_mode == "cfm_anchor_free_adv" and not self.adversarial_weight:
+            raise ValueError("cfm_anchor_free_adv requires positive adversarial_weight")
         if (not isinstance(self.antialias_filter, str)
                 or self.antialias_filter not in {"box", "binomial3"}
                 or (self.antialias_filter != "box" and not self.antialias_resampling)):
@@ -239,6 +258,12 @@ class Config:
             raise ValueError("nce_negative_weighting must be uniform or source_similarity")
         if self.adversarial_objective not in {"non_saturating", "relativistic_average"}:
             raise ValueError("adversarial_objective must be non_saturating or relativistic_average")
+        if type(self.critic_channels) is not int or self.critic_channels < 16 or self.critic_channels % 8:
+            raise ValueError("critic_channels must be a multiple of 8 and at least 16")
+        if type(self.critic_layers) is not int or self.critic_layers < 2:
+            raise ValueError("critic_layers must be an integer >= 2")
+        if type(self.critic_spectral_norm) is not bool:
+            raise ValueError("critic_spectral_norm must be a boolean")
         if self.morphology_width < 8 or self.morphology_channels < 8:
             raise ValueError("Morphology FPN widths must be at least 8")
         if self.patch_projection_dim < 8 or self.nce_patches < 2:

@@ -3,6 +3,7 @@
 import math
 
 import torch
+from torch import nn
 import torch.nn.functional as F
 
 from .targets import regional_average
@@ -253,8 +254,17 @@ def endpoint_dab_mass_mse(prediction, target, dab_scale):
 
 
 def endpoint_tissue_dab_mass_loss(predicted_dab, reference_dab, predicted_tissue,
-                                  reference_tissue, dab_scale, *, huber_delta=1.0):
-    """Match each image's tissue DAB intensity distribution with full-support 1D Wasserstein."""
+                                  reference_tissue, dab_scale, *, huber_delta=1.0,
+                                  loss_mode="asinh"):
+    """Match each image's tissue DAB intensity distribution with full-support 1D Wasserstein.
+
+    ``loss_mode="sqrt_tail"`` uses a less compressive square-root transform
+    and smooth upper-quantile weighting (up to 3x on the top expression tail)
+    so strongly positive 3+ images are not systematically pulled down to the
+    cohort mean.
+    """
+    if loss_mode not in {"asinh", "sqrt_tail"}:
+        raise ValueError(f"Unknown global DAB loss mode: {loss_mode}")
     if (predicted_dab.shape != reference_dab.shape or predicted_dab.ndim != 4
             or predicted_dab.shape[1] != 1):
         raise ValueError("Endpoint DAB maps must have matching B1HW geometry")
@@ -272,8 +282,15 @@ def endpoint_tissue_dab_mass_loss(predicted_dab, reference_dab, predicted_tissue
             ref_mask = reference_tissue[index, 0].bool()
             if not pred_mask.any() or not ref_mask.any():
                 continue
-            pred = torch.asinh(predicted_dab[index, 0].float().clamp_min(0)[pred_mask] / scale[index])
-            ref = torch.asinh(reference_dab[index, 0].float().clamp_min(0)[ref_mask] / scale[index])
+            pred_norm = predicted_dab[index, 0].float().clamp_min(0)[pred_mask] / scale[index]
+            ref_norm = reference_dab[index, 0].float().clamp_min(0)[ref_mask] / scale[index]
+            if loss_mode == "sqrt_tail":
+                eps = 0.05
+                pred = torch.sqrt(pred_norm + eps) - math.sqrt(eps)
+                ref = torch.sqrt(ref_norm + eps) - math.sqrt(eps)
+            else:
+                pred = torch.asinh(pred_norm)
+                ref = torch.asinh(ref_norm)
             pred = torch.sort(pred).values
             ref = torch.sort(ref).values
             if ref.numel() == pred.numel():
@@ -287,8 +304,70 @@ def endpoint_tissue_dab_mass_loss(predicted_dab, reference_dab, predicted_tissue
                     ref[None, None], size=pred.numel(), mode="linear", align_corners=True,
                 )[0, 0]
             delta = pred - ref_matched
-            losses.append(F.smooth_l1_loss(delta, torch.zeros_like(delta), beta=huber_delta))
+            if loss_mode == "sqrt_tail":
+                ranks = torch.linspace(0.0, 1.0, pred.numel(), device=pred.device, dtype=pred.dtype)
+                weights = 1.0 + 2.0 * ranks.square()
+                elem = F.smooth_l1_loss(delta, torch.zeros_like(delta), beta=huber_delta, reduction="none")
+                losses.append((elem * weights).sum() / weights.sum().clamp_min(1e-6))
+            else:
+                losses.append(F.smooth_l1_loss(delta, torch.zeros_like(delta), beta=huber_delta))
         return torch.stack(losses).mean() if losses else predicted_dab.sum() * 0
+
+
+class EMAPearsonRpLoss(nn.Module):
+    """Per-marker differentiable cohort Pearson correlation and spread matching.
+
+    Maintains a small non-persistent ring buffer of detached recent
+    (pred_mean_dab, ref_mean_dab) pairs per marker so even batch_size=1 training
+    receives smooth gradients maximizing global expression correlation (Rp) and
+    preventing dynamic-range collapse on strong-positive cases.
+    """
+
+    def __init__(self, num_markers: int, queue_size: int = 64, min_samples: int = 8,
+                 std_weight: float = 0.25):
+        super().__init__()
+        self.num_markers = num_markers
+        self.queue_size = queue_size
+        self.min_samples = min_samples
+        self.std_weight = std_weight
+        self.register_buffer("pred_queue", torch.zeros(num_markers, queue_size), persistent=False)
+        self.register_buffer("ref_queue", torch.zeros(num_markers, queue_size), persistent=False)
+        self.register_buffer("counts", torch.zeros(num_markers, dtype=torch.long), persistent=False)
+        self.register_buffer("ptrs", torch.zeros(num_markers, dtype=torch.long), persistent=False)
+
+    def forward(self, pred_dab: torch.Tensor, ref_dab: torch.Tensor,
+                marker: torch.Tensor) -> torch.Tensor:
+        with torch.autocast(pred_dab.device.type, enabled=False):
+            pred_mean = pred_dab.float().clamp_min(0).mean(dim=(1, 2, 3))
+            ref_mean = ref_dab.detach().float().clamp_min(0).mean(dim=(1, 2, 3))
+            losses = []
+            for idx in range(pred_mean.shape[0]):
+                m = int(marker[idx].item())
+                n = int(self.counts[m].item())
+                if n >= self.min_samples:
+                    hist_p = self.pred_queue[m, :n].detach()
+                    hist_r = self.ref_queue[m, :n].detach()
+                    vec_p = torch.cat((hist_p, pred_mean[idx:idx + 1]))
+                    vec_r = torch.cat((hist_r, ref_mean[idx:idx + 1]))
+                    cp = vec_p - vec_p.mean()
+                    cr = vec_r - vec_r.mean()
+                    std_p = (cp.square().mean() + 1e-8).sqrt()
+                    std_r = (cr.square().mean() + 1e-8).sqrt()
+                    if float(std_r.detach()) > 1e-4:
+                        corr = (cp * cr).mean() / (std_p * std_r)
+                        loss = (1.0 - corr.clamp(-1.0, 1.0))
+                        if self.std_weight > 0:
+                            loss = loss + self.std_weight * torch.log(
+                                (std_p / std_r).clamp(min=0.05, max=20.0)
+                            ).square()
+                        losses.append(loss)
+                ptr = int(self.ptrs[m].item())
+                with torch.no_grad():
+                    self.pred_queue[m, ptr] = pred_mean[idx].detach()
+                    self.ref_queue[m, ptr] = ref_mean[idx].detach()
+                    self.ptrs[m] = (ptr + 1) % self.queue_size
+                    self.counts[m] = min(n + 1, self.queue_size)
+            return torch.stack(losses).mean() if losses else pred_dab.sum() * 0.0
 
 
 def white_grouped_velocity_mse(prediction, target_velocity, endpoint, time, basis, tissue_od, window, stride):

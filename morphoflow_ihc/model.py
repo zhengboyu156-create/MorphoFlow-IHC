@@ -13,6 +13,7 @@ from torchcfm.models.unet.unet import UNetModel
 from .config import CONTOUR_METRICS, Config
 from .fixed import fixed_like
 from .flow_losses import (
+    EMAPearsonRpLoss,
     _phase_regional_od_stain_detail,
     balanced_dab_weights,
     endpoint_dab_mass_mse,
@@ -76,7 +77,16 @@ class StainFlow(nn.Module):
         self.patch_encoder = LocalMorphologyFPN(cfg.morphology_width, cfg.morphology_channels)
         reflect_pad_3x3(self.patch_encoder)
         self.patch_sampler = PatchSampleF(cfg.morphology_channels, cfg.patch_projection_dim)
-        self.critic = IHCCritic(len(cfg.markers))
+        self.critic = IHCCritic(
+            len(cfg.markers),
+            base_channels=cfg.critic_channels,
+            layers=cfg.critic_layers,
+            spectral_norm=cfg.critic_spectral_norm,
+        )
+        self.rp_loss = (
+            EMAPearsonRpLoss(len(cfg.markers), queue_size=cfg.flow_rp_queue_size)
+            if cfg.flow_rp_weight > 0 else None
+        )
         self.matcher = ConditionalFlowMatcher(sigma=cfg.flow_bridge_sigma)
         if cfg.flow_space == "stain":
             basis = stain_basis(cfg)
@@ -277,7 +287,7 @@ class StainFlow(nn.Module):
 
         estimated_dab = None
         reference_dab = None
-        if self.cfg.flow_dab_spatial_weight or self.cfg.flow_dab_global_weight:
+        if self.cfg.flow_dab_spatial_weight or self.cfg.flow_dab_global_weight or self.cfg.flow_rp_weight:
             if paired_targets is not None:
                 reference_dab = paired_targets.reference_dab
             if reference_dab is None:
@@ -334,6 +344,7 @@ class StainFlow(nn.Module):
                 pred_mask, ref_mask = he_tissue, reference_tissue
             global_mass_loss = endpoint_tissue_dab_mass_loss(
                 estimated_dab, reference_dab, pred_mask, ref_mask, dab_scale,
+                loss_mode=self.cfg.global_dab_loss_mode,
             )
             if separate_global_gradient:
                 diagnostics = diagnostics | {"_flow_without_global": flow_loss,
@@ -348,6 +359,10 @@ class StainFlow(nn.Module):
                 "dab_global_valid_fraction": diagnostic(
                     (pred_mask.flatten(1).any(1) & ref_mask.flatten(1).any(1)).float().mean()),
             }
+        if self.cfg.flow_rp_weight and self.rp_loss is not None:
+            rp_term = self.rp_loss(estimated_dab, reference_dab, marker)
+            flow_loss = flow_loss + self.cfg.flow_rp_weight * rp_term
+            diagnostics = diagnostics | {"flow_rp_loss": diagnostic(rp_term)}
         if self.cfg.flow_dab_mass_weight:
             # Preserve the historical unmasked stain-state endpoint objective
             # for existing configurations and checkpoints.
@@ -366,17 +381,22 @@ class StainFlow(nn.Module):
 class IHCCritic(nn.Module):
     """Marker-conditioned IHC-only PatchGAN for stain realism."""
 
-    def __init__(self, markers: int, base_channels: int = 32, layers: int = 3):
+    def __init__(self, markers: int, base_channels: int = 32, layers: int = 3,
+                 spectral_norm: bool = False):
         super().__init__()
         self.markers = markers
+        def make_conv(in_c, out_c, k, stride=1, padding=1, bias=True):
+            conv = nn.Conv2d(in_c, out_c, k, stride=stride, padding=padding, bias=bias)
+            return nn.utils.spectral_norm(conv) if spectral_norm else conv
+
         input_channels = 3 + markers  # IHC RGB plus marker indicator map
-        sequence = [nn.Conv2d(input_channels, base_channels, 4, stride=2, padding=1),
+        sequence = [make_conv(input_channels, base_channels, 4, stride=2, padding=1),
                     nn.LeakyReLU(0.2, inplace=True)]
         nf_mult = 1
         for layer in range(1, layers):
             nf_mult_previous = nf_mult
             nf_mult = min(2 ** layer, 8)
-            sequence.extend((nn.Conv2d(base_channels * nf_mult_previous, base_channels * nf_mult,
+            sequence.extend((make_conv(base_channels * nf_mult_previous, base_channels * nf_mult,
                                        4, stride=2, padding=1, bias=False),
                              # GroupNorm has no train/eval running-statistics split.
                              # The discriminator is used in train mode for its update
@@ -386,11 +406,11 @@ class IHCCritic(nn.Module):
                              nn.LeakyReLU(0.2, inplace=True)))
         nf_mult_previous = nf_mult
         nf_mult = min(2 ** layers, 8)
-        sequence.extend((nn.Conv2d(base_channels * nf_mult_previous, base_channels * nf_mult,
+        sequence.extend((make_conv(base_channels * nf_mult_previous, base_channels * nf_mult,
                                    4, stride=1, padding=1, bias=False),
                           nn.GroupNorm(_group_count(base_channels * nf_mult), base_channels * nf_mult),
                          nn.LeakyReLU(0.2, inplace=True),
-                         nn.Conv2d(base_channels * nf_mult, 1, 4, stride=1, padding=1)))
+                         make_conv(base_channels * nf_mult, 1, 4, stride=1, padding=1)))
         self.model = nn.Sequential(*sequence)
 
     def forward(self, image, marker):

@@ -22,14 +22,16 @@ def _anchor_budget(c, fallback, budget_scale=1.0, budget_floor=0.0):
 
 
 @torch.no_grad()
-def anchored_update(cfm, dab, aux, *, budget_scale=1.0, budget_floor=0.0):
+def anchored_update(cfm, dab, aux, *, budget_scale=1.0, budget_floor=0.0,
+                    adv=None, free_adv_max_ratio=2.0):
     """Return a shared gradient and diagnostics before global clipping or AdamW.
 
     Each projection adds a nonnegative multiple of the anchor. Once DAB is
     compatible with CFM, the second auxiliary projection cannot undo the first.
-    Optional budget_scale/budget_floor prevent mid/late-epoch CFM shrinkage
-    from starving endpoint DAB and adversarial gradients while preserving strict
-    non-conflict with the CFM direction.
+    When ``adv`` is supplied (cfm_anchor_free_adv), it is NOT orthogonalized
+    against DAB so PatchGAN realism gradients can sharpen textures without
+    being suppressed behind regional-mean DAB averaging, while still capped at
+    ``free_adv_max_ratio * ||cfm||`` for stability.
     """
     c, d = cfm.norm(), dab.norm()
     safe = _remove_conflict(dab, cfm)
@@ -48,7 +50,15 @@ def anchored_update(cfm, dab, aux, *, budget_scale=1.0, budget_floor=0.0):
              "spatial_retained_grad_norm": scale * safe.norm(),
              "non_cfm_grad_norm": correction.norm(),
              "cfm_correction_dot": torch.dot(cfm, correction)}
-    return cfm + correction, stats
+    total = cfm + correction
+    if adv is not None:
+        adv_norm = adv.norm()
+        adv_cap = torch.where(c > 0, c * free_adv_max_ratio, adv_norm)
+        adv_scaled = adv * _cap(adv_norm, adv_cap)
+        stats["adv_grad_norm"] = adv_norm
+        stats["adv_retained_grad_norm"] = adv_scaled.norm()
+        total = total + adv_scaled
+    return total, stats
 
 
 @torch.no_grad()
@@ -97,7 +107,8 @@ def anchored_depth_update(cfm, local, global_dab, aux, *, budget_scale=1.0, budg
 
 @torch.no_grad()
 def apply_anchor(shared, bridge, endpoint, *, amp_scale, global_gradients=None,
-                 budget_scale=1.0, budget_floor=0.0):
+                 budget_scale=1.0, budget_floor=0.0, adv_gradients=None,
+                 free_adv_max_ratio=2.0):
     """Use the existing two solver backwards and a disjoint bridge backward."""
     def flat(parts):
         return torch.cat([g.detach().flatten() for g in parts]).double() / amp_scale
@@ -106,6 +117,8 @@ def apply_anchor(shared, bridge, endpoint, *, amp_scale, global_gradients=None,
         update, stats = anchored_update(
             flat(bridge), flat(endpoint), flat(p.grad for p in shared),
             budget_scale=budget_scale, budget_floor=budget_floor,
+            adv=None if adv_gradients is None else flat(adv_gradients),
+            free_adv_max_ratio=free_adv_max_ratio,
         )
     else:
         update, stats = anchored_depth_update(
