@@ -8,7 +8,7 @@
   "anchor_budget_scale": 1.0,
   "antialias_filter": "binomial3",
   "antialias_resampling": true,
-  "auxiliary_gradient_mode": "cfm_anchor_free_adv",
+  "auxiliary_gradient_mode": "cfm_anchor",
   "channel_mult": [
     1,
     2,
@@ -18,7 +18,7 @@
   "channels": 32,
   "context": 128,
   "critic_channels": 64,
-  "critic_label_smoothing": 0.05,
+  "critic_label_smoothing": 0.1,
   "critic_layers": 3,
   "critic_lr": 0.0002,
   "critic_spectral_norm": true,

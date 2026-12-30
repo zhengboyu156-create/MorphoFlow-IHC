@@ -100,12 +100,12 @@ def test_v3_critic_capacity_and_spectral_norm_and_configs():
     assert ft_cfg.free_adv_max_ratio == pytest.approx(0.5)
     assert lg_cfg.channels == 32 and lg_cfg.channel_mult == (1, 2, 4, 8)
     assert lg_cfg.critic_channels == 64 and lg_cfg.critic_spectral_norm
-    assert lg_cfg.critic_lr == pytest.approx(0.0002) and lg_cfg.critic_label_smoothing == pytest.approx(0.05)
-    assert lg_cfg.free_adv_max_ratio == pytest.approx(0.5)
+    assert lg_cfg.critic_lr == pytest.approx(0.0002) and lg_cfg.critic_label_smoothing == pytest.approx(0.1)
+    assert lg_cfg.auxiliary_gradient_mode == "cfm_anchor"
     assert lg_cfg.he_hematoxylin_mode == "fixed" and lg_cfg.he_stain_jitter == pytest.approx(0.30)
     assert un_cfg.channels == 32 and un_cfg.channel_mult == (1, 2, 4, 8)
-    assert un_cfg.critic_lr == pytest.approx(0.0002) and un_cfg.critic_label_smoothing == pytest.approx(0.05)
-    assert un_cfg.free_adv_max_ratio == pytest.approx(0.5)
+    assert un_cfg.critic_lr == pytest.approx(0.0002) and un_cfg.critic_label_smoothing == pytest.approx(0.1)
+    assert un_cfg.auxiliary_gradient_mode == "cfm_anchor"
     assert un_cfg.he_hematoxylin_mode == "fixed" and set(un_cfg.markers) == {"ER", "HER2", "KI67", "PR"}
 
 
